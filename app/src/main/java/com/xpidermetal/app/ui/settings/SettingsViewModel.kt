@@ -1,0 +1,180 @@
+package com.xpidermetal.app.ui.settings
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.xpidermetal.app.core.model.AiSyncEngine
+import com.xpidermetal.app.core.model.AiSyncSettings
+import com.xpidermetal.app.core.model.AppLanguage
+import com.xpidermetal.app.core.model.CustomThemePalette
+import com.xpidermetal.app.core.model.DarkModePreference
+import com.xpidermetal.app.core.model.LyricsSettings
+import com.xpidermetal.app.core.model.SafFolder
+import com.xpidermetal.app.core.model.ScraperSiteConfig
+import com.xpidermetal.app.core.model.ThemeConfig
+import com.xpidermetal.app.core.model.ThemeMode
+import com.xpidermetal.app.data.ai.LocalModelManager
+import com.xpidermetal.app.data.ai.LocalModelStatus
+import com.xpidermetal.app.data.prefs.AppSettingsRepository
+import com.xpidermetal.app.data.repository.LibraryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.UUID
+import javax.inject.Inject
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settingsRepository: AppSettingsRepository,
+    private val libraryRepository: LibraryRepository,
+    private val localModelManager: LocalModelManager
+) : ViewModel() {
+
+    val themeConfig: StateFlow<ThemeConfig> = settingsRepository.themeConfig.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ThemeConfig()
+    )
+
+    val safFolders: StateFlow<List<SafFolder>> = libraryRepository.safFolders.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    val lyricsSettings: StateFlow<LyricsSettings> = settingsRepository.lyricsSettings.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = LyricsSettings()
+    )
+
+    val aiSyncSettings: StateFlow<AiSyncSettings> = settingsRepository.aiSyncSettings.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AiSyncSettings()
+    )
+
+    val localModels: StateFlow<List<LocalModelStatus>> = localModelManager.statuses
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setDarkMode(pref: DarkModePreference) {
+        viewModelScope.launch { settingsRepository.setDarkMode(pref) }
+    }
+
+    fun setCustomPalette(palette: CustomThemePalette) {
+        viewModelScope.launch { settingsRepository.setCustomPalette(palette) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch { settingsRepository.setLanguage(language) }
+    }
+
+    fun addSafFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            libraryRepository.addSafFolder(treeUri)
+            libraryRepository.scanLibrary()
+        }
+    }
+
+    fun removeSafFolder(treeUri: String) {
+        viewModelScope.launch {
+            libraryRepository.removeSafFolder(treeUri)
+        }
+    }
+
+    fun setMusixmatchApiKey(key: String) {
+        viewModelScope.launch { settingsRepository.setMusixmatchApiKey(key) }
+    }
+
+    fun setGeniusAccessToken(token: String) {
+        viewModelScope.launch { settingsRepository.setGeniusAccessToken(token) }
+    }
+
+    fun setWriteId3SyltFrame(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setWriteId3SyltFrame(enabled) }
+    }
+
+    fun setEnableHeadlessScraper(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setEnableHeadlessScraper(enabled) }
+    }
+
+    fun toggleScraperSite(siteId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val updated = lyricsSettings.value.scraperSites.map {
+                if (it.id == siteId) it.copy(enabled = enabled) else it
+            }
+            settingsRepository.setScraperSites(updated)
+        }
+    }
+
+    fun addCustomScraperSite(name: String, urlTemplate: String, cssSelector: String) {
+        if (name.isBlank() || urlTemplate.isBlank()) return
+        viewModelScope.launch {
+            val newSite = ScraperSiteConfig(
+                id = "custom_${UUID.randomUUID().toString().take(8)}",
+                name = name.trim(),
+                searchUrlTemplate = urlTemplate.trim(),
+                lyricsCssSelector = cssSelector.trim(),
+                enabled = true,
+                isBuiltIn = false
+            )
+            settingsRepository.setScraperSites(lyricsSettings.value.scraperSites + newSite)
+        }
+    }
+
+    fun removeCustomScraperSite(siteId: String) {
+        viewModelScope.launch {
+            val updated = lyricsSettings.value.scraperSites.filterNot { it.id == siteId && !it.isBuiltIn }
+            settingsRepository.setScraperSites(updated)
+        }
+    }
+
+    // ---- Phase 4: AI Sync & On-Device Model Manager ----
+
+    fun setAiSyncEngine(engine: AiSyncEngine) {
+        viewModelScope.launch { settingsRepository.setAiSyncEngine(engine) }
+    }
+
+    fun setGeminiApiKey(key: String) {
+        viewModelScope.launch { settingsRepository.setGeminiApiKey(key) }
+    }
+
+    fun setGeminiModel(model: String) {
+        viewModelScope.launch { settingsRepository.setGeminiModel(model) }
+    }
+
+    fun setOpenAiApiKey(key: String) {
+        viewModelScope.launch { settingsRepository.setOpenAiApiKey(key) }
+    }
+
+    fun setWhisperXServerUrl(url: String) {
+        viewModelScope.launch { settingsRepository.setWhisperXServerUrl(url) }
+    }
+
+    fun setWhisperXAuthToken(token: String) {
+        viewModelScope.launch { settingsRepository.setWhisperXAuthToken(token) }
+    }
+
+    fun setSelectedLocalModelId(modelId: String) {
+        viewModelScope.launch { settingsRepository.setSelectedLocalModelId(modelId) }
+    }
+
+    fun setAiEnhancedWords(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAiEnhancedWords(enabled) }
+    }
+
+    fun downloadLocalModel(modelId: String) {
+        viewModelScope.launch {
+            localModelManager.downloadModel(modelId)
+        }
+    }
+
+    fun deleteLocalModel(modelId: String) {
+        localModelManager.deleteModel(modelId)
+    }
+}

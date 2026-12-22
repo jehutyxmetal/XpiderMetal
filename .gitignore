@@ -1,0 +1,23 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+*/build/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Local machine paths & signing secrets
+local.properties
+*.keystore
+*.jks
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+
+# Room schema temp / logs
+*.log

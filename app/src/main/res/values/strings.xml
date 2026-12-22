@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XpiderMetal</string>
+
+    <!-- Navigation -->
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_equalizer">Ecualizador</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- Library Tabs -->
+    <string name="tab_songs">Canciones</string>
+    <string name="tab_albums">Álbumes</string>
+    <string name="tab_artists">Artistas</string>
+    <string name="tab_genres">Géneros</string>
+    <string name="tab_folders">Carpetas</string>
+    <string name="tab_playlists">Playlists</string>
+    <string name="tab_favorites">Favoritos</string>
+    <string name="tab_history">Historial</string>
+
+    <!-- Lyrics Status Filters -->
+    <string name="filter_all">Todas</string>
+    <string name="filter_no_lyrics">Sin letra</string>
+    <string name="filter_plain">Solo texto</string>
+    <string name="filter_synced">Sincronizada</string>
+    <string name="filter_lrc">.lrc</string>
+    <string name="filter_embedded">Incrustada</string>
+
+    <!-- Permissions & Scanning -->
+    <string name="permission_title">Acceso a tu biblioteca local</string>
+    <string name="permission_desc">XpiderMetal necesita permiso para leer tu música local (MP3, FLAC, M4A, OGG/Opus). Para guardar archivos .lrc o incrustar letras también puedes autorizar tus carpetas con SAF.</string>
+    <string name="permission_grant">Conceder permiso de audio</string>
+    <string name="scan_library">Escanear biblioteca</string>
+    <string name="scanning">Escaneando…</string>
+    <string name="search_hint">Buscar canción, banda, álbum o género…</string>
+    <string name="empty_library">No se encontraron canciones. Toca escanear o revisa tus carpetas.</string>
+
+    <!-- Player -->
+    <string name="now_playing">Reproduciendo</string>
+    <string name="queue_title">Cola de reproducción</string>
+    <string name="sleep_timer">Temporizador</string>
+    <string name="sleep_timer_off">Desactivado</string>
+    <string name="sleep_timer_end_of_track">Al terminar la canción</string>
+    <string name="lyrics_phase_notice">Visor sincronizado y descarga de letras se integrarán en Fase 2 y Fase 3.</string>
+
+    <!-- Equalizer & Audio -->
+    <string name="eq_title">Ecualizador y Audio</string>
+    <string name="eq_enable">Activar ecualizador</string>
+    <string name="eq_presets">Presets</string>
+    <string name="eq_bass_boost">Refuerzo de graves (Bass Boost)</string>
+    <string name="eq_replay_gain">ReplayGain</string>
+    <string name="eq_preamp">Pre-amplificación</string>
+    <string name="eq_gapless">Reproducción sin pausas (Gapless)</string>
+
+    <!-- Settings & Themes -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_theme_section">Apariencia y Temas</string>
+    <string name="theme_amoled_dynamic">AMOLED + Colores de carátula</string>
+    <string name="theme_material_you">Material You (Sistema)</string>
+    <string name="theme_metal_dark">Oscuro Metálico Fijo</string>
+    <string name="theme_custom">Tema Personalizado</string>
+    <string name="settings_saf_section">Carpetas autorizadas (SAF)</string>
+    <string name="settings_saf_add">Autorizar carpeta de música</string>
+    <string name="settings_saf_desc">Necesario en Android 10+ (Play Store) para escribir archivos .lrc e incrustar letras en tus pistas sin pedir permiso en cada archivo.</string>
+    <string name="settings_language">Idioma</string>
+    <string name="create_playlist">Nueva playlist</string>
+</resources>

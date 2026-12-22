@@ -1,0 +1,71 @@
+package com.xpidermetal.app.core.model
+
+enum class AudioFormat(val displayLabel: String) {
+    MP3("MP3"),
+    FLAC("FLAC"),
+    M4A("M4A"),
+    OGG("OGG"),
+    OPUS("OPUS"),
+    UNKNOWN("AUDIO");
+
+    val isLossless: Boolean
+        get() = this == FLAC
+}
+
+enum class LyricsStatus {
+    NONE,
+    PLAIN_EMBEDDED,
+    PLAIN_LRC,
+    SYNCED_EMBEDDED,
+    SYNCED_LRC,
+    BOTH_SYNCED;
+
+    val hasAnyLyrics: Boolean
+        get() = this != NONE
+
+    val isSynced: Boolean
+        get() = this == SYNCED_EMBEDDED || this == SYNCED_LRC || this == BOTH_SYNCED
+
+    val isPlainOnly: Boolean
+        get() = this == PLAIN_EMBEDDED || this == PLAIN_LRC
+
+    val hasLrcFile: Boolean
+        get() = this == PLAIN_LRC || this == SYNCED_LRC || this == BOTH_SYNCED
+
+    val hasEmbeddedLyrics: Boolean
+        get() = this == PLAIN_EMBEDDED || this == SYNCED_EMBEDDED || this == BOTH_SYNCED
+}
+
+enum class LyricsFilter {
+    ALL,
+    NO_LYRICS,
+    PLAIN_ONLY,
+    SYNCED,
+    HAS_LRC,
+    HAS_EMBEDDED
+}
+
+data class Track(
+    val id: Long,
+    val contentUri: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumId: Long,
+    val albumArtUri: String?,
+    val genre: String,
+    val durationMs: Long,
+    val trackNumber: Int,
+    val year: Int,
+    val folderPath: String,
+    val fileName: String,
+    val format: AudioFormat,
+    val bitrateKbps: Int,
+    val sizeBytes: Long,
+    val dateAddedSec: Long,
+    val lyricsStatus: LyricsStatus = LyricsStatus.NONE,
+    val lrcFileUri: String? = null,
+    val replayGainTrackDb: Float? = null,
+    val replayGainAlbumDb: Float? = null,
+    val isFavorite: Boolean = false
+)
