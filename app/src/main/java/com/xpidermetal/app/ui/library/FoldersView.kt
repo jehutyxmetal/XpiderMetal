@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -37,30 +39,46 @@ import com.xpidermetal.app.core.model.FolderItem
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
 @Composable
-internal fun FolderList(
+internal fun FoldersView(
     folders: List<FolderItem>,
     removedFolders: List<FolderItem>,
+    isGrid: Boolean,
     onOpen: (FolderItem) -> Unit,
     onAdd: () -> Unit,
     onRemove: (FolderItem) -> Unit,
     onRestore: (FolderItem) -> Unit
 ) {
     val tokens = LocalXpiderTokens.current
-    LazyColumn(contentPadding = PaddingValues(bottom = tokens.floatingPlayerSpace)) {
-        item(key = "add") {
-            OutlinedButton(
-                onClick = onAdd,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = tokens.spaceMd, vertical = 12.dp)
-                    .heightIn(min = 48.dp)
-            ) {
-                Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
-                Spacer(Modifier.width(tokens.spaceSm))
-                Text(stringResource(R.string.folder_add).uppercase())
+    if (isGrid) {
+        CoverGrid {
+            item(key = "add", span = { GridItemSpan(maxLineSpan) }) { AddFolderButton(onAdd) }
+            items(folders, key = { "folder:${it.path}" }) { folder ->
+                CoverCard(
+                    title = folder.displayName,
+                    detail = pluralStringResource(R.plurals.tracks, folder.trackCount, folder.trackCount),
+                    coverUri = folder.coverUri,
+                    placeholder = Icons.Outlined.Folder,
+                    titleLines = 2,
+                    onClick = { onOpen(folder) }
+                ) {
+                    CoverButton(
+                        icon = Icons.Outlined.RemoveCircleOutline,
+                        description = stringResource(R.string.folder_remove, folder.displayName),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    ) { onRemove(folder) }
+                }
+            }
+            if (removedFolders.isNotEmpty()) {
+                item(key = "removed", span = { GridItemSpan(maxLineSpan) }) { RemovedFoldersTitle() }
+                items(removedFolders, key = { "removed:${it.path}" }, span = { GridItemSpan(maxLineSpan) }) { folder ->
+                    RemovedFolderRow(folder, onRestore)
+                }
             }
         }
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = tokens.floatingPlayerSpace)) {
+        item(key = "add") { AddFolderButton(onAdd, Modifier.padding(horizontal = tokens.spaceMd)) }
 
         items(folders, key = { "folder:${it.path}" }) { folder ->
             FolderRow(folder = folder, onClick = { onOpen(folder) }) {
@@ -71,45 +89,65 @@ internal fun FolderList(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = { onRemove(folder) }) {
-                    Icon(
-                        imageVector = Icons.Outlined.RemoveCircleOutline,
-                        contentDescription = stringResource(R.string.folder_remove, folder.displayName),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                RemoveFolderButton(folder, onRemove)
             }
         }
 
         if (removedFolders.isNotEmpty()) {
-            item(key = "removed") {
-                Column(
-                    modifier = Modifier.padding(
-                        start = tokens.spaceMd,
-                        end = tokens.spaceMd,
-                        top = 32.dp,
-                        bottom = tokens.spaceSm
-                    )
-                ) {
-                    Text(
-                        text = stringResource(R.string.folders_removed).uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(R.string.folders_removed_note),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            items(removedFolders, key = { "removed:${it.path}" }) { folder ->
-                FolderRow(folder = folder, onClick = null) {
-                    TextButton(onClick = { onRestore(folder) }) {
-                        Text(stringResource(R.string.folder_restore).uppercase())
-                    }
-                }
-            }
+            item(key = "removed") { RemovedFoldersTitle(Modifier.padding(horizontal = tokens.spaceMd)) }
+            items(removedFolders, key = { "removed:${it.path}" }) { RemovedFolderRow(it, onRestore) }
+        }
+    }
+}
+
+@Composable
+private fun AddFolderButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = onClick,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .heightIn(min = 48.dp)
+    ) {
+        Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
+        Spacer(Modifier.width(LocalXpiderTokens.current.spaceSm))
+        Text(stringResource(R.string.folder_add).uppercase())
+    }
+}
+
+@Composable
+private fun RemoveFolderButton(folder: FolderItem, onRemove: (FolderItem) -> Unit) {
+    IconButton(onClick = { onRemove(folder) }) {
+        Icon(
+            imageVector = Icons.Outlined.RemoveCircleOutline,
+            contentDescription = stringResource(R.string.folder_remove, folder.displayName),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun RemovedFoldersTitle(modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(top = 32.dp, bottom = LocalXpiderTokens.current.spaceSm)) {
+        Text(
+            text = stringResource(R.string.folders_removed).uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = stringResource(R.string.folders_removed_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun RemovedFolderRow(folder: FolderItem, onRestore: (FolderItem) -> Unit) {
+    FolderRow(folder = folder, onClick = null) {
+        TextButton(onClick = { onRestore(folder) }) {
+            Text(stringResource(R.string.folder_restore).uppercase())
         }
     }
 }

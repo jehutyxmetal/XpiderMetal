@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.components
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -71,6 +72,7 @@ fun MiniPlayerBar(
                 model = track.albumArtUri,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                error = painterResource(R.mipmap.ic_launcher_foreground),
                 modifier = Modifier.matchParentSize()
             )
             Box(
@@ -86,12 +88,7 @@ fun MiniPlayerBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        SongTitle(track, MaterialTheme.typography.titleMedium)
                         Text(
                             text = track.artist,
                             style = MaterialTheme.typography.bodyMedium,
@@ -106,7 +103,7 @@ fun MiniPlayerBar(
                             modifier = Modifier.size(28.dp)
                         )
                     }
-                    IconButton(onClick = onSkipNext) {
+                    IconButton(onClick = onSkipNext, enabled = playbackState.hasNext) {
                         Icon(
                             imageVector = Icons.Outlined.SkipNext,
                             contentDescription = stringResource(R.string.next),

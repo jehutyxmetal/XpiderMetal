@@ -95,6 +95,12 @@ class JellyfinLyricsRepository @Inject constructor(
         }
     }
 
+    /** For a song without lyrics. False if someone put them there meanwhile, or it is no longer there. */
+    suspend fun uploadNew(trackId: Long, lyrics: ParsedLyrics): Boolean {
+        val itemIds = itemIdsOf(trackId)
+        return itemIds.isNotEmpty() && itemIds.map { upload(LyricsUpload(it, lyrics, remote = null)) }.all { it }
+    }
+
     private suspend fun itemIdsOf(trackId: Long): List<String> {
         val remoteIds = if (trackId < 0) listOf(trackId) else catalogRepository.links.value.copies[trackId].orEmpty()
         if (remoteIds.isEmpty()) return emptyList()

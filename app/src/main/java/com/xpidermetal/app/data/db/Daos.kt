@@ -9,6 +9,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import com.xpidermetal.app.core.model.LyricsKind
 import com.xpidermetal.app.core.model.LyricsStatus
+import com.xpidermetal.app.data.lyrics.TagNames
 import kotlinx.coroutines.flow.Flow
 
 data class PlaylistWithCountRow(
@@ -24,7 +25,8 @@ data class TagRead(
     val fileModifiedSec: Long,
     val embeddedLyrics: LyricsKind,
     val replayGainTrackDb: Float?,
-    val replayGainAlbumDb: Float?
+    val replayGainAlbumDb: Float?,
+    val names: TagNames = TagNames()
 )
 
 @Dao
@@ -85,6 +87,7 @@ interface TrackDao {
 
     @Transaction
     suspend fun applyTagReads(reads: List<TagRead>) {
+        val renamedArtists = HashMap<String, String>()
         for (read in reads) {
             val row = getTrackById(read.trackId) ?: continue
             updateTrack(
@@ -92,11 +95,26 @@ interface TrackDao {
                     embeddedLyrics = read.embeddedLyrics,
                     replayGainTrackDb = read.replayGainTrackDb,
                     replayGainAlbumDb = read.replayGainAlbumDb,
-                    tagsReadModifiedSec = read.fileModifiedSec
-                ).withDerivedStatus()
+                    tagsReadModifiedSec = read.fileModifiedSec,
+                    tagTitle = read.names.title,
+                    tagArtist = read.names.artist,
+                    tagAlbum = read.names.album,
+                    tagYear = read.names.year
+                ).withNamesOfTheFile().withDerivedStatus()
             )
+            val artist = read.names.artist
+            if (artist != null && artist != row.artist) renamedArtists[row.artist] = artist
         }
+        // Favorite artists are known by their name
+        renamedArtists.forEach { (old, new) -> renameFavoriteArtist(old, new) }
     }
+
+    /** Only when no song has the [oldName] any more. */
+    @Query(
+        "UPDATE OR IGNORE favorite_artists SET name = :newName " +
+            "WHERE name = :oldName AND NOT EXISTS (SELECT 1 FROM tracks WHERE artist = :oldName)"
+    )
+    suspend fun renameFavoriteArtist(oldName: String, newName: String)
 
     /** Null arguments leave that half as it was. */
     @Transaction
@@ -110,6 +128,30 @@ interface TrackDao {
         updateTrack(updated)
         return LyricsStatus.valueOf(updated.lyricsStatus)
     }
+
+    /** For a file that Android gave another id. All that is known about the song goes along. */
+    @Transaction
+    suspend fun changeId(oldId: Long, newId: Long, contentUri: String) {
+        val row = getTrackById(oldId) ?: return
+        if (getTrackById(newId) == null) {
+            upsertTracks(listOf(row.copy(id = newId, contentUri = contentUri)))
+        } else if (row.isFavorite) {
+            setFavorite(newId, true)
+        }
+        movePlaylistEntries(oldId, newId)
+        moveHistory(oldId, newId)
+        moveStats(oldId, newId)
+        deleteTracksByIds(listOf(oldId))
+    }
+
+    @Query("UPDATE OR IGNORE playlist_tracks SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun movePlaylistEntries(oldId: Long, newId: Long)
+
+    @Query("UPDATE playback_history SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveHistory(oldId: Long, newId: Long)
+
+    @Query("UPDATE OR IGNORE play_stats SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveStats(oldId: Long, newId: Long)
 
     @Query("UPDATE tracks SET isFavorite = :favorite WHERE id = :trackId")
     suspend fun setFavorite(trackId: Long, favorite: Boolean)
@@ -194,6 +236,45 @@ interface HistoryDao {
 
     @Query("DELETE FROM playback_history")
     suspend fun clearHistory()
+}
+
+@Dao
+interface PlayStatsDao {
+    @Query("SELECT * FROM play_stats")
+    fun observeAll(): Flow<List<PlayStatEntity>>
+
+    @Query("UPDATE play_stats SET playCount = playCount + 1, lastPlayedAtMs = :nowMs WHERE trackId = :trackId")
+    suspend fun increment(trackId: Long, nowMs: Long): Int
+
+    @Insert
+    suspend fun insert(stat: PlayStatEntity)
+
+    @Transaction
+    suspend fun countPlay(trackId: Long, nowMs: Long) {
+        if (increment(trackId, nowMs) == 0) insert(PlayStatEntity(trackId, 1, nowMs))
+    }
+}
+
+/** Favorite songs are in `tracks`; albums and artists have no table of their own. */
+@Dao
+interface CollectionFavoritesDao {
+    @Query("SELECT * FROM favorite_albums")
+    fun observeAlbums(): Flow<List<FavoriteAlbumEntity>>
+
+    @Query("SELECT * FROM favorite_artists")
+    fun observeArtists(): Flow<List<FavoriteArtistEntity>>
+
+    @Upsert
+    suspend fun addAlbum(album: FavoriteAlbumEntity)
+
+    @Query("DELETE FROM favorite_albums WHERE albumId = :albumId OR (name = :name COLLATE NOCASE AND artist = :artist COLLATE NOCASE)")
+    suspend fun removeAlbum(albumId: Long, name: String, artist: String)
+
+    @Upsert
+    suspend fun addArtist(artist: FavoriteArtistEntity)
+
+    @Query("DELETE FROM favorite_artists WHERE name = :name")
+    suspend fun removeArtist(name: String)
 }
 
 @Dao

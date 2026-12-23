@@ -8,6 +8,7 @@ import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.xpidermetal.app.player.DotMatrixBitmapLoader
+import com.xpidermetal.app.ui.components.appLogoCover
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,18 +23,18 @@ class DotMatrixBitmapLoaderTest {
     private val loader = DotMatrixBitmapLoader(
         DataSourceBitmapLoader(context),
         DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get()
-    )
+    ) { appLogoCover(context, 384) }
 
     private fun load(metadata: MediaMetadata): Bitmap = loader.loadBitmapFromMetadata(metadata).get(10, TimeUnit.SECONDS)
 
     @Test
-    fun aSongWithoutCoverGetsTheRecord() {
+    fun aSongWithoutCoverGetsTheLogo() {
         val bitmap = load(MediaMetadata.EMPTY)
         assertTrue(bitmap.width > 0)
     }
 
     @Test
-    fun aCoverThatFailsGetsTheRecord() {
+    fun aCoverThatFailsGetsTheLogo() {
         val missing = Uri.parse("content://media/external/audio/albumart/1")
         val bitmap = load(MediaMetadata.Builder().setArtworkUri(missing).build())
         assertTrue(bitmap.sameAs(load(MediaMetadata.EMPTY)))

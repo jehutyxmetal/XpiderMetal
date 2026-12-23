@@ -5,7 +5,11 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -91,6 +95,12 @@ private val NothingLightScheme = lightColorScheme(
     onError = Color.White
 )
 
+/** The usual one can hardly be seen over pure black or white. */
+@OptIn(ExperimentalMaterial3Api::class)
+private val XpiderRipple = RippleConfiguration(
+    rippleAlpha = RippleAlpha(draggedAlpha = 0.24f, focusedAlpha = 0.20f, hoveredAlpha = 0.12f, pressedAlpha = 0.36f)
+)
+
 private val XpiderShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(50),
@@ -168,6 +178,7 @@ fun buildCustomColorScheme(palette: CustomThemePalette): ColorScheme {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun XpiderMetalTheme(
     themeConfig: ThemeConfig,
@@ -240,11 +251,10 @@ fun XpiderMetalTheme(
         }
     }
 
-    CompositionLocalProvider(LocalXpiderTokens provides tokens) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = XpiderTypography,
-            shapes = XpiderShapes,
+    MaterialTheme(colorScheme = colorScheme, typography = XpiderTypography, shapes = XpiderShapes) {
+        CompositionLocalProvider(
+            LocalXpiderTokens provides tokens,
+            LocalRippleConfiguration provides XpiderRipple,
             content = content
         )
     }

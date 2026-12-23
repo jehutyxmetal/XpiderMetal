@@ -258,14 +258,32 @@ fun LyricsSearchScreen(
         )
     }
 
-    // Save Target prompt (asked on every download per user specification)
-    if (state.pendingSaveContent != null) {
+    PendingSaveDialog(state, viewModel)
+}
+
+/** Asked on every download: where to save the lyrics or, without a file on this phone, whether to upload them. */
+@Composable
+internal fun PendingSaveDialog(state: LyricsSearchUiState, viewModel: LyricsSearchViewModel) {
+    if (state.pendingSaveContent == null) return
+    if (state.track?.isRemote != true) {
         SaveTargetDialog(
             formatLabel = state.track?.format?.displayLabel ?: "Audio",
             onDismiss = viewModel::cancelPendingSave,
             onSelectTarget = viewModel::confirmSave
         )
+        return
     }
+    AlertDialog(
+        onDismissRequest = viewModel::cancelPendingSave,
+        title = { Text(stringResource(R.string.lyrics_upload_action)) },
+        text = { Text(stringResource(R.string.lyrics_upload_confirm, state.track.title)) },
+        confirmButton = {
+            Button(onClick = viewModel::confirmUpload) { Text(stringResource(R.string.lyrics_upload_send)) }
+        },
+        dismissButton = {
+            TextButton(onClick = viewModel::cancelPendingSave) { Text(stringResource(R.string.cancel)) }
+        }
+    )
 }
 
 @Composable

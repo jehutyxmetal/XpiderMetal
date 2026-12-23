@@ -1,5 +1,7 @@
 package com.xpidermetal.app.ui.lyrics
 
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -50,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -78,6 +81,9 @@ fun SyncedLyricsViewer(
     track: Track,
     parsedLyrics: ParsedLyrics?,
     serverLyrics: ServerLyricsState,
+    /** Null while nobody is looking for lyrics to upload. */
+    finder: LyricsFinderState?,
+    finderActions: LyricsFinderActions,
     onRetry: () -> Unit,
     positionMs: StateFlow<Long>,
     onSeekTo: (Long) -> Unit,
@@ -85,6 +91,12 @@ fun SyncedLyricsViewer(
     onOpenBrowser: () -> Unit,
     onOpenEditor: () -> Unit,
     onSaveAdjustedLyrics: (String) -> Unit,
+    /** Whether lyrics found for a song that is only in Jellyfin can be sent there. */
+    canUpload: Boolean,
+    /** One for each line, or null when they are not wanted. */
+    translation: List<String>?,
+    /** For reading them from farther away, when they have the whole screen. */
+    isLarge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -93,6 +105,10 @@ fun SyncedLyricsViewer(
         modifier = modifier.fillMaxSize()
     ) {
         if (parsedLyrics == null || parsedLyrics.lines.isEmpty()) {
+            if (finder != null) {
+                LyricsFinderPanel(finder, track.title, finderActions, onOpenSearch)
+                return@Surface
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -100,6 +116,7 @@ fun SyncedLyricsViewer(
                 contentAlignment = Alignment.Center
             ) {
                 Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -120,18 +137,37 @@ fun SyncedLyricsViewer(
                     if (serverLyrics == ServerLyricsState.FAILED) {
                         TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                     }
-                    // What these do is saved next to the file
-                    if (track.isRemote) return@Column
-                    Button(onClick = onOpenSearch) {
-                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.search_lyrics))
+                    if (track.isRemote) {
+                        // There is no file to save them next to, so they go to the server or nowhere
+                        if (serverLyrics != ServerLyricsState.NONE) return@Column
+                        if (!canUpload) {
+                            Text(
+                                text = stringResource(R.string.lyrics_upload_not_allowed),
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            return@Column
+                        }
+                    }
+                    val canFindForServer = canUpload && serverLyrics == ServerLyricsState.NONE
+                    if (canFindForServer) {
+                        Button(onClick = finderActions.onFind) {
+                            Icon(Icons.Outlined.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.lyrics_finder_action))
+                        }
+                        OutlinedButton(onClick = onOpenSearch) { SearchLabel(track.isRemote) }
+                    } else {
+                        Button(onClick = onOpenSearch) { SearchLabel(track.isRemote) }
                     }
                     OutlinedButton(onClick = onOpenBrowser) {
                         Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.open_web_browser))
                     }
+                    // The editor saves next to the file
+                    if (track.isRemote) return@Column
                     TextButton(onClick = onOpenEditor) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -296,6 +332,10 @@ fun SyncedLyricsViewer(
                         isCurrent = isCurrent,
                         isPast = isPast,
                         position = position,
+                        scale = if (isLarge) 1.3f else 1f,
+                        translation = translation?.getOrNull(index)
+                            // Not repeated under a line that stays the same, such as a name
+                            ?.takeIf { it.isNotBlank() && !it.equals(line.text.trim(), ignoreCase = true) },
                         onClick = {
                             if (parsedLyrics.isSynced && line.timestampMs >= 0L) {
                                 userScrollingPaused = false
@@ -316,6 +356,8 @@ private fun KaraokeLineItem(
     isCurrent: Boolean,
     isPast: Boolean,
     position: State<Long>,
+    scale: Float,
+    translation: String?,
     onClick: () -> Unit
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
@@ -337,40 +379,61 @@ private fun KaraokeLineItem(
         .clickable(enabled = isSynced && line.timestampMs >= 0L, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = 4.dp)
 
-    if (isCurrent && line.isEnhanced) {
-        val activeWordIdx by remember(line) {
-            derivedStateOf { LrcParser.findActiveWordIndex(line, position.value) }
-        }
-        val annotated = buildAnnotatedString {
-            line.words.forEachIndexed { idx, word ->
-                val wordColor = when {
-                    idx < activeWordIdx -> activeColor.copy(alpha = 0.85f)
-                    idx == activeWordIdx -> activeColor
-                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                }
-                val weight = if (idx <= activeWordIdx) FontWeight.ExtraBold else FontWeight.SemiBold
-                withStyle(SpanStyle(color = wordColor, fontWeight = weight)) {
-                    append(word.text)
-                }
-                if (idx < line.words.lastIndex) append(" ")
+    val textAlign = if (isSynced) TextAlign.Center else TextAlign.Start
+    Column(modifier = displayModifier) {
+        if (isCurrent && line.isEnhanced) {
+            val activeWordIdx by remember(line) {
+                derivedStateOf { LrcParser.findActiveWordIndex(line, position.value) }
             }
+            val annotated = buildAnnotatedString {
+                line.words.forEachIndexed { idx, word ->
+                    val wordColor = when {
+                        idx < activeWordIdx -> activeColor.copy(alpha = 0.85f)
+                        idx == activeWordIdx -> activeColor
+                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    }
+                    val weight = if (idx <= activeWordIdx) FontWeight.ExtraBold else FontWeight.SemiBold
+                    withStyle(SpanStyle(color = wordColor, fontWeight = weight)) {
+                        append(word.text)
+                    }
+                    if (idx < line.words.lastIndex) append(" ")
+                }
+            }
+            Text(
+                text = annotated,
+                fontSize = 21.sp * scale,
+                lineHeight = 28.sp * scale,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            Text(
+                text = line.text.ifBlank { "♪" },
+                color = lineColor,
+                fontSize = (if (isCurrent) 20.sp else 16.sp) * scale,
+                lineHeight = (if (isCurrent) 27.sp else 23.sp) * scale,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                textAlign = textAlign,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
-        Text(
-            text = annotated,
-            fontSize = 21.sp,
-            lineHeight = 28.sp,
-            textAlign = TextAlign.Center,
-            modifier = displayModifier
-        )
-    } else {
-        Text(
-            text = line.text.ifBlank { "♪" },
-            color = lineColor,
-            fontSize = if (isCurrent) 20.sp else 16.sp,
-            lineHeight = if (isCurrent) 27.sp else 23.sp,
-            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-            textAlign = if (isSynced) TextAlign.Center else TextAlign.Start,
-            modifier = displayModifier
-        )
+        if (translation != null) {
+            Text(
+                text = translation,
+                color = lineColor.copy(alpha = lineColor.alpha * 0.8f),
+                fontSize = 14.sp * scale,
+                lineHeight = 19.sp * scale,
+                fontStyle = FontStyle.Italic,
+                textAlign = textAlign,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+            )
+        }
     }
+}
+
+@Composable
+private fun SearchLabel(isRemote: Boolean) {
+    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(6.dp))
+    Text(stringResource(if (isRemote) R.string.lyrics_search_and_upload else R.string.search_lyrics))
 }

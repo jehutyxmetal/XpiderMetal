@@ -11,14 +11,16 @@ data class Album(
     /** Songs that are certainly in Jellyfin. */
     val jellyfinCount: Int = 0,
     /** Those of them that are not on the phone. */
-    val remoteCount: Int = 0
+    val remoteCount: Int = 0,
+    val isFavorite: Boolean = false
 )
 
 data class Artist(
     val name: String,
     val albumCount: Int,
     val trackCount: Int,
-    val sampleArtUri: String?
+    val sampleArtUri: String?,
+    val isFavorite: Boolean = false
 )
 
 data class Genre(
@@ -30,7 +32,8 @@ data class FolderItem(
     val path: String,
     val displayName: String,
     val trackCount: Int,
-    val hasSafWriteAccess: Boolean
+    val hasSafWriteAccess: Boolean,
+    val coverUri: String? = null
 )
 
 data class Playlist(

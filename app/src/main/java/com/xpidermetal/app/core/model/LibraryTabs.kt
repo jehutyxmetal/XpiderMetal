@@ -2,14 +2,20 @@ package com.xpidermetal.app.core.model
 
 enum class LibraryTab {
     SONGS,
+    FAVORITES,
     ALBUMS,
     ARTISTS,
     GENRES,
     FOLDERS,
     PLAYLISTS,
-    FAVORITES,
-    HISTORY
+    HISTORY;
+
+    /** Whether it can also be shown as covers. */
+    val hasGrid: Boolean get() = this == ALBUMS || this == ARTISTS || this == FOLDERS
 }
+
+/** What the favorites are divided into. */
+enum class FavoriteKind { SONGS, ALBUMS, ARTISTS }
 
 /** The order the user gave to the library tabs, and the ones they hid. At least one stays visible. */
 data class LibraryTabs(
@@ -35,6 +41,11 @@ data class LibraryTabs(
     fun encode(): String = order.joinToString(",") { if (it in hidden) "-${it.name}" else it.name }
 
     companion object {
+        private const val OLD_DEFAULT = "SONGS,ALBUMS,ARTISTS,GENRES,FOLDERS,PLAYLISTS,FAVORITES,HISTORY"
+
+        /** The old default order was saved even if the user didn't choose it, and it hid the favorites far away. */
+        fun decodeOld(text: String): LibraryTabs = if (text == OLD_DEFAULT) LibraryTabs() else decode(text)
+
         /** Tolerates tabs that no longer exist, and puts the ones it doesn't mention at the end. */
         fun decode(text: String): LibraryTabs {
             val entries = text.split(',').mapNotNull { item ->

@@ -5,9 +5,13 @@ Reproductor de música local y descargador/sincronizador avanzado de letras para
 ## Características principales
 
 * **Reproductor completo (Media3 / ExoPlayer):** reproducción en segundo plano, controles en notificación y Bluetooth, **Android Auto**, *gapless playback*, cola editable, temporizador de apagado, historial, favoritos y playlists.
-* **Información de la canción y de la banda:** datos del archivo y ficha del artista desde Wikipedia y Encyclopaedia Metallum (Metal Archives).
+* **Información de la canción y de la banda:** datos del archivo y ficha del artista desde Wikipedia, TheAudioDB y Encyclopaedia Metallum (Metal Archives), con fotos (Wikimedia Commons), videos y las bandas similares que hay en la biblioteca (Metal Archives y Deezer).
+* **Traducción en el teléfono (ML Kit):** letras del inglés al español, y los textos de la banda en ambos sentidos. Descarga el idioma (unos 30 MB) la primera vez; el texto no sale del teléfono.
+* **Estadísticas:** reproducciones, canciones y artistas más escuchados, y lo que nunca se ha reproducido. Una canción cuenta al pasar la mitad o a los 30 segundos.
 * **Audio profesional:** Ecualizador (desde Inicio) con presets de metal (*Heavy Metal*, *Classic / NWOBHM*, *Thrash / Death*, *Death*, *Black*, *Doom / Stoner*, *Power / Symphonic*, *Progressive*, *Metalcore / Djent*) y *Rock*, *Bass Boost*, *Vocals*, *Custom* + **ReplayGain** con limitador suave.
 * **Biblioteca local compatible con Google Play Store:** `MediaStore` + permisos de carpetas **SAF** (`ACTION_OPEN_DOCUMENT_TREE`) para escribir `.lrc` e incrustar tags en **MP3** (`USLT` + opción `SYLT`), **FLAC** (`LYRICS`), **M4A/AAC/ALAC** (`©lyr`), **OGG** y **Opus** (`OpusTags`).
+* **Editor de tags y archivos:** campos y portada (del teléfono o de iTunes, Deezer y Metal Archives, en una canción o todo el álbum), renombrado con tokens (`{track}. {title}`) y, en la vista de carpetas, reestructuración a `{artist}/{year} {album}`. Siempre con vista previa antes de mover o renombrar.
+* **Descarga desde Jellyfin:** canciones sueltas o álbumes completos, con tags y portada, en `Music/Jellyfin/{artist}/{year} {album}/`.
 * **Motor de letras multi-fuente:**
   * Cascada gratuita: **LRCLIB**, **NetEase**, **Kugou**.
   * APIs con clave propia: **Musixmatch** y **Genius API**.

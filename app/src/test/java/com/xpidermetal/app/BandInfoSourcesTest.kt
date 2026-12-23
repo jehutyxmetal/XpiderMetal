@@ -1,7 +1,9 @@
 package com.xpidermetal.app
 
 import com.xpidermetal.app.core.util.MetalQueryNormalizer
+import com.xpidermetal.app.data.band.AudioDbBandSource
 import com.xpidermetal.app.data.band.BandLookup
+import com.xpidermetal.app.data.band.BandMediaSource
 import com.xpidermetal.app.data.band.BandMember
 import com.xpidermetal.app.data.band.BandRelease
 import com.xpidermetal.app.data.band.MetalArchivesBandSource
@@ -98,6 +100,66 @@ class BandInfoSourcesTest {
         assertNull(band.themes)
         assertEquals(listOf(BandMember("Ana", "Bass (2001-present)")), band.lineup)
         assertEquals(listOf(BandRelease("First", "Full-length", "2003")), band.releases)
+    }
+
+    @Test
+    fun metalArchivesSimilarBands() {
+        val html = """<table id="artist_list"><tbody>
+            <tr id="recRow_1"><td><a href="#">Enslaved</a></td><td>Norway</td><td>Viking</td><td>9</td></tr>
+            <tr id="recRow_2"><td><a href="#">In Mourning</a></td><td>Sweden</td><td>Doom</td><td>3</td></tr>
+            <tr><td colspan="5" id="show_more">(<a href="#">show top 20 only</a>)</td></tr></tbody></table>"""
+        assertEquals(listOf("Enslaved", "In Mourning"), MetalArchivesBandSource.parseSimilar(html))
+    }
+
+    @Test
+    fun audioDbPrefersTheLanguageOfTheAppAndRepairsTheText() {
+        val body = """{"artists":[{"idArtist":"1","strArtist":"Opeth","strBiography":"Mikael Ã…kerfeldt","strBiographyES":"Banda",
+            "intFormedYear":"1990","strWebsite":"www.opeth.com","strArtistThumb":"https://x/1.jpg","strArtistFanart":null}]}"""
+        fun find(artist: String, language: String) = AudioDbBandSource.parseArtist(body, artist, language)
+        val english = (find("opeth", "en") as BandLookup.Found).value
+        assertEquals("Mikael Åkerfeldt", english.biography)
+        assertEquals("https://www.opeth.com", english.website)
+        assertEquals(listOf("https://x/1.jpg"), english.photos.map { it.imageUrl })
+        assertEquals("es" to "Banda", (find("Opeth", "es") as BandLookup.Found).value.let { it.language to it.biography })
+        assertEquals(BandLookup.NotFound, find("Death", "en"))
+        assertEquals(BandLookup.NotFound, AudioDbBandSource.parseArtist("""{"artists":null}""", "X", "en"))
+    }
+
+    @Test
+    fun videosAreOfThisBandAndCanBeWatched() {
+        val linked = AudioDbBandSource.parseVideos(
+            """{"mvids":[{"strTrack":"Conjuration","strMusicVid":"http://www.youtube.com/watch?v=AY5LRReFYus"},{"strTrack":"X","strMusicVid":""}]}"""
+        )
+        assertEquals(listOf("https://www.youtube.com/watch?v=AY5LRReFYus"), linked.map { it.watchUrl })
+        assertEquals(emptyList<Any>(), AudioDbBandSource.parseVideos("""{"mvids":null}"""))
+        val listed = BandMediaSource.parseVideos(
+            """{"results":[{"artistName":"Opeth","trackName":"Harvest","artworkUrl100":"https://a/100x100bb.jpg"},
+                {"artistName":"Opeth","trackName":"HARVEST"},{"artistName":"Soen","trackName":"Lotus"}]}""", "Opeth"
+        )
+        assertEquals(listOf("Harvest"), listed.map { it.title })
+        assertEquals("https://a/480x480bb.jpg", listed[0].thumbnailUrl)
+        assertEquals("https://www.youtube.com/results?search_query=Opeth%20Harvest", listed[0].watchUrl)
+    }
+
+    @Test
+    fun photosHaveTheirAuthorAndLicense() {
+        assertEquals("Opeth", BandMediaSource.parseCategory(
+            """{"claims":{"P373":[{"mainsnak":{"datavalue":{"value":"Opeth","type":"string"}}}]}}"""))
+        // Without the property it is an empty list instead of an object
+        assertNull(BandMediaSource.parseCategory("""{"claims":[]}"""))
+        val photo = BandMediaSource.parsePhotos(
+            """{"query":{"pages":[{"index":1,"imageinfo":[{"thumburl":"https://t","descriptionurl":"https://d",
+                "extmetadata":{"Artist":{"value":"<a href=\"#\">Ana</a>"},"LicenseShortName":{"value":"CC BY 2.0"}}}]}]}}"""
+        ).single()
+        assertEquals("Ana · CC BY 2.0 · Wikimedia Commons", photo.credit)
+        assertEquals(emptyList<Any>(), BandMediaSource.parsePhotos("""{"batchcomplete":true}"""))
+    }
+
+    @Test
+    fun deezerArtistHasTheSameName() {
+        assertEquals("2", BandMediaSource.parseDeezerId("""{"data":[{"id":1,"name":"Death Angel"},{"id":2,"name":"Death"}]}""", "Death"))
+        assertNull(BandMediaSource.parseDeezerId("""{"data":[]}""", "Death"))
+        assertEquals(emptyList<String>(), BandMediaSource.parseNames("""{"error":{"code":4}}"""))
     }
 
     @Test

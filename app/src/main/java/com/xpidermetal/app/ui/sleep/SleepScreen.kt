@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.sleep
 
+import com.xpidermetal.app.ui.components.SongTitle
 import android.app.Activity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -149,14 +150,7 @@ private fun CurrentSong(track: Track) {
             .fillMaxWidth()
             .padding(top = LocalXpiderTokens.current.spaceLg)
     ) {
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.titleLarge,
-            color = NightColors.text,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        SongTitle(track, MaterialTheme.typography.titleLarge, color = NightColors.text, iconTint = NightColors.textSecondary)
         Text(
             text = track.artist,
             style = MaterialTheme.typography.bodyMedium,

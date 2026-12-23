@@ -63,6 +63,10 @@ class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClie
         return BandLookup.Found(parseBand(html, ref, releases).copy(sameName = sameName))
     }
 
+    /** The names of the bands that its users recommend, the most voted first. Empty if it doesn't answer. */
+    suspend fun similarTo(bandId: Long): List<String> =
+        get("$BASE_URL/band/ajax-recommendations/id/$bandId/showMoreSimilar/1")?.let(::parseSimilar).orEmpty()
+
     private suspend fun get(url: String): String? =
         client.getString(url, mapOf("User-Agent" to HttpHeaders.APP_USER_AGENT))
 
@@ -126,6 +130,9 @@ class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClie
                 releases = releases
             )
         }
+
+        internal fun parseSimilar(html: String): List<String> =
+            Jsoup.parse(html).select("#artist_list tr[id^=recRow] > td:first-child a").map { it.text() }
 
         internal fun parseReleases(html: String): List<BandRelease> =
             Jsoup.parse(html).select("table.discog tbody tr").mapNotNull { row ->

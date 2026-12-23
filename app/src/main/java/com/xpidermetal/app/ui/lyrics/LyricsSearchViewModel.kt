@@ -8,6 +8,11 @@ import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
+import com.xpidermetal.app.core.model.LyricsSourceType
+import com.xpidermetal.app.core.util.LrcParser
+import com.xpidermetal.app.data.jellyfin.JellyfinException
+import com.xpidermetal.app.data.jellyfin.JellyfinLyricsLostException
+import com.xpidermetal.app.data.jellyfin.JellyfinLyricsRepository
 import com.xpidermetal.app.data.lyrics.AlbumTrackDownloadStatus
 import com.xpidermetal.app.data.lyrics.LyricsRepository
 import com.xpidermetal.app.data.lyrics.LyricsSaveResult
@@ -53,6 +58,7 @@ data class AlbumDownloadUiState(
 class LyricsSearchViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val libraryRepository: LibraryRepository,
+    private val jellyfinLyricsRepository: JellyfinLyricsRepository,
     private val strings: AppStrings,
     settingsRepository: AppSettingsRepository
 ) : ViewModel() {
@@ -190,6 +196,28 @@ class LyricsSearchViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    /** For a song that is only in Jellyfin: there is no file here to save them next to. */
+    fun confirmUpload() {
+        val current = _searchState.value
+        val track = current.track ?: return
+        val content = current.pendingSaveContent ?: return
+        if (current.isSaving) return
+        _searchState.update { it.copy(isSaving = true, pendingSaveContent = null) }
+        viewModelScope.launch {
+            val message = try {
+                val lyrics = LrcParser.parse(content, LyricsSourceType.JELLYFIN)
+                val isUploaded = jellyfinLyricsRepository.uploadNew(track.id, lyrics)
+                strings.get(if (isUploaded) R.string.lyrics_uploaded else R.string.lyrics_upload_kept)
+            } catch (e: JellyfinException) {
+                describeUploadFailure(e, strings)
+            } catch (_: JellyfinLyricsLostException) {
+                strings.get(R.string.lyrics_upload_lost)
+            }
+            // Another song may have been opened meanwhile
+            _searchState.update { if (it.track?.id == track.id) it.copy(isSaving = false, statusMessage = message) else it }
         }
     }
 

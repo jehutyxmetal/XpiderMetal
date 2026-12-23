@@ -1,6 +1,7 @@
 package com.xpidermetal.app
 
 import android.content.Context
+import android.content.Intent
 import com.xpidermetal.app.core.util.AppLocale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -25,6 +26,10 @@ import com.xpidermetal.app.core.model.ThemeMode
 import com.xpidermetal.app.data.jellyfin.JellyfinCatalogRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
+import com.xpidermetal.app.data.download.SongDownloadManager
+import com.xpidermetal.app.data.download.SongDownloadService
+import com.xpidermetal.app.data.upload.SongUploadManager
+import com.xpidermetal.app.data.upload.SongUploadService
 import com.xpidermetal.app.player.PlayerController
 import com.xpidermetal.app.ui.navigation.XpiderNavGraph
 import com.xpidermetal.app.ui.theme.AlbumArtPaletteExtractor
@@ -41,6 +46,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var libraryRepository: LibraryRepository
     @Inject lateinit var playerController: PlayerController
     @Inject lateinit var jellyfinCatalog: JellyfinCatalogRepository
+    @Inject lateinit var songUploads: SongUploadManager
+    @Inject lateinit var songDownloads: SongDownloadManager
 
     private var hasAudioPermissionState by mutableStateOf(false)
 
@@ -76,6 +83,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent.action == SongUploadService.ACTION_SHOW) songUploads.show()
+        if (intent.action == SongDownloadService.ACTION_SHOW) songDownloads.show()
 
         hasAudioPermissionState = hasAudioPermission()
         if (hasAudioPermissionState) {
@@ -119,6 +128,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == SongUploadService.ACTION_SHOW) songUploads.show()
+        if (intent.action == SongDownloadService.ACTION_SHOW) songDownloads.show()
     }
 
     override fun onStart() {

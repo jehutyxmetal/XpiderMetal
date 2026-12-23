@@ -67,6 +67,7 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/versions/*/OSGI-INF/MANIFEST.MF"
         }
     }
 }
@@ -120,6 +121,12 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.jaudiotagger)
     implementation(libs.onnxruntime.android)
+    implementation(libs.jsch)
+    // JSch needs it for Ed25519, the usual kind of SSH key, and for the newer key exchanges
+    implementation(libs.bouncycastle)
+    // On the phone, without sending the text anywhere
+    implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.language.id)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

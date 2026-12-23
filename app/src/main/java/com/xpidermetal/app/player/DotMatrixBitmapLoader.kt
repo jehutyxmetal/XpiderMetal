@@ -27,7 +27,9 @@ import kotlin.math.sqrt
 @OptIn(UnstableApi::class)
 class DotMatrixBitmapLoader(
     private val covers: BitmapLoader,
-    private val executor: Executor
+    private val executor: Executor,
+    /** For the songs without a cover. */
+    private val logo: () -> Bitmap
 ) : BitmapLoader {
 
     private var lastKey: Any? = null
@@ -45,11 +47,11 @@ class DotMatrixBitmapLoader(
         val key: Any = metadata.artworkData?.contentHashCode() ?: metadata.artworkUri ?: NO_COVER
         lastCover?.takeIf { key == lastKey }?.let { return it }
         val cover = covers.loadBitmapFromMetadata(metadata)?.toDots()
-            ?: Futures.submit<Bitmap>({ drawRecord() }, executor)
-        val coverOrRecord = Futures.catching(cover, Exception::class.java, { drawRecord() }, executor)
+            ?: Futures.submit<Bitmap>({ drawLogo() }, executor)
+        val coverOrLogo = Futures.catching(cover, Exception::class.java, { drawLogo() }, executor)
         lastKey = key
-        lastCover = coverOrRecord
-        return coverOrRecord
+        lastCover = coverOrLogo
+        return coverOrLogo
     }
 
     private fun ListenableFuture<Bitmap>.toDots(): ListenableFuture<Bitmap> =
@@ -64,7 +66,7 @@ class DotMatrixBitmapLoader(
         return DotMatrix.levels(pixels, CELLS, SAMPLES)
     }
 
-    private fun drawRecord(): Bitmap = draw(DotMatrix.record(CELLS))
+    private fun drawLogo(): Bitmap = draw(levelsOf(logo()))
 
     private fun draw(levels: FloatArray): Bitmap {
         val bitmap = createBitmap(CELLS * PITCH, CELLS * PITCH)

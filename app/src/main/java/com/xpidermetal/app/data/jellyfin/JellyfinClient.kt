@@ -125,6 +125,23 @@ data class JellyfinSongPage(
     @SerialName("TotalRecordCount") val total: Int = 0
 )
 
+@Serializable
+data class JellyfinLibrary(
+    @SerialName("Name") val name: String? = null,
+    @SerialName("CollectionType") val type: String? = null,
+    /** As the server sees them, which inside Docker are not those of the machine. */
+    @SerialName("Locations") val folders: List<String>? = null
+)
+
+@Serializable
+private data class ChangedFiles(@SerialName("Updates") val updates: List<ChangedFile>)
+
+@Serializable
+private data class ChangedFile(
+    @SerialName("Path") val path: String,
+    @SerialName("UpdateType") val type: String = "Created"
+)
+
 private const val TICKS_PER_MS = 10_000L
 
 @Serializable
@@ -236,6 +253,24 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
             "enableUserData" to "false"
         )
         return decode(send(request(session.server, "Items", session.device, session.token, query = query), slowHttp))
+    }
+
+    /** Those with these [ids], without the ones that are no longer there. */
+    suspend fun songs(session: JellyfinSession, ids: List<String>): List<JellyfinSong> {
+        val query = mapOf("userId" to session.userId, "ids" to ids.joinToString(","), "fields" to "MediaSources")
+        return decode<JellyfinSongPage>(
+            send(request(session.server, "Items", session.device, session.token, query = query), slowHttp)
+        ).items.orEmpty()
+    }
+
+    /** Only for administrators. */
+    suspend fun libraries(session: JellyfinSession): List<JellyfinLibrary> =
+        decode(send(request(session.server, "Library/VirtualFolders", session.device, session.token)))
+
+    /** Makes the server look at those folders, about a minute later. */
+    suspend fun reportChanges(session: JellyfinSession, folders: List<String>) {
+        val body = json.encodeToString(ChangedFiles(folders.map { ChangedFile(it) })).toRequestBody(JSON)
+        send(request(session.server, "Library/Media/Updated", session.device, session.token, body))
     }
 
     /** Null if the song has none, or is no longer there: the server answers the same to both. */

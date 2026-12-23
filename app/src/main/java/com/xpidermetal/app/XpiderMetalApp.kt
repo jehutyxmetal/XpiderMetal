@@ -4,7 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.xpidermetal.app.data.jellyfin.JellyfinHttp
-import com.xpidermetal.app.data.lyrics.SafLyricsStorage
+import com.xpidermetal.app.data.tags.AudioFileWriter
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +16,7 @@ import javax.inject.Inject
 @HiltAndroidApp
 class XpiderMetalApp : Application(), ImageLoaderFactory {
 
-    @Inject lateinit var lyricsStorage: SafLyricsStorage
+    @Inject lateinit var audioFileWriter: AudioFileWriter
     @Inject lateinit var jellyfinHttp: Lazy<JellyfinHttp>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -27,6 +27,6 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        appScope.launch { runCatching { lyricsStorage.recoverInterruptedWrites() } }
+        appScope.launch { runCatching { audioFileWriter.recoverInterrupted() } }
     }
 }

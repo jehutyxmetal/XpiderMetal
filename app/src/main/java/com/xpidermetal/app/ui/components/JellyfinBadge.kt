@@ -1,5 +1,11 @@
 package com.xpidermetal.app.ui.components
 
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -26,6 +32,7 @@ import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 fun JellyfinBadge(track: Track) {
     val tokens = LocalXpiderTokens.current
     val possible = stringResource(R.string.jellyfin_icon_possible)
+    DownloadedIcon(track)
     if (track.isStreamed) {
         CompactPill(stringResource(R.string.jellyfin_streaming), tokens.badgeSyncedColor)
         return
@@ -41,9 +48,48 @@ fun JellyfinBadge(track: Track) {
     }
 }
 
+/** Nothing is drawn for a song that the app didn't download from Jellyfin. */
+@Composable
+fun DownloadedIcon(track: Track, modifier: Modifier = Modifier, tint: Color = LocalXpiderTokens.current.badgeSyncedColor) {
+    if (!track.isDownloaded) return
+    Icon(
+        imageVector = Icons.Outlined.DownloadDone,
+        contentDescription = stringResource(R.string.jellyfin_icon_downloaded),
+        tint = tint,
+        modifier = modifier.size(16.dp)
+    )
+}
+
+/** The title of a song in one line, with the mark of the downloaded ones. */
+@Composable
+fun SongTitle(
+    track: Track,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    iconTint: Color = LocalXpiderTokens.current.badgeSyncedColor
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = track.title,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        DownloadedIcon(track, Modifier.padding(start = 6.dp), iconTint)
+    }
+}
+
 /** Only an icon, for the lists: next to the title there is no room for more. */
 @Composable
-fun JellyfinIcon(match: JellyfinMatch, isRemote: Boolean = false) {
+fun JellyfinIcon(track: Track) {
+    if (track.isDownloaded) DownloadedIcon(track, Modifier.padding(start = 6.dp)) else JellyfinIcon(track.jellyfin, track.isRemote)
+}
+
+@Composable
+private fun JellyfinIcon(match: JellyfinMatch, isRemote: Boolean = false) {
     val tokens = LocalXpiderTokens.current
     val (icon, description, tint) = when {
         match == JellyfinMatch.SAME -> Triple(Icons.Outlined.CloudDone, R.string.jellyfin_icon_same, tokens.badgeSyncedColor)

@@ -14,8 +14,34 @@ data class WikipediaArticle(
     val description: String?,
     val extract: String,
     val imageUrl: String?,
+    val pageUrl: String,
+    val language: String = "en",
+    /** The same subject in Wikidata, which also knows where its photos are. */
+    val wikidataId: String? = null
+)
+
+/** What TheAudioDB has, written by its users. */
+data class AudioDbArtist(
+    val id: String,
+    val name: String,
+    /** Null if there is none in Spanish nor in English. */
+    val biography: String?,
+    val language: String,
+    val genre: String?,
+    val formedYear: String?,
+    val website: String?,
+    val photos: List<BandPhoto>,
     val pageUrl: String
 )
+
+data class BandPhoto(
+    val imageUrl: String,
+    /** Author and license, or the site where it comes from. */
+    val credit: String,
+    val pageUrl: String
+)
+
+data class BandVideo(val title: String, val thumbnailUrl: String?, val watchUrl: String)
 
 /** A search result of Encyclopaedia Metallum, where many bands share a name. */
 data class MetalArchivesRef(

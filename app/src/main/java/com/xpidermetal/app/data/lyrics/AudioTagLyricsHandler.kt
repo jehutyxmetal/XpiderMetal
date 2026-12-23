@@ -74,10 +74,19 @@ class AudioTagLyricsHandler @Inject constructor() {
     fun readTagInfo(file: File, format: AudioFormat): EmbeddedTagInfo = runCatching {
         if (format == AudioFormat.OPUS) {
             val comments = OpusTagCodec.readComments(file).orEmpty()
-            return@runCatching EmbeddedTagInfo.of(OpusTagCodec.lyricsIn(comments), comments)
+            fun all(name: String) = comments.filter { it.first.equals(name, ignoreCase = true) }.map { it.second }
+            return@runCatching EmbeddedTagInfo.of(
+                OpusTagCodec.lyricsIn(comments), comments, TagNames.of(all("TITLE"), all("ARTIST"), all("ALBUM"), all("DATE"))
+            )
         }
         val audioFile = AudioFileIO.read(file)
-        EmbeddedTagInfo.of(lyricsOf(audioFile, format), audioFile.tag?.let(::freeFormFields).orEmpty())
+        val tag = audioFile.tag
+        fun all(key: FieldKey) = runCatching { tag?.getAll(key) }.getOrNull().orEmpty()
+        EmbeddedTagInfo.of(
+            lyricsOf(audioFile, format),
+            tag?.let(::freeFormFields).orEmpty(),
+            TagNames.of(all(FieldKey.TITLE), all(FieldKey.ARTIST), all(FieldKey.ALBUM), all(FieldKey.YEAR))
+        )
     }.getOrDefault(EmbeddedTagInfo())
 
     /** Name/value pairs of the fields that hold ReplayGain in each format. */

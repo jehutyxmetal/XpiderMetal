@@ -43,6 +43,12 @@ object UnifiedLibrary {
         LibrarySource.JELLYFIN -> track.isInJellyfin
     }
 
+    /** The order of an album. */
+    val byAlbumOrder: Comparator<Track> = compareBy({ it.trackNumber }, { it.title.lowercase() })
+
+    /** The albums of an artist, one after the other. */
+    val byArtistOrder: Comparator<Track> = compareBy({ it.album.lowercase() }, { it.trackNumber })
+
     fun albums(tracks: List<Track>): List<Album> = tracks.groupBy { it.albumId }
         .map { (albumId, group) ->
             val first = group.firstOrNull { !it.isRemote } ?: group.first()
@@ -66,7 +72,7 @@ object UnifiedLibrary {
                 name = artistName,
                 albumCount = group.distinctBy { it.albumId }.size,
                 trackCount = group.size,
-                sampleArtUri = group.first().albumArtUri
+                sampleArtUri = group.firstNotNullOfOrNull { it.albumArtUri }
             )
         }
         .sortedBy { it.name.lowercase() }
@@ -77,5 +83,10 @@ object UnifiedLibrary {
 
     /** A song of the server that is also here plays the file on the phone. */
     fun playingLocally(remote: Track, local: Track): Track =
-        remote.copy(contentUri = local.contentUri, albumArtUri = local.albumArtUri, jellyfin = JellyfinMatch.SAME)
+        remote.copy(
+            contentUri = local.contentUri,
+            albumArtUri = local.albumArtUri,
+            folderPath = local.folderPath,
+            jellyfin = JellyfinMatch.SAME
+        )
 }

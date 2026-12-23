@@ -28,11 +28,12 @@ class WikipediaBandSource @Inject constructor(private val client: OkHttpClient) 
             .addQueryParameter("generator", "search")
             .addQueryParameter("gsrsearch", "intitle:\"${name.replace("\"", "")}\" $noun")
             .addQueryParameter("gsrlimit", "15")
-            .addQueryParameter("prop", "extracts|description|info|pageimages")
+            .addQueryParameter("prop", "extracts|description|info|pageimages|pageprops")
             .addQueryParameter("exintro", "1")
             .addQueryParameter("explaintext", "1")
             .addQueryParameter("exlimit", "max")
             .addQueryParameter("inprop", "url")
+            .addQueryParameter("ppprop", "wikibase_item")
             .addQueryParameter("piprop", "thumbnail")
             .addQueryParameter("pithumbsize", "640")
             .addQueryParameter("pilimit", "max")
@@ -40,25 +41,34 @@ class WikipediaBandSource @Inject constructor(private val client: OkHttpClient) 
             .toString()
         val body = client.getString(url, mapOf("User-Agent" to HttpHeaders.APP_USER_AGENT))
             ?: return BandLookup.Failed
-        return runCatching { pick(body, artist, album) }.getOrDefault(BandLookup.Failed)
+        return runCatching { pick(body, artist, album, language) }.getOrDefault(BandLookup.Failed)
     }
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
         private val QUALIFIER = Regex("""\s*\([^)]*\)\s*$""")
+
+        // Not \b: for Java it only knows ASCII letters, and misses the beginning of "álbum"
+        private const val START = """(?<!\p{L})"""
+        private const val END = """(?!\p{L})"""
         private val MUSIC_ACT = Regex(
-            """\b(bands?|musicians?|singers?|vocalists?|guitarists?|bassists?|drummers?|rappers?|composers?|duo|trio|""" +
+            START + """(bands?|musicians?|singers?|vocalists?|guitarists?|bassists?|drummers?|rappers?|composers?|duo|trio|""" +
                 """supergroup|musical|banda|grupo|músic[oa]s?|cantantes?|cantautora?|vocalista|guitarrista|""" +
-                """bajista|baterista|rapero|compositora?|dúo|supergrupo|project|proyecto)\b""",
+                """bajista|baterista|rapero|compositora?|dúo|supergrupo|project|proyecto)""" + END,
             RegexOption.IGNORE_CASE
         )
         private val OTHER_WORK = Regex(
-            """\b(albums?|singles?|songs?|films?|discography|álbum(es)?|canción|canciones|sencillos?|película|discografía)\b""",
+            START + """(albums?|singles?|songs?|films?|discography|álbum(es)?|canción|canciones|sencillos?|película|discografía)""" + END,
             RegexOption.IGNORE_CASE
         )
 
         /** The article whose title is the name of the artist and that is about someone who makes music. */
-        internal fun pick(body: String, artist: String, album: String): BandLookup<WikipediaArticle> {
+        internal fun pick(
+            body: String,
+            artist: String,
+            album: String,
+            language: String = "en"
+        ): BandLookup<WikipediaArticle> {
             val root = json.parseToJsonElement(body).jsonObject
             if (root["error"] != null) return BandLookup.Failed
             val best = root["query"]?.jsonObject?.get("pages")?.jsonArray.orEmpty()
@@ -87,7 +97,9 @@ class WikipediaBandSource @Inject constructor(private val client: OkHttpClient) 
                     description = best.text("description"),
                     extract = best.text("extract").orEmpty().trim(),
                     imageUrl = best["thumbnail"]?.jsonObject?.text("source"),
-                    pageUrl = best.text("fullurl") ?: return BandLookup.NotFound
+                    pageUrl = best.text("fullurl") ?: return BandLookup.NotFound,
+                    language = language,
+                    wikidataId = best["pageprops"]?.jsonObject?.text("wikibase_item")
                 )
             )
         }

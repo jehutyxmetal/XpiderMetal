@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xpidermetal.app.R
+import com.xpidermetal.app.ui.components.grouped
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
 /**
@@ -133,7 +134,7 @@ internal fun SelectionToolbar(
 @Composable
 internal fun RowScope.CountSummary(count: Int, label: String, detail: String) {
     Text(
-        text = count.toString(),
+        text = grouped(count),
         style = MaterialTheme.typography.displaySmall,
         color = MaterialTheme.colorScheme.onBackground,
         maxLines = 1
@@ -163,6 +164,8 @@ internal fun RowScope.SummaryLines(title: String, detail: String, titleIsLabel: 
 
 @Composable
 private fun SearchField(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
+    // The filtered library comes back later than the next letter
+    var text by remember { mutableStateOf(query) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -178,8 +181,11 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onClose:
             verticalAlignment = Alignment.CenterVertically
         ) {
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
+                value = text,
+                onValueChange = {
+                    text = it
+                    onQueryChange(it)
+                },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onBackground),
                 cursorBrush = SolidColor(LocalXpiderTokens.current.signal),
@@ -189,7 +195,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onClose:
                     .weight(1f)
                     .focusRequester(focusRequester),
                 decorationBox = { field ->
-                    if (query.isEmpty()) {
+                    if (text.isEmpty()) {
                         Text(
                             text = stringResource(R.string.search_hint),
                             style = MaterialTheme.typography.bodyLarge,

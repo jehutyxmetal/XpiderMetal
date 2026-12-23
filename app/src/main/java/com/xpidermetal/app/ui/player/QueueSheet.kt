@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.player
 
+import com.xpidermetal.app.ui.components.SongTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xpidermetal.app.R
+import com.xpidermetal.app.ui.components.grouped
 import com.xpidermetal.app.core.model.Track
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,7 +51,7 @@ fun QueueSheet(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = "${stringResource(R.string.queue_title)} (${queue.size})",
+                text = "${stringResource(R.string.queue_title)} (${grouped(queue.size)})",
                 style = MaterialTheme.typography.titleLarge
             )
             Spacer(Modifier.height(12.dp))
@@ -70,12 +72,10 @@ fun QueueSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
+                            SongTitle(
+                                track = track,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = track.artist,

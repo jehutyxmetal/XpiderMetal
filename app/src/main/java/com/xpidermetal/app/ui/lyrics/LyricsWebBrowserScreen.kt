@@ -386,13 +386,7 @@ fun LyricsWebBrowserScreen(
         )
     }
 
-    if (state.pendingSaveContent != null) {
-        SaveTargetDialog(
-            formatLabel = state.track?.format?.displayLabel ?: "Audio",
-            onDismiss = viewModel::cancelPendingSave,
-            onSelectTarget = viewModel::confirmSave
-        )
-    }
+    PendingSaveDialog(state, viewModel)
 }
 
 private const val JS_AUTO_DETECT_LYRICS = """

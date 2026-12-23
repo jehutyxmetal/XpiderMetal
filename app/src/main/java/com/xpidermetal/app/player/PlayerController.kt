@@ -47,7 +47,10 @@ data class PlaybackUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     /** Indices of [queue] in the order they play, which differs from it when shuffling. */
-    val playOrder: List<Int> = emptyList()
+    val playOrder: List<Int> = emptyList(),
+    /** Whether there is another song to skip to, also counting the repetition of the queue. */
+    val hasNext: Boolean = false,
+    val hasPrevious: Boolean = false
 )
 
 @Singleton
@@ -172,7 +175,10 @@ class PlayerController @Inject constructor(
                 durationMs = mc.duration.takeIf { it > 0L } ?: (currentTrack?.durationMs ?: 0L),
                 shuffleEnabled = mc.shuffleModeEnabled,
                 repeatMode = mc.repeatMode,
-                playOrder = playOrder(mc).filter { it in queueTracks.indices }
+                playOrder = playOrder(mc).filter { it in queueTracks.indices },
+                // Repeating a queue of one song would only lead to itself
+                hasNext = mc.mediaItemCount > 1 && mc.hasNextMediaItem(),
+                hasPrevious = mc.mediaItemCount > 1 && mc.hasPreviousMediaItem()
             )
         }
     }
@@ -194,6 +200,13 @@ class PlayerController @Inject constructor(
             controller?.shuffleModeEnabled = true
             playTracks(tracks, start)
         }
+    }
+
+    /** Turns the shuffle off and plays all of [tracks] from the first one. */
+    fun playInOrder(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        controller?.shuffleModeEnabled = false
+        playTracks(tracks)
     }
 
     fun chooseQuality(quality: StreamQuality, remember: Boolean) {

@@ -72,7 +72,12 @@ object OpusTagCodec {
         }?.second?.takeIf { it.isNotBlank() }
     }
 
-    fun writeLyrics(file: File, lyrics: String) {
+    fun writeLyrics(file: File, lyrics: String) = updateComments(file) { comments ->
+        comments.filterNot { (k, _) -> k.equals("LYRICS", ignoreCase = true) || k.equals("UNSYNCEDLYRICS", ignoreCase = true) } +
+            ("LYRICS" to lyrics)
+    }
+
+    fun updateComments(file: File, change: (List<Pair<String, String>>) -> List<Pair<String, String>>) {
         val bytes = file.readBytes()
         val pages = parseHeaderPages(bytes)
             ?: throw IllegalArgumentException("Not a valid Ogg Opus file: ${file.name}")
@@ -83,12 +88,7 @@ object OpusTagCodec {
         val (vendor, existingComments) = parseOpusTagsPacket(commentPacket)
             ?: throw IllegalArgumentException("Corrupt OpusTags packet in ${file.name}")
 
-        val updatedComments = existingComments
-            .filterNot { (k, _) -> k.equals("LYRICS", ignoreCase = true) || k.equals("UNSYNCEDLYRICS", ignoreCase = true) }
-            .toMutableList()
-        updatedComments.add("LYRICS" to lyrics)
-
-        val newPacket = buildOpusTagsPacket(vendor, updatedComments)
+        val newPacket = buildOpusTagsPacket(vendor, change(existingComments))
         val firstTagPage = tagPages.first()
         val lastTagPage = tagPages.last()
         val newTagPagesBytes = buildOggPagesForPacket(

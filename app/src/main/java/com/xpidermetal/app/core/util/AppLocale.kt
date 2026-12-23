@@ -2,7 +2,9 @@ package com.xpidermetal.app.core.util
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.LocaleList
+import java.util.Locale
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.core.content.edit
@@ -30,7 +32,9 @@ object AppLocale {
     fun overrideConfiguration(context: Context): Configuration? = tag(context)?.let { tag ->
         Configuration().apply {
             fontScale = 0f // "not set"
-            setLocales(LocaleList.forLanguageTags(tag))
+            // With the region of the phone: it decides how numbers are written
+            val region = Resources.getSystem().configuration.locales[0].country
+            setLocales(LocaleList(Locale.Builder().setLanguageTag(tag).setRegion(region).build()))
         }
     }
 

@@ -6,12 +6,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.xpidermetal.app.core.model.LyricsKind
 import com.xpidermetal.app.core.model.LyricsStatus
+import com.xpidermetal.app.data.db.FavoriteAlbumEntity
+import com.xpidermetal.app.data.db.FavoriteArtistEntity
 import com.xpidermetal.app.data.db.JellyfinCatalogEntity
 import com.xpidermetal.app.data.db.JellyfinSongEntity
+import com.xpidermetal.app.data.db.PlayStatEntity
 import com.xpidermetal.app.data.db.PlaylistEntity
 import com.xpidermetal.app.data.db.TagRead
 import com.xpidermetal.app.data.db.TrackEntity
 import com.xpidermetal.app.data.db.XpiderDatabase
+import com.xpidermetal.app.data.lyrics.TagNames
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -36,6 +40,39 @@ class LibrarySyncTest {
         albumArtUri = null, genre = "Metal", durationMs = 1000, trackNumber = 1, year = 1990,
         folderPath = "Music", fileName = "$id.mp3", format = "MP3", bitrateKbps = 320, sizeBytes = 1, dateAddedSec = 1
     )
+
+    @Test
+    fun namesOfTheFileLastUntilItChanges() = runBlocking {
+        val dao = db.trackDao()
+        val scanned = track(1, "SvÄ›cenÃ½").copy(artist = "MotÃ¶rhead", year = 0, dateModifiedSec = 5)
+        dao.syncWithScan(listOf(scanned))
+        db.collectionFavoritesDao().addArtist(FavoriteArtistEntity("MotÃ¶rhead", 1))
+        dao.applyTagReads(listOf(TagRead(1, 5, LyricsKind.NONE, null, null, TagNames("Svěcený", "Motörhead", null, 1987))))
+        dao.syncWithScan(listOf(scanned))
+        val row = dao.getTrackById(1)!!
+        assertEquals(listOf("Svěcený", "Motörhead", "B", 1987), listOf(row.title, row.artist, row.album, row.year))
+        assertEquals(listOf("Motörhead"), db.collectionFavoritesDao().observeArtists().first().map { it.name })
+
+        dao.syncWithScan(listOf(scanned.copy(title = "New", dateModifiedSec = 6)))
+        assertEquals("New", dao.getTrackById(1)!!.title)
+        assertEquals(1, dao.getTracksWithUnreadTags().size)
+    }
+
+    @Test
+    fun aFileWithAnotherIdKeepsWhatIsKnownAboutTheSong() = runBlocking {
+        val tracks = db.trackDao()
+        val original = track(1).copy(isFavorite = true)
+        tracks.upsertTracks(listOf(original))
+        val playlist = db.playlistDao().insertPlaylist(PlaylistEntity(name = "P"))
+        db.playlistDao().addTrackToPlaylist(playlist, 1)
+        db.playStatsDao().countPlay(1, 10)
+        tracks.changeId(1, 50, "content://media/50")
+
+        assertEquals(null, tracks.getTrackById(1))
+        assertEquals(true, tracks.getTrackById(50)?.isFavorite)
+        assertEquals(listOf(50L), db.playlistDao().getTracksInPlaylistOnce(playlist).map { it.id })
+        assertEquals(listOf(50L to 1), db.playStatsDao().observeAll().first().map { it.trackId to it.playCount })
+    }
 
     @Test
     fun rescanKeepsPlaylistsAndUpdatesTracks() = runBlocking {
@@ -152,6 +189,9 @@ class LibrarySyncTest {
                         "VALUES (${i + 1}, 'c', 't', 'a', 'b', 1, 'g', 1, 1, 1990, 'Music', 'f.mp3', 'MP3', 320, 1, 1, '$status', 1)"
                 )
             }
+            listOf(1 to 10, 1 to 30, 2 to 20).forEach { (trackId, playedAt) ->
+                old.execSQL("INSERT INTO playback_history (trackId, playedAtMs) VALUES ($trackId, $playedAt)")
+            }
             old.version = 1
         }
 
@@ -164,6 +204,18 @@ class LibrarySyncTest {
             assertEquals(listOf(true, true, true), rows.map { it.isFavorite })
             assertEquals(3, migrated.trackDao().getTracksWithUnreadTags().size)
             assertEquals(null, migrated.jellyfinDao().observeCatalog().first())
+            val stats = migrated.playStatsDao()
+            stats.countPlay(2, 40)
+            stats.countPlay(3, 50)
+            assertEquals(
+                listOf(PlayStatEntity(1, 2, 30), PlayStatEntity(2, 2, 40), PlayStatEntity(3, 1, 50)),
+                stats.observeAll().first().sortedBy { it.trackId }
+            )
+            val favorites = migrated.collectionFavoritesDao()
+            favorites.addAlbum(FavoriteAlbumEntity(7, "One", "A"))
+            // The same album after its id changed
+            favorites.removeAlbum(8, "one", "a")
+            assertEquals(0, favorites.observeAlbums().first().size)
         } finally {
             migrated.close()
             context.deleteDatabase(name)

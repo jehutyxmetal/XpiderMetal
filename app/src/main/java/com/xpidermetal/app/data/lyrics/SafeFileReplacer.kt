@@ -43,7 +43,7 @@ class SafeFileReplacer(
      * @throws AudioWriteException if the document could not be replaced.
      */
     fun replace(uri: String, newContent: File) {
-        val key = sha256(uri.byteInputStream()).take(32)
+        val key = keyOf(uri)
         val backup = File(backupDir, "$key.bak")
         val journal = File(backupDir, "$key.journal")
         // A backup left for this document is the only good copy of it: never overwrite it
@@ -78,6 +78,9 @@ class SafeFileReplacer(
         }
         discard(journal, backup)
     }
+
+    /** Whether the document still has to be restored, because [recoverPending] could not. */
+    fun isPending(uri: String): Boolean = File(backupDir, "${keyOf(uri)}.journal").exists()
 
     /** Finishes any replacement interrupted by a crash. Keeps the backup if the document is unreachable. */
     fun recoverPending() {
@@ -136,6 +139,8 @@ class SafeFileReplacer(
             out.flush()
         }
     }
+
+    private fun keyOf(uri: String): String = sha256(uri.byteInputStream()).take(32)
 
     private fun hashOf(uri: String): String =
         (opener.openInput(uri) ?: throw IOException("Could not read the document back")).use(::sha256)

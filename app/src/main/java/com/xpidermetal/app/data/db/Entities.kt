@@ -50,21 +50,39 @@ data class TrackEntity(
     @ColumnInfo(defaultValue = "0") val lrcModifiedMs: Long = 0L,
     @ColumnInfo(defaultValue = "0") val dateModifiedSec: Long = 0L,
     /** Value of [dateModifiedSec] when the embedded tags were last read; they differ when a read is due. */
-    @ColumnInfo(defaultValue = "-1") val tagsReadModifiedSec: Long = -1L
+    @ColumnInfo(defaultValue = "-1") val tagsReadModifiedSec: Long = -1L,
+    /** What the file says when it is better than what Android says, see [withNamesOfTheFile]. */
+    val tagTitle: String? = null,
+    val tagArtist: String? = null,
+    val tagAlbum: String? = null,
+    val tagYear: Int? = null
 ) {
     fun withDerivedStatus(): TrackEntity =
         copy(lyricsStatus = LyricsStatus.of(lrcLyrics, embeddedLyrics).name)
 
+    fun withNamesOfTheFile(): TrackEntity = copy(
+        title = tagTitle ?: title,
+        artist = tagArtist ?: artist,
+        album = tagAlbum ?: album,
+        year = tagYear ?: year
+    )
+
     /** What a scan can't know: user data, and tags that are read separately from the scan. */
     fun keepingLocalDataOf(stored: TrackEntity?): TrackEntity {
         if (stored == null) return withDerivedStatus()
+        // Of an older version of the file otherwise
+        val hasNames = stored.tagsReadModifiedSec == dateModifiedSec
         return copy(
+            tagTitle = stored.tagTitle.takeIf { hasNames },
+            tagArtist = stored.tagArtist.takeIf { hasNames },
+            tagAlbum = stored.tagAlbum.takeIf { hasNames },
+            tagYear = stored.tagYear.takeIf { hasNames },
             isFavorite = stored.isFavorite,
             embeddedLyrics = stored.embeddedLyrics,
             replayGainTrackDb = stored.replayGainTrackDb,
             replayGainAlbumDb = stored.replayGainAlbumDb,
             tagsReadModifiedSec = stored.tagsReadModifiedSec
-        ).withDerivedStatus()
+        ).withNamesOfTheFile().withDerivedStatus()
     }
 
     fun toDomain(): Track = Track(
@@ -133,6 +151,29 @@ data class HistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val trackId: Long,
     val playedAtMs: Long = System.currentTimeMillis()
+)
+
+/** Unlike the history, it is not emptied by the user and only has songs that were really listened to. */
+@Entity(tableName = "play_stats")
+data class PlayStatEntity(
+    @PrimaryKey val trackId: Long,
+    val playCount: Int,
+    val lastPlayedAtMs: Long
+)
+
+/** The id of an album can change when its files move, so its name also identifies it. */
+@Entity(tableName = "favorite_albums")
+data class FavoriteAlbumEntity(
+    @PrimaryKey val albumId: Long,
+    val name: String,
+    val artist: String,
+    val addedAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "favorite_artists")
+data class FavoriteArtistEntity(
+    @PrimaryKey val name: String,
+    val addedAtMs: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "saf_folders")

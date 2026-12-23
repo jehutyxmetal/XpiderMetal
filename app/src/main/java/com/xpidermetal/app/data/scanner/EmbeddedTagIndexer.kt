@@ -7,7 +7,9 @@ import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.data.db.TagRead
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.db.TrackEntity
+import com.xpidermetal.app.core.util.TagText
 import com.xpidermetal.app.data.lyrics.AudioTagLyricsHandler
+import com.xpidermetal.app.data.lyrics.TagNames
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,14 @@ class EmbeddedTagIndexer @Inject constructor(
             fileModifiedSec = row.dateModifiedSec,
             embeddedLyrics = info.lyrics,
             replayGainTrackDb = info.replayGainTrackDb,
-            replayGainAlbumDb = info.replayGainAlbumDb
+            replayGainAlbumDb = info.replayGainAlbumDb,
+            // The row still has the names that Android gave
+            names = TagNames(
+                title = info.names.title?.let { TagText.better(it, row.title) },
+                artist = info.names.artist?.let { TagText.better(it, row.artist) },
+                album = info.names.album?.let { TagText.better(it, row.album) },
+                year = info.names.year
+            )
         )
     }
 

@@ -1,5 +1,13 @@
 package com.xpidermetal.app.ui.info
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.foundation.layout.Arrangement
+import com.xpidermetal.app.ui.components.DownloadedIcon
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,6 +25,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -35,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
+import com.xpidermetal.app.ui.components.grouped
 import com.xpidermetal.app.core.model.JellyfinMatch
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.DurationFormatter
@@ -47,13 +58,14 @@ import java.util.Locale
 fun TrackInfoScreen(
     viewModel: TrackInfoViewModel,
     onBack: () -> Unit,
-    onOpenBandInfo: () -> Unit
+    onOpenBandInfo: () -> Unit,
+    onEditTags: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     InfoScaffold(title = stringResource(R.string.track_info), onBack = onBack) {
         val track = state.track
         if (track != null) {
-            TrackDetails(track, onOpenBandInfo)
+            TrackDetails(track, onOpenBandInfo, onEditTags)
         } else if (!state.isLoading) {
             Text(
                 text = stringResource(R.string.info_track_missing),
@@ -65,7 +77,7 @@ fun TrackInfoScreen(
 }
 
 @Composable
-private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit) {
+private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit, onEditTags: () -> Unit) {
     val tokens = LocalXpiderTokens.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(uri = track.albumArtUri, size = 112.dp, cornerRadius = tokens.radiusAlbumArt)
@@ -77,7 +89,14 @@ private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus, modifier = Modifier.padding(top = tokens.spaceSm))
+            Row(
+                modifier = Modifier.padding(top = tokens.spaceSm),
+                horizontalArrangement = Arrangement.spacedBy(tokens.spaceSm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
+                DownloadedIcon(track)
+            }
         }
     }
     Spacer(Modifier.height(tokens.spaceLg))
@@ -91,9 +110,45 @@ private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit) {
         Spacer(Modifier.width(tokens.spaceSm))
         Text(stringResource(R.string.band_info).uppercase())
     }
+    if (!track.isRemote) {
+        OutlinedButton(
+            onClick = onEditTags,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = tokens.spaceSm)
+                .heightIn(min = 48.dp)
+        ) {
+            Icon(Icons.Outlined.Edit, contentDescription = null)
+            Spacer(Modifier.width(tokens.spaceSm))
+            Text(stringResource(R.string.tags_edit).uppercase())
+        }
+    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isPreparing by remember { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = {
+            isPreparing = true
+            scope.launch {
+                try {
+                    context.startActivity(TrackShare.chooser(context, track))
+                } finally {
+                    isPreparing = false
+                }
+            }
+        },
+        enabled = !isPreparing,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = tokens.spaceSm)
+            .heightIn(min = 48.dp)
+    ) {
+        Icon(Icons.Outlined.Share, contentDescription = null)
+        Spacer(Modifier.width(tokens.spaceSm))
+        Text(stringResource(R.string.share_song).uppercase())
+    }
     Spacer(Modifier.height(tokens.spaceMd))
 
-    val context = LocalContext.current
     SelectionContainer {
         Column {
             InfoRow(R.string.info_title, track.title)
@@ -105,16 +160,18 @@ private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit) {
             InfoRow(R.string.info_track_number, (track.trackNumber % 1000).takeIf { it > 0 }?.toString())
             InfoRow(R.string.info_duration, DurationFormatter.formatMs(track.durationMs))
             InfoRow(R.string.info_format, track.format.displayLabel)
-            InfoRow(R.string.info_bitrate, track.bitrateKbps.takeIf { it > 0 }?.let { "$it kbps" })
+            InfoRow(R.string.info_bitrate, track.bitrateKbps.takeIf { it > 0 }?.let { "${grouped(it)} kbps" })
             InfoRow(R.string.info_size, track.sizeBytes.takeIf { it > 0 }?.let { Formatter.formatFileSize(context, it) })
             InfoRow(R.string.info_replay_gain_track, track.replayGainTrackDb?.let(::decibels))
             InfoRow(R.string.info_replay_gain_album, track.replayGainAlbumDb?.let(::decibels))
             InfoRow(
                 R.string.settings_jellyfin,
-                if (track.isStreamed) stringResource(R.string.jellyfin_match_remote) else when (track.jellyfin) {
-                    JellyfinMatch.SAME -> stringResource(R.string.jellyfin_match_same)
-                    JellyfinMatch.POSSIBLE -> stringResource(R.string.jellyfin_match_possible)
-                    JellyfinMatch.NONE -> null
+                when {
+                    track.isStreamed -> stringResource(R.string.jellyfin_match_remote)
+                    track.isDownloaded -> stringResource(R.string.jellyfin_icon_downloaded)
+                    track.jellyfin == JellyfinMatch.SAME -> stringResource(R.string.jellyfin_match_same)
+                    track.jellyfin == JellyfinMatch.POSSIBLE -> stringResource(R.string.jellyfin_match_possible)
+                    else -> null
                 }
             )
             InfoRow(R.string.info_file, track.fileName)

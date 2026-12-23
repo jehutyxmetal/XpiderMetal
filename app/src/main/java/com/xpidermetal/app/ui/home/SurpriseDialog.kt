@@ -34,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.xpidermetal.app.R
+import com.xpidermetal.app.ui.components.grouped
 import com.xpidermetal.app.core.model.SurpriseEra
 
 @Composable
@@ -85,7 +86,7 @@ private fun EraRow(era: SurpriseEra, count: Int, onClick: () -> Unit) {
                 )
             }
         }
-        Text(text = count.toString(), style = MaterialTheme.typography.labelLarge)
+        Text(text = grouped(count), style = MaterialTheme.typography.labelLarge)
     }
 }
 

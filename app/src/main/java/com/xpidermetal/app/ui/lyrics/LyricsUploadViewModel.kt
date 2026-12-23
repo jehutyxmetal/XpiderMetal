@@ -66,6 +66,13 @@ data class LyricsUploadUiState(
     val conflicts: List<LyricsUploadRow> get() = rows.filter { it.outcome == LyricsUploadOutcome.CONFLICT }
 }
 
+internal fun describeUploadFailure(e: JellyfinException, strings: AppStrings): String = when (e.failure) {
+    JellyfinFailure.UNREACHABLE -> strings.get(R.string.play_error_network)
+    JellyfinFailure.SIGNED_OUT -> strings.get(R.string.jellyfin_error_signed_out)
+    JellyfinFailure.NOT_ALLOWED -> strings.get(R.string.lyrics_upload_not_allowed)
+    else -> strings.get(R.string.jellyfin_error_server, e.detail.ifEmpty { e.failure.name })
+}
+
 @HiltViewModel
 class LyricsUploadViewModel @Inject constructor(
     private val repository: JellyfinLyricsRepository,
@@ -185,12 +192,7 @@ class LyricsUploadViewModel @Inject constructor(
         _state.update { state -> state?.copy(rows = state.rows.map(change)) }
     }
 
-    private fun describe(e: JellyfinException): String = when (e.failure) {
-        JellyfinFailure.UNREACHABLE -> strings.get(R.string.play_error_network)
-        JellyfinFailure.SIGNED_OUT -> strings.get(R.string.jellyfin_error_signed_out)
-        JellyfinFailure.NOT_ALLOWED -> strings.get(R.string.lyrics_upload_not_allowed)
-        else -> strings.get(R.string.jellyfin_error_server, e.detail.ifEmpty { e.failure.name })
-    }
+    private fun describe(e: JellyfinException): String = describeUploadFailure(e, strings)
 
     private companion object {
         const val PARALLEL_CHECKS = 4

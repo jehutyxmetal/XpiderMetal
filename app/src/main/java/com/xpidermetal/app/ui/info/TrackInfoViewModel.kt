@@ -9,6 +9,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,8 +27,10 @@ class TrackInfoViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val track = savedStateHandle.get<Long>("trackId")?.let { libraryRepository.getTrackById(it) }
-            _uiState.value = TrackInfoUiState(isLoading = false, track = track)
+            val trackId = savedStateHandle.get<Long>("trackId")
+            // Its tags can be edited from here
+            libraryRepository.knownTracks.map { tracks -> tracks.find { it.id == trackId } }.distinctUntilChanged()
+                .collect { _uiState.value = TrackInfoUiState(isLoading = false, track = it) }
         }
     }
 }

@@ -12,6 +12,11 @@ object JellyfinMedia {
     const val HOST = "jellyfin.invalid"
     private const val BASE = "https://$HOST/"
 
+    /** Where the app saves the songs that it downloads from the server. */
+    const val DOWNLOAD_FOLDER = "Music/Jellyfin"
+
+    fun isDownload(folderPath: String): Boolean = "${folderPath.trim('/')}/".startsWith("$DOWNLOAD_FOLDER/", ignoreCase = true)
+
     /** Containers that Android plays as they are; any other is converted by the server. */
     private val PLAYABLE = setOf("mp3", "flac", "ogg", "oga", "opus", "m4a", "mp4", "m4b", "aac", "wav", "webm", "webma", "mka")
 

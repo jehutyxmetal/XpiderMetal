@@ -1,7 +1,5 @@
 package com.xpidermetal.app.core.util
 
-import kotlin.math.hypot
-
 /** Turns a picture into the brightness of each dot of a square dot matrix, from 0 (off) to 1. */
 object DotMatrix {
 
@@ -15,20 +13,6 @@ object DotMatrix {
             levels[cell] += luminance(color) / (samples * samples)
         }
         return stretchContrast(levels)
-    }
-
-    /** A record, for the songs without a cover. */
-    fun record(cells: Int): FloatArray {
-        val center = (cells - 1) / 2f
-        return FloatArray(cells * cells) { index ->
-            val radius = hypot(index % cells - center, index / cells - center) / (cells / 2f)
-            when {
-                radius < 0.07f -> 0f
-                radius < 0.3f -> 1f
-                radius < 0.4f || radius > 0.92f -> 0f
-                else -> 0.6f
-            }
-        }
     }
 
     /** Many covers of metal are almost black: without this they would be an empty grid. */

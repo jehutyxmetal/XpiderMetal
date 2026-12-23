@@ -1,10 +1,12 @@
 package com.xpidermetal.app.player
 
+import com.xpidermetal.app.ui.components.appLogoCover
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -31,6 +33,7 @@ import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.util.FairShuffle
+import com.xpidermetal.app.core.util.PlayCounter
 import com.xpidermetal.app.data.jellyfin.JellyfinHttp
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
@@ -39,10 +42,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -67,6 +72,10 @@ class XpiderPlaybackService : MediaLibraryService() {
     /** Running while the player is paused between two tracks because gapless playback is off. */
     private var trackGapJob: Job? = null
     private var shuffleJob: Job? = null
+
+    /** Running while there is sound. */
+    private var listeningJob: Job? = null
+    private val playCounter = PlayCounter()
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -128,6 +137,11 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
             }
 
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                listeningJob?.cancel()
+                listeningJob = if (isPlaying) serviceScope.launch { countListening(exoPlayer) } else null
+            }
+
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 if (shuffleModeEnabled) refreshShuffleOrder(exoPlayer)
             }
@@ -150,6 +164,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                playCounter.reset()
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
                 ) {
@@ -187,7 +202,7 @@ class XpiderPlaybackService : MediaLibraryService() {
         mediaLibrarySession = MediaLibrarySession.Builder(this, exoPlayer, LibraryCallback())
             .setSessionActivity(sessionActivityPendingIntent)
             .setBitmapLoader(
-                DotMatrixBitmapLoader(DataSourceBitmapLoader(coverExecutor, dataSources), coverExecutor)
+                DotMatrixBitmapLoader(DataSourceBitmapLoader(coverExecutor, dataSources), coverExecutor) { appLogoCover(this, 384) }
             )
             .build()
 
@@ -209,6 +224,20 @@ class XpiderPlaybackService : MediaLibraryService() {
                     replayGainProcessor.setGainDb(0f)
                 }
             }
+        }
+    }
+
+    private suspend fun countListening(player: Player) {
+        var last = SystemClock.elapsedRealtime()
+        while (currentCoroutineContext().isActive) {
+            delay(1_000L)
+            val now = SystemClock.elapsedRealtime()
+            if (playCounter.listen(now - last, player.duration)) {
+                player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
+                    // Not lost if the player is paused at that very moment
+                    ?.let { trackId -> serviceScope.launch { libraryRepository.countPlay(trackId) } }
+            }
+            last = now
         }
     }
 

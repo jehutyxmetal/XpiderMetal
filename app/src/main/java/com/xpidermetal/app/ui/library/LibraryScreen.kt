@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,18 +19,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tune
@@ -50,6 +48,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,12 +61,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
+import com.xpidermetal.app.ui.components.grouped
+import com.xpidermetal.app.core.model.Album
+import com.xpidermetal.app.core.model.Artist
+import com.xpidermetal.app.core.model.FavoriteKind
 import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTab
-import com.xpidermetal.app.core.model.LyricsFilter
 import com.xpidermetal.app.core.model.Track
-import com.xpidermetal.app.ui.components.JellyfinAlbumIcon
-import com.xpidermetal.app.ui.components.TrackArtwork
 import com.xpidermetal.app.ui.components.TrackRow
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
@@ -80,9 +80,18 @@ fun LibraryScreen(
     onOpenNowPlaying: () -> Unit,
     onSearchLyrics: (Long) -> Unit,
     onEditLyrics: (Long) -> Unit,
+    onEditTags: (Long) -> Unit,
+    onRenameFiles: (List<Track>) -> Unit,
+    onRestructureFolders: (List<Track>) -> Unit,
     onDownloadAlbumLyrics: (String, List<Track>) -> Unit,
-    onUploadLyrics: (List<Track>) -> Unit,
+    onUploadSongs: (List<Track>) -> Unit,
+    onDownloadSongs: (List<Track>) -> Unit,
     onEditTabs: () -> Unit,
+    /** With any of the songs of the artist. */
+    onOpenArtistInfo: (Long) -> Unit,
+    /** What another screen asked to see here, once. */
+    target: LibraryTarget? = null,
+    onTargetShown: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -93,14 +102,25 @@ fun LibraryScreen(
         onOpenNowPlaying()
     }
 
-    val canUploadLyrics by viewModel.canUploadLyrics.collectAsStateWithLifecycle()
+    LaunchedEffect(target) {
+        if (target != null) {
+            viewModel.show(target)
+            onTargetShown()
+        }
+    }
+
+    val openArtistInfo = { artist: Artist ->
+        state.allTracks.firstOrNull { it.artist == artist.name }?.let { onOpenArtistInfo(it.id) }
+        Unit
+    }
+
+    val canUploadSongs by viewModel.canUploadSongs.collectAsStateWithLifecycle()
     var selectedIds by remember(state.selectedTab, state.drillDown) { mutableStateOf(emptySet<Long>()) }
-    // For now this is all that can be done with several at once
     val selection = TrackSelection(
         ids = selectedIds,
         onToggle = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
-        onUploadLyrics = { track -> onUploadLyrics(listOf(track)) }
-    ).takeIf { canUploadLyrics }
+        onUploadSongs = { track: Track -> onUploadSongs(listOf(track)) }.takeIf { canUploadSongs }
+    )
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var trackPendingPlaylist by remember { mutableStateOf<Track?>(null) }
@@ -122,7 +142,7 @@ fun LibraryScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             val activeDrill = state.drillDown
-            if (selection != null && selectedIds.isNotEmpty()) {
+            if (selectedIds.isNotEmpty()) {
                 val shown = if (activeDrill != null) state.drillDownTracks else when (state.selectedTab) {
                     LibraryTab.FAVORITES -> state.favorites
                     LibraryTab.HISTORY -> state.recentHistory
@@ -135,14 +155,24 @@ fun LibraryScreen(
                     onClose = { selectedIds = emptySet() },
                     onSelectAll = { selectedIds = shown.mapTo(HashSet()) { it.id } },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                onUploadLyrics(chosen)
+                        val inServer = chosen.filter { it.isRemote && it.isStreamed }
+                        if (inServer.isNotEmpty()) {
+                            IconButton(onClick = {
+                                onDownloadSongs(inServer)
                                 selectedIds = emptySet()
-                            },
-                            enabled = chosen.isNotEmpty()
-                        ) {
-                            Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(R.string.lyrics_upload_action))
+                            }) {
+                                Icon(Icons.Outlined.DownloadForOffline, contentDescription = stringResource(R.string.download_action))
+                            }
+                        }
+                        RenameFilesButton(isEnabled = chosen.any { !it.isRemote }) {
+                            onRenameFiles(chosen)
+                            selectedIds = emptySet()
+                        }
+                        if (canUploadSongs) {
+                            UploadSongsButton(isEnabled = chosen.any { !it.isRemote }) {
+                                onUploadSongs(chosen)
+                                selectedIds = emptySet()
+                            }
                         }
                     }
                 )
@@ -167,6 +197,19 @@ fun LibraryScreen(
                         )
                     },
                     actions = {
+                        when (activeDrill) {
+                            is LibraryDrillDown.AlbumDetail -> {
+                                // The one of the drill-down is as it was when it was opened
+                                val isFavorite = state.favoriteAlbums.any { it.id == activeDrill.album.id }
+                                FavoriteButton(isFavorite) { viewModel.toggleFavorite(activeDrill.album.copy(isFavorite = isFavorite)) }
+                            }
+                            is LibraryDrillDown.ArtistDetail -> {
+                                ArtistInfoButton { openArtistInfo(activeDrill.artist) }
+                                val isFavorite = state.favoriteArtists.any { it.name == activeDrill.artist.name }
+                                FavoriteButton(isFavorite) { viewModel.toggleFavorite(activeDrill.artist.copy(isFavorite = isFavorite)) }
+                            }
+                            else -> Unit
+                        }
                         if (tracks.isNotEmpty()) {
                             val onPhone = tracks.filterNot { it.isRemote }
                             if (onPhone.isNotEmpty()) {
@@ -174,15 +217,18 @@ fun LibraryScreen(
                                     Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.download_album_lyrics))
                                 }
                             }
-                            if (canUploadLyrics && onPhone.any { it.isInJellyfin }) {
-                                IconButton(onClick = { onUploadLyrics(onPhone) }) {
-                                    Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(R.string.lyrics_upload_action))
+                            if (onPhone.isNotEmpty() && (activeDrill is LibraryDrillDown.AlbumDetail || activeDrill is LibraryDrillDown.FolderDetail)) {
+                                RenameFilesButton { onRenameFiles(onPhone) }
+                            }
+                            if (activeDrill is LibraryDrillDown.FolderDetail) {
+                                RestructureButton {
+                                    // This folder may not be there afterwards
+                                    viewModel.closeDrillDown()
+                                    onRestructureFolders(onPhone)
                                 }
                             }
-                            IconButton(
-                                onClick = { playAndOpen(tracks, 0) }
-                            ) {
-                                Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.play_all))
+                            if (canUploadSongs && onPhone.isNotEmpty()) {
+                                UploadSongsButton { onUploadSongs(onPhone) }
                             }
                         }
                     }
@@ -194,19 +240,12 @@ fun LibraryScreen(
                     onBack = null,
                     summary = {
                         val shownTracks = when (state.selectedTab) {
-                            LibraryTab.FAVORITES -> state.favorites
+                            LibraryTab.FAVORITES -> state.sectionTracks()
                             LibraryTab.HISTORY -> state.recentHistory
                             else -> state.tracks
                         }
                         CountSummary(
-                            count = when (state.selectedTab) {
-                                LibraryTab.ALBUMS -> state.albums.size
-                                LibraryTab.ARTISTS -> state.artists.size
-                                LibraryTab.GENRES -> state.genres.size
-                                LibraryTab.FOLDERS -> state.folders.size
-                                LibraryTab.PLAYLISTS -> state.playlists.size
-                                else -> shownTracks.size
-                            },
+                            count = state.sectionSize,
                             label = tabLabel(state.selectedTab),
                             detail = totalDuration(shownTracks)
                         )
@@ -264,21 +303,49 @@ fun LibraryScreen(
                 }
             }
 
-            // Only the lists of songs can be filtered by their lyrics
-            if (activeDrill != null || state.selectedTab in TRACK_TABS) {
+            if (activeDrill == null && state.selectedTab == LibraryTab.FAVORITES) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LyricsFilterChip(LyricsFilter.ALL, stringResource(R.string.filter_all), state.lyricsFilter, viewModel::selectLyricsFilter)
-                    LyricsFilterChip(LyricsFilter.NO_LYRICS, stringResource(R.string.filter_no_lyrics), state.lyricsFilter, viewModel::selectLyricsFilter)
-                    LyricsFilterChip(LyricsFilter.PLAIN_ONLY, stringResource(R.string.filter_plain), state.lyricsFilter, viewModel::selectLyricsFilter)
-                    LyricsFilterChip(LyricsFilter.SYNCED, stringResource(R.string.filter_synced), state.lyricsFilter, viewModel::selectLyricsFilter)
-                    LyricsFilterChip(LyricsFilter.HAS_LRC, stringResource(R.string.filter_lrc), state.lyricsFilter, viewModel::selectLyricsFilter)
-                    LyricsFilterChip(LyricsFilter.HAS_EMBEDDED, stringResource(R.string.filter_embedded), state.lyricsFilter, viewModel::selectLyricsFilter)
+                    FavoriteKind.entries.forEach { kind ->
+                        SelectableChip(kind == state.favoriteKind, tabLabel(kind.tab)) { viewModel.selectFavoriteKind(kind) }
+                    }
+                }
+            }
+
+            // What decides between the list and the covers of what is shown
+            val gridTab = if (state.selectedTab == LibraryTab.FAVORITES) state.favoriteKind.tab else state.selectedTab
+            val isGrid = gridTab in state.gridTabs
+            SectionActions(
+                isEnabled = if (activeDrill != null) state.drillDownTracks.isNotEmpty() else state.sectionSize > 0,
+                onPlay = { isShuffled -> viewModel.playSection(isShuffled, onOpenNowPlaying) }
+            ) {
+                val inServer = if (activeDrill is LibraryDrillDown.AlbumDetail) {
+                    state.drillDownTracks.filter { it.isRemote && it.isStreamed }
+                } else {
+                    emptyList()
+                }
+                if (inServer.isNotEmpty()) {
+                    TextButton(onClick = { onDownloadSongs(inServer) }) {
+                        Icon(Icons.Outlined.DownloadForOffline, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.download_action).uppercase(), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (activeDrill == null && state.selectedTab == LibraryTab.HISTORY && state.recentHistory.isNotEmpty()) {
+                    TextButton(onClick = viewModel::clearHistory) { Text(stringResource(R.string.clear_history)) }
+                }
+                if (activeDrill == null && state.selectedTab == LibraryTab.FOLDERS && state.folders.isNotEmpty()) {
+                    RestructureButton {
+                        val shown = state.folders.mapTo(HashSet()) { it.path }
+                        onRestructureFolders(state.allTracks.filter { !it.isRemote && it.folderPath in shown })
+                    }
+                }
+                if (activeDrill == null && gridTab.hasGrid) {
+                    GridToggle(isGrid) { viewModel.setGrid(gridTab, it) }
                 }
             }
 
@@ -292,102 +359,55 @@ fun LibraryScreen(
                 )
             }
 
-            if (activeDrill != null) {
+            val trackList: @Composable (List<Track>, ((Track) -> Unit)?) -> Unit = { tracks, onRemoveFromPlaylist ->
                 TrackListSection(
                     selection = selection,
-                    tracks = state.drillDownTracks,
+                    tracks = tracks,
                     activeTrackId = playback.currentTrack?.id,
-                    onPlay = { idx -> playAndOpen(state.drillDownTracks, idx) },
+                    onPlay = { idx -> playAndOpen(tracks, idx) },
                     onToggleFavorite = viewModel::toggleFavorite,
                     onPlayNext = viewModel.playerController::playNext,
                     onAddToQueue = viewModel.playerController::addToQueue,
                     onAddToPlaylist = { trackPendingPlaylist = it },
                     onSearchLyrics = { onSearchLyrics(it.id) },
                     onEditLyrics = { onEditLyrics(it.id) },
-                    onRemoveFromPlaylist = (activeDrill as? LibraryDrillDown.PlaylistDetail)?.let { drill ->
+                    onEditTags = { onEditTags(it.id) },
+                    onDownloadSong = { onDownloadSongs(listOf(it)) },
+                    onRemoveFromPlaylist = onRemoveFromPlaylist
+                )
+            }
+            val albumList: @Composable (List<Album>) -> Unit = { albums ->
+                AlbumsView(
+                    albums = albums,
+                    isGrid = isGrid,
+                    onOpen = { viewModel.openDrillDown(LibraryDrillDown.AlbumDetail(it)) },
+                    onToggleFavorite = viewModel::toggleFavorite
+                )
+            }
+            val artistList: @Composable (List<Artist>) -> Unit = { artists ->
+                ArtistsView(
+                    artists = artists,
+                    isGrid = isGrid,
+                    onOpen = { viewModel.openDrillDown(LibraryDrillDown.ArtistDetail(it)) },
+                    onOpenInfo = openArtistInfo,
+                    onToggleFavorite = viewModel::toggleFavorite
+                )
+            }
+
+            if (activeDrill != null) {
+                trackList(
+                    state.drillDownTracks,
+                    (activeDrill as? LibraryDrillDown.PlaylistDetail)?.let { drill ->
                         { track -> viewModel.removeTrackFromPlaylist(drill.playlist.id, track.id) }
                     }
                 )
             } else {
                 when (state.selectedTab) {
-                    LibraryTab.SONGS -> TrackListSection(
-                        selection = selection,
-                        tracks = state.tracks,
-                        activeTrackId = playback.currentTrack?.id,
-                        onPlay = { idx -> playAndOpen(state.tracks, idx) },
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onPlayNext = viewModel.playerController::playNext,
-                        onAddToQueue = viewModel.playerController::addToQueue,
-                        onAddToPlaylist = { trackPendingPlaylist = it },
-                        onSearchLyrics = { onSearchLyrics(it.id) },
-                        onEditLyrics = { onEditLyrics(it.id) }
-                    )
+                    LibraryTab.SONGS -> trackList(state.tracks, null)
 
-                    LibraryTab.ALBUMS -> LazyColumn(contentPadding = PaddingValues(bottom = LocalXpiderTokens.current.floatingPlayerSpace)) {
-                        items(state.albums, key = { it.id }) { album ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.openDrillDown(LibraryDrillDown.AlbumDetail(album)) }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TrackArtwork(uri = album.albumArtUri, size = 54.dp, cornerRadius = 10.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = album.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        JellyfinAlbumIcon(album)
-                                    }
-                                    Text(
-                                        text = pluralStringResource(R.plurals.tracks, album.trackCount, album.trackCount).let { count ->
-                                            // Nothing is known about the lyrics of what is only in Jellyfin
-                                            if (album.remoteCount == album.trackCount) {
-                                                "${album.artist} • $count"
-                                            } else {
-                                                stringResource(R.string.album_row, album.artist, count, album.syncedCount)
-                                            }
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(Icons.Outlined.Album, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
+                    LibraryTab.ALBUMS -> albumList(state.albums)
 
-                    LibraryTab.ARTISTS -> LazyColumn(contentPadding = PaddingValues(bottom = LocalXpiderTokens.current.floatingPlayerSpace)) {
-                        items(state.artists, key = { it.name }) { artist ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.openDrillDown(LibraryDrillDown.ArtistDetail(artist)) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Outlined.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(artist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        text = pluralStringResource(R.plurals.albums, artist.albumCount, artist.albumCount) +
-                                            " • " + pluralStringResource(R.plurals.songs, artist.trackCount, artist.trackCount),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    LibraryTab.ARTISTS -> artistList(state.artists)
 
                     LibraryTab.GENRES -> LazyColumn(contentPadding = PaddingValues(bottom = LocalXpiderTokens.current.floatingPlayerSpace)) {
                         items(state.genres, key = { it.name }) { genre ->
@@ -401,14 +421,15 @@ fun LibraryScreen(
                                 Icon(Icons.Outlined.Style, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(14.dp))
                                 Text(genre.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                Text("${genre.trackCount}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(grouped(genre.trackCount), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
 
-                    LibraryTab.FOLDERS -> FolderList(
+                    LibraryTab.FOLDERS -> FoldersView(
                         folders = state.folders,
                         removedFolders = state.removedFolders,
+                        isGrid = isGrid,
                         onOpen = { viewModel.openDrillDown(LibraryDrillDown.FolderDetail(it)) },
                         onAdd = { folderPicker.launch(null) },
                         onRemove = { viewModel.removeFolder(it.path) },
@@ -437,45 +458,14 @@ fun LibraryScreen(
                         }
                     }
 
-                    LibraryTab.FAVORITES -> TrackListSection(
-                        selection = selection,
-                        tracks = state.favorites,
-                        activeTrackId = playback.currentTrack?.id,
-                        onPlay = { idx -> playAndOpen(state.favorites, idx) },
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onPlayNext = viewModel.playerController::playNext,
-                        onAddToQueue = viewModel.playerController::addToQueue,
-                        onAddToPlaylist = { trackPendingPlaylist = it },
-                        onSearchLyrics = { onSearchLyrics(it.id) },
-                        onEditLyrics = { onEditLyrics(it.id) }
-                    )
-
-                    LibraryTab.HISTORY -> Column(modifier = Modifier.fillMaxSize()) {
-                        if (state.recentHistory.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(onClick = viewModel::clearHistory) {
-                                    Text(stringResource(R.string.clear_history))
-                                }
-                            }
-                        }
-                        TrackListSection(
-                            selection = selection,
-                            tracks = state.recentHistory,
-                            activeTrackId = playback.currentTrack?.id,
-                            onPlay = { idx -> playAndOpen(state.recentHistory, idx) },
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onPlayNext = viewModel.playerController::playNext,
-                            onAddToQueue = viewModel.playerController::addToQueue,
-                            onAddToPlaylist = { trackPendingPlaylist = it },
-                            onSearchLyrics = { onSearchLyrics(it.id) },
-                            onEditLyrics = { onEditLyrics(it.id) }
-                        )
+                    LibraryTab.FAVORITES -> when {
+                        state.sectionSize == 0 -> EmptyMessage(R.string.empty_favorites)
+                        state.favoriteKind == FavoriteKind.SONGS -> trackList(state.favorites, null)
+                        state.favoriteKind == FavoriteKind.ALBUMS -> albumList(state.favoriteAlbums)
+                        else -> artistList(state.favoriteArtists)
                     }
+
+                    LibraryTab.HISTORY -> trackList(state.recentHistory, null)
                 }
             }
         }
@@ -523,16 +513,17 @@ fun LibraryScreen(
     }
 }
 
-/** Choosing several songs. Not offered when there is nothing to do with them. */
+/** Choosing several songs. */
 private class TrackSelection(
     val ids: Set<Long>,
     val onToggle: (Long) -> Unit,
-    val onUploadLyrics: (Track) -> Unit
+    /** Null if there is nowhere to upload them. */
+    val onUploadSongs: ((Track) -> Unit)?
 )
 
 @Composable
 private fun TrackListSection(
-    selection: TrackSelection?,
+    selection: TrackSelection,
     tracks: List<Track>,
     activeTrackId: Long?,
     onPlay: (Int) -> Unit,
@@ -542,30 +533,12 @@ private fun TrackListSection(
     onAddToPlaylist: (Track) -> Unit,
     onSearchLyrics: (Track) -> Unit,
     onEditLyrics: (Track) -> Unit,
+    onEditTags: (Track) -> Unit,
+    onDownloadSong: (Track) -> Unit,
     onRemoveFromPlaylist: ((Track) -> Unit)? = null
 ) {
     if (tracks.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Outlined.MusicNote,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.empty_library),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        EmptyMessage(R.string.empty_library)
         return
     }
 
@@ -574,18 +547,18 @@ private fun TrackListSection(
             TrackRow(
                 track = track,
                 isActive = track.id == activeTrackId,
-                onClick = { if (selection?.ids.isNullOrEmpty()) onPlay(index) else selection?.onToggle?.invoke(track.id) },
-                onLongClick = selection?.let { { it.onToggle(track.id) } },
-                isSelected = selection?.ids?.takeIf { it.isNotEmpty() }?.contains(track.id),
-                onUploadLyrics = selection
-                    ?.takeIf { !track.isRemote && track.isInJellyfin && track.lyricsStatus.hasAnyLyrics }
-                    ?.let { { it.onUploadLyrics(track) } },
+                onClick = { if (selection.ids.isEmpty()) onPlay(index) else selection.onToggle(track.id) },
+                onLongClick = { selection.onToggle(track.id) },
+                isSelected = if (selection.ids.isEmpty()) null else track.id in selection.ids,
+                onUploadSong = selection.onUploadSongs?.takeIf { !track.isRemote }?.let { upload -> { upload(track) } },
                 onToggleFavorite = { onToggleFavorite(track) },
                 onPlayNext = { onPlayNext(track) },
                 onAddToQueue = { onAddToQueue(track) },
                 onAddToPlaylist = { onAddToPlaylist(track) },
                 onSearchLyrics = { onSearchLyrics(track) },
                 onEditLyrics = { onEditLyrics(track) },
+                onEditTags = { onEditTags(track) },
+                onDownloadSong = { onDownloadSong(track) },
                 onRemoveFromPlaylist = onRemoveFromPlaylist?.let { remove -> { remove(track) } }
             )
         }
@@ -593,12 +566,58 @@ private fun TrackListSection(
 }
 
 @Composable
-private fun LyricsFilterChip(
-    filter: LyricsFilter,
-    label: String,
-    selected: LyricsFilter,
-    onSelect: (LyricsFilter) -> Unit
-) = SelectableChip(selected == filter, label) { onSelect(filter) }
+private fun EmptyMessage(text: Int) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                imageVector = Icons.Outlined.MusicNote,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(text),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun UploadSongsButton(isEnabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = isEnabled) {
+        Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(R.string.upload_title))
+    }
+}
+
+@Composable
+private fun RenameFilesButton(isEnabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = isEnabled) {
+        Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = stringResource(R.string.rename_files))
+    }
+}
+
+@Composable
+private fun RestructureButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(Icons.Outlined.AccountTree, contentDescription = stringResource(R.string.restructure_folders))
+    }
+}
+
+/** The section where the same kind of thing is. */
+private val FavoriteKind.tab: LibraryTab
+    get() = when (this) {
+        FavoriteKind.SONGS -> LibraryTab.SONGS
+        FavoriteKind.ALBUMS -> LibraryTab.ALBUMS
+        FavoriteKind.ARTISTS -> LibraryTab.ARTISTS
+    }
 
 @Composable
 private fun SelectableChip(isSelected: Boolean, label: String, onClick: () -> Unit) {
@@ -614,11 +633,9 @@ private fun SelectableChip(isSelected: Boolean, label: String, onClick: () -> Un
     )
 }
 
-private val TRACK_TABS = setOf(LibraryTab.SONGS, LibraryTab.FAVORITES, LibraryTab.HISTORY)
-
 internal fun totalDuration(tracks: List<Track>): String {
     val minutes = tracks.sumOf { it.durationMs } / 60_000L
-    return if (minutes >= 60) "${minutes / 60} h ${minutes % 60} min" else "$minutes min"
+    return if (minutes >= 60) "%,d h %d min".format(minutes / 60, minutes % 60) else "$minutes min"
 }
 
 @Composable

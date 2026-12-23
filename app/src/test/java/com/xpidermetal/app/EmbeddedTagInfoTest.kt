@@ -9,6 +9,7 @@ import com.xpidermetal.app.core.util.LrcParser
 import com.xpidermetal.app.data.ai.SileroVadInput
 import com.xpidermetal.app.data.lyrics.AudioTagLyricsHandler
 import com.xpidermetal.app.data.lyrics.EmbeddedTagInfo
+import com.xpidermetal.app.data.lyrics.TagNames
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.mp4.Mp4Tag
 import org.jaudiotagger.tag.mp4.field.Mp4TagReverseDnsField
@@ -28,13 +29,15 @@ class EmbeddedTagInfoTest {
         writeBytes(checkNotNull(EmbeddedTagInfoTest::class.java.getResourceAsStream("/audio/$name")).readBytes())
     }
 
+    private fun readGainAndLyrics(file: File, format: AudioFormat) = handler.readTagInfo(file, format).copy(names = TagNames())
+
     @Test
     fun readsLyricsAndReplayGainOfEveryFormat() {
         val expected = EmbeddedTagInfo(LyricsKind.SYNCED, -7.3f, -6.5f)
-        assertEquals(expected, handler.readTagInfo(fixture("tagged.mp3"), AudioFormat.MP3))
-        assertEquals(expected, handler.readTagInfo(fixture("tagged.flac"), AudioFormat.FLAC))
-        assertEquals(expected, handler.readTagInfo(fixture("tagged.ogg"), AudioFormat.OGG))
-        assertEquals(expected, handler.readTagInfo(fixture("tagged.opus"), AudioFormat.OPUS))
+        assertEquals(expected, readGainAndLyrics(fixture("tagged.mp3"), AudioFormat.MP3))
+        assertEquals(expected, readGainAndLyrics(fixture("tagged.flac"), AudioFormat.FLAC))
+        assertEquals(expected, readGainAndLyrics(fixture("tagged.ogg"), AudioFormat.OGG))
+        assertEquals(expected, readGainAndLyrics(fixture("tagged.opus"), AudioFormat.OPUS))
     }
 
     @Test
@@ -44,7 +47,7 @@ class EmbeddedTagInfoTest {
             (tag as Mp4Tag).addField(Mp4TagReverseDnsField("com.apple.iTunes:replaygain_track_gain", "com.apple.iTunes", "replaygain_track_gain", "-7.30 dB"))
             commit()
         }
-        assertEquals(EmbeddedTagInfo(LyricsKind.SYNCED, -7.3f, null), handler.readTagInfo(file, AudioFormat.M4A))
+        assertEquals(EmbeddedTagInfo(LyricsKind.SYNCED, -7.3f, null), readGainAndLyrics(file, AudioFormat.M4A))
     }
 
     @Test

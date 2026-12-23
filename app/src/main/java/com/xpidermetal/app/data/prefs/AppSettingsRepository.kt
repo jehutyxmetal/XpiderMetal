@@ -19,6 +19,7 @@ import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
 import com.xpidermetal.app.core.model.EqPreset
 import com.xpidermetal.app.core.model.LibrarySource
+import com.xpidermetal.app.core.model.LibraryTab
 import com.xpidermetal.app.core.model.LibraryTabs
 import com.xpidermetal.app.core.model.LyricsSettings
 import com.xpidermetal.app.core.model.ProgressEffect
@@ -27,6 +28,7 @@ import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
+import com.xpidermetal.app.core.util.FileNamePattern
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,7 +57,11 @@ class AppSettingsRepository @Inject constructor(
         val CUSTOM_PALETTE = stringPreferencesKey("custom_palette_json")
         val LANGUAGE = stringPreferencesKey("app_language")
 
-        val LIBRARY_TABS = stringPreferencesKey("library_tabs")
+        /** The first one, from when the favorites were at the end. */
+        val OLD_LIBRARY_TABS = stringPreferencesKey("library_tabs")
+        val LIBRARY_TABS = stringPreferencesKey("library_tabs_order")
+        val FILE_NAME_PATTERN = stringPreferencesKey("file_name_pattern")
+        val GRID_TABS = stringSetPreferencesKey("library_grid_tabs")
         val PROGRESS_EFFECT = stringPreferencesKey("progress_effect")
         val SHUFFLE_ROUND_START = longPreferencesKey("shuffle_round_start_ms")
         val LIBRARY_SOURCE = stringPreferencesKey("library_source")
@@ -120,11 +126,23 @@ class AppSettingsRepository @Inject constructor(
     }
 
     val libraryTabs: Flow<LibraryTabs> = context.settingsDataStore.data
-        .map { LibraryTabs.decode(it[Keys.LIBRARY_TABS].orEmpty()) }
+        .map { it[Keys.LIBRARY_TABS]?.let(LibraryTabs::decode) ?: LibraryTabs.decodeOld(it[Keys.OLD_LIBRARY_TABS].orEmpty()) }
         .distinctUntilChanged()
 
     suspend fun setLibraryTabs(tabs: LibraryTabs) {
         context.settingsDataStore.edit { it[Keys.LIBRARY_TABS] = tabs.encode() }
+    }
+
+    /** The sections of the library that are shown as covers instead of a list. */
+    val gridTabs: Flow<Set<LibraryTab>> = context.settingsDataStore.data
+        .map { prefs -> LibraryTab.entries.filterTo(HashSet()) { it.name in prefs[Keys.GRID_TABS].orEmpty() } }
+        .distinctUntilChanged()
+
+    suspend fun setGrid(tab: LibraryTab, isGrid: Boolean) {
+        context.settingsDataStore.edit {
+            val tabs = it[Keys.GRID_TABS].orEmpty()
+            it[Keys.GRID_TABS] = if (isGrid) tabs + tab.name else tabs - tab.name
+        }
     }
 
     val librarySource: Flow<LibrarySource> = context.settingsDataStore.data
@@ -330,5 +348,13 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setAiEnhancedWords(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AI_ENHANCED_WORDS] = enabled }
+    }
+
+    /** The last one that was used, see [FileNamePattern]. */
+    val fileNamePattern: Flow<String> = context.settingsDataStore.data
+        .map { it[Keys.FILE_NAME_PATTERN] ?: FileNamePattern.EXAMPLES.first() }
+
+    suspend fun setFileNamePattern(pattern: String) {
+        context.settingsDataStore.edit { it[Keys.FILE_NAME_PATTERN] = pattern }
     }
 }

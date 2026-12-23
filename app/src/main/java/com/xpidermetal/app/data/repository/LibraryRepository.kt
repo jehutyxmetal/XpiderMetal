@@ -10,8 +10,12 @@ import com.xpidermetal.app.core.model.Genre
 import com.xpidermetal.app.core.model.Playlist
 import com.xpidermetal.app.core.model.SafFolder
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.data.db.CollectionFavoritesDao
+import com.xpidermetal.app.data.db.FavoriteAlbumEntity
+import com.xpidermetal.app.data.db.FavoriteArtistEntity
 import com.xpidermetal.app.data.db.HistoryDao
 import com.xpidermetal.app.data.db.HistoryEntity
+import com.xpidermetal.app.data.db.PlayStatsDao
 import com.xpidermetal.app.data.db.PlaylistDao
 import com.xpidermetal.app.data.db.PlaylistEntity
 import com.xpidermetal.app.data.db.TrackDao
@@ -21,7 +25,9 @@ import com.xpidermetal.app.data.scanner.SafFolderManager
 import com.xpidermetal.app.data.jellyfin.JellyfinCatalogRepository
 import com.xpidermetal.app.data.jellyfin.JellyfinLinks
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
+import com.xpidermetal.app.core.util.CollectionFavorites
 import com.xpidermetal.app.core.util.FolderVisibility
+import com.xpidermetal.app.core.util.ListeningStats
 import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.scanner.ScanResult
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +44,8 @@ class LibraryRepository @Inject constructor(
     private val trackDao: TrackDao,
     private val playlistDao: PlaylistDao,
     private val historyDao: HistoryDao,
+    private val playStatsDao: PlayStatsDao,
+    private val collectionFavoritesDao: CollectionFavoritesDao,
     private val scanner: MediaStoreScanner,
     private val safFolderManager: SafFolderManager,
     private val settingsRepository: AppSettingsRepository,
@@ -73,6 +81,22 @@ class LibraryRepository @Inject constructor(
     val recentHistory: Flow<List<Track>> =
         historyDao.observeRecentTracks(limit = 100).fromKnownTracks().withoutRemovedFolders()
 
+    val collectionFavorites: Flow<CollectionFavorites> = combine(
+        collectionFavoritesDao.observeAlbums(),
+        collectionFavoritesDao.observeArtists()
+    ) { albums, artists ->
+        CollectionFavorites(albums.map { Triple(it.albumId, it.name, it.artist) }, artists.map { it.name })
+    }
+
+    /** How the songs of the library have been listened to. */
+    val listeningStats: Flow<ListeningStats> = combine(
+        allTracks,
+        playStatsDao.observeAll(),
+        jellyfinCatalog.links
+    ) { tracks, rows, links ->
+        ListeningStats.of(tracks, rows.associate { it.trackId to it.playCount }, links.localIds)
+    }.flowOn(Dispatchers.Default)
+
     val playlists: Flow<List<Playlist>> =
         playlistDao.observePlaylists().map { rows ->
             rows.map { Playlist(it.id, it.name, it.createdAtMs, it.trackCount) }
@@ -90,7 +114,9 @@ class LibraryRepository @Inject constructor(
 
     fun foldersOf(tracks: List<Track>, granted: List<SafFolder>): List<FolderItem> =
         tracks.filterNot { it.isRemote }.groupBy { it.folderPath }
-            .map { (path, group) -> folderItem(path, group.size, granted) }
+            .map { (path, group) ->
+                folderItem(path, group.size, granted).copy(coverUri = group.firstNotNullOfOrNull { it.albumArtUri })
+            }
             .sortedBy { it.path.lowercase() }
 
     val removedFolders: Flow<List<FolderItem>> = combine(
@@ -126,11 +152,11 @@ class LibraryRepository @Inject constructor(
         }
 
     fun observeTracksByAlbum(albumId: Long): Flow<List<Track>> = allTracks.map { tracks ->
-        tracks.filter { it.albumId == albumId }.sortedWith(compareBy({ it.trackNumber }, { it.title.lowercase() }))
+        tracks.filter { it.albumId == albumId }.sortedWith(UnifiedLibrary.byAlbumOrder)
     }
 
     fun observeTracksByArtist(artist: String): Flow<List<Track>> = allTracks.map { tracks ->
-        tracks.filter { it.artist == artist }.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNumber }))
+        tracks.filter { it.artist == artist }.sortedWith(UnifiedLibrary.byArtistOrder)
     }
 
     fun observeTracksByGenre(genre: String): Flow<List<Track>> = allTracks.map { tracks ->
@@ -147,6 +173,9 @@ class LibraryRepository @Inject constructor(
 
     suspend fun getAllTracksOnce(): List<Track> =
         allTracks.first()
+
+    /** The files of the phone, also those of folders that were taken out of the library. */
+    suspend fun getLocalTracksOnce(): List<Track> = trackDao.getLocalTracksOnce().map { it.toDomain() }
 
     suspend fun getTrackById(trackId: Long): Track? = getTracksByIds(listOf(trackId)).firstOrNull()
 
@@ -172,6 +201,28 @@ class LibraryRepository @Inject constructor(
         trackDao.setFavorite(trackId, !currentlyFavorite)
     }
 
+    suspend fun toggleFavorite(album: Album) {
+        if (album.isFavorite) {
+            collectionFavoritesDao.removeAlbum(album.id, album.name, album.artist)
+        } else {
+            collectionFavoritesDao.addAlbum(FavoriteAlbumEntity(album.id, album.name, album.artist))
+        }
+    }
+
+    suspend fun toggleFavorite(artist: Artist) {
+        if (artist.isFavorite) {
+            collectionFavoritesDao.removeArtist(artist.name)
+        } else {
+            collectionFavoritesDao.addArtist(FavoriteArtistEntity(artist.name))
+        }
+    }
+
+    /** For the statistics, once it has been listened to for long enough. See [recordPlay]. */
+    suspend fun countPlay(trackId: Long) {
+        playStatsDao.countPlay(trackId, System.currentTimeMillis())
+    }
+
+    /** For the history, as soon as it begins to play. */
     suspend fun recordPlay(trackId: Long) {
         historyDao.recordPlay(HistoryEntity(trackId = trackId))
     }

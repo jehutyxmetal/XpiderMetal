@@ -64,6 +64,15 @@ class UnifiedLibraryTest {
     }
 
     @Test
+    fun knowsWhatTheAppDownloaded() {
+        val downloaded = track(1, 10, folder = "Music/Jellyfin/A/1990 Album")
+        assertTrue(downloaded.isDownloaded)
+        assertTrue(UnifiedLibrary.playingLocally(track(-1, -10), downloaded).isDownloaded)
+        assertFalse(track(-1, -10).isDownloaded)
+        assertFalse(track(1, 10, folder = "Music/Jellyfin live").isDownloaded)
+    }
+
+    @Test
     fun idsAreStableAndNegative() {
         val id = JellyfinMedia.trackId("0123456789abcdef0123456789abcdef")
         assertTrue(id < 0)

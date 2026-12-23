@@ -30,6 +30,7 @@ import com.xpidermetal.app.core.model.JellyfinAccount
 import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.ui.player.StreamQualityPicker
 import java.text.DateFormat
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
 internal fun JellyfinSettings(viewModel: JellyfinViewModel = hiltViewModel()) {
@@ -62,6 +63,10 @@ internal fun JellyfinSettings(viewModel: JellyfinViewModel = hiltViewModel()) {
             color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
         )
     }
+    SftpSettings(
+        isSignedIn = account?.isSignedIn == true,
+        suggestedHost = account?.serverUrl?.toHttpUrlOrNull()?.host.orEmpty()
+    )
 }
 
 /** [previous] is an account whose session ended. */

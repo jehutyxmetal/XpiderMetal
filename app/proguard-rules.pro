@@ -24,3 +24,12 @@
 
 # ONNX Runtime's native code looks up these classes and members by name (JNI)
 -keep class ai.onnxruntime.** { *; }
+
+# JSch finds its ciphers, signatures and key exchanges by the class names in its configuration
+-keep class com.jcraft.jsch.** { *; }
+# Optional parts of JSch for desktop systems
+-dontwarn com.sun.jna.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn org.ietf.jgss.**
+-dontwarn org.newsclub.net.unix.**
+-dontwarn org.slf4j.**

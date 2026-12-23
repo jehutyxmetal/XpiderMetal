@@ -13,10 +13,10 @@ import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.LrcParser
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.scanner.SafFolderManager
+import com.xpidermetal.app.data.tags.AudioEditException
+import com.xpidermetal.app.data.tags.AudioFileWriter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -31,31 +31,17 @@ sealed interface LyricsSaveResult {
 /**
  * Play Store compliant (SAF) lyrics reader & atomic writer:
  * - Read priority: external `.lrc` file > embedded audio tag
- * - Embedded tag writes via cache copy -> tag write -> read-back verification -> [SafeFileReplacer]
+ * - Embedded tag writes via [AudioFileWriter]
  */
 @Singleton
 class SafLyricsStorage @Inject constructor(
     @ApplicationContext private val context: Context,
     private val safFolderManager: SafFolderManager,
     private val tagHandler: AudioTagLyricsHandler,
+    private val audioFileWriter: AudioFileWriter,
     private val trackDao: TrackDao,
     private val strings: AppStrings
 ) {
-    private val audioWriteMutex = Mutex()
-
-    private val fileReplacer = SafeFileReplacer(
-        backupDir = File(context.noBackupFilesDir, "audio_write_backup"),
-        opener = object : DocumentOpener {
-            override fun openInput(uri: String) = context.contentResolver.openInputStream(Uri.parse(uri))
-            override fun openOutput(uri: String) = context.contentResolver.openOutputStream(Uri.parse(uri), "wt")
-        }
-    )
-
-    /** Restores audio files whose tag write was cut short, e.g. by the process being killed. */
-    suspend fun recoverInterruptedWrites() = withContext(Dispatchers.IO) {
-        audioWriteMutex.withLock { fileReplacer.recoverPending() }
-    }
-
     /**
      * Loads active lyrics for playback following the agreed priority:
      * external `.lrc` file first, then embedded audio tag fallback.
@@ -122,52 +108,18 @@ class SafLyricsStorage @Inject constructor(
             trackDao.updateLyrics(track.id, lrc = savedKind, lrcUri = writtenLrcUri, embedded = null)
         }
 
-        // Step B: Embedded tag write via cache copy -> write -> verify -> protected SAF replace
+        // Step B: Embedded tag
         if (target == LyricsSaveTarget.EMBED_AUDIO || target == LyricsSaveTarget.BOTH) {
-            audioWriteMutex.withLock {
-                // Never derive the new file from audio that is still waiting to be restored
-                fileReplacer.recoverPending()
-
-                val audioDoc = dir.findFile(track.fileName)
-                    ?: return@withContext LyricsSaveResult.Error(
-                        strings.get(R.string.save_error_audio_not_found, track.fileName)
-                    )
-
-                val workDir = File(context.cacheDir, "tag_work").apply { mkdirs() }
-                val tempFile = File(workDir, "${track.id}_${track.fileName}")
-                try {
-                    // 1. Copy original audio to temp file
-                    context.contentResolver.openInputStream(audioDoc.uri)?.use { input ->
-                        tempFile.outputStream().use { output -> input.copyTo(output) }
-                    } ?: return@withContext LyricsSaveResult.Error(strings.get(R.string.save_error_read_audio))
-
-                    if (tempFile.length() <= 0L) {
-                        return@withContext LyricsSaveResult.Error(strings.get(R.string.save_error_empty_copy))
-                    }
-
-                    // 2. Write lyrics tags onto temp file
-                    tagHandler.writeLyrics(
-                        file = tempFile,
-                        format = track.format,
-                        lyricsContent = cleanContent,
-                        writeId3Sylt = writeId3Sylt
-                    )
-
-                    // 3. Verify written tag before touching the original SAF file
-                    val verified = tagHandler.readLyrics(tempFile, track.format)
-                    if (verified.isNullOrBlank()) {
-                        return@withContext LyricsSaveResult.Error(strings.get(R.string.save_error_verify))
-                    }
-
-                    // 4. Replace the original, keeping a backup until the result is verified
-                    fileReplacer.replace(audioDoc.uri.toString(), tempFile)
-                } catch (e: Exception) {
-                    return@withContext LyricsSaveResult.Error(
-                        strings.get(R.string.save_error_embed, track.format.displayLabel, describe(e))
-                    )
-                } finally {
-                    tempFile.delete()
-                }
+            try {
+                audioFileWriter.edit(
+                    track = track,
+                    change = { tagHandler.writeLyrics(it, track.format, cleanContent, writeId3Sylt) },
+                    isRight = { !tagHandler.readLyrics(it, track.format).isNullOrBlank() }
+                )
+            } catch (e: AudioEditException) {
+                return@withContext LyricsSaveResult.Error(
+                    strings.get(R.string.save_error_embed, track.format.displayLabel, e.message)
+                )
             }
         }
 
@@ -178,14 +130,6 @@ class SafLyricsStorage @Inject constructor(
             embedded = if (target != LyricsSaveTarget.LRC_FILE) savedKind else null
         ) ?: track.lyricsStatus
         LyricsSaveResult.Success(newStatus, writtenLrcUri ?: track.lrcFileUri)
-    }
-
-    private fun describe(e: Exception): String = when ((e as? AudioWriteException)?.failure) {
-        AudioWriteFailure.RESTORE_PENDING -> strings.get(R.string.write_failure_restore_pending)
-        AudioWriteFailure.BACKUP_FAILED -> strings.get(R.string.write_failure_backup_failed)
-        AudioWriteFailure.ORIGINAL_RESTORED -> strings.get(R.string.write_failure_original_restored)
-        AudioWriteFailure.BACKUP_KEPT -> strings.get(R.string.write_failure_backup_kept)
-        null -> e.localizedMessage ?: e.javaClass.simpleName
     }
 
     private fun readEmbeddedLyricsViaTemp(track: Track): String? {

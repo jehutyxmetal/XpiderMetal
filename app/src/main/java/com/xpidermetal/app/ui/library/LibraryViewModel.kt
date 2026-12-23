@@ -6,20 +6,20 @@ import androidx.lifecycle.viewModelScope
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
+import com.xpidermetal.app.core.model.FavoriteKind
 import com.xpidermetal.app.core.model.FolderItem
 import com.xpidermetal.app.core.model.Genre
 import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTab
-import com.xpidermetal.app.core.model.LyricsFilter
 import com.xpidermetal.app.core.model.Playlist
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.FolderVisibility
 import com.xpidermetal.app.core.util.UnifiedLibrary
-import com.xpidermetal.app.data.jellyfin.JellyfinLyricsRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.SafFolderManager
+import com.xpidermetal.app.data.sftp.SftpRepository
 import com.xpidermetal.app.player.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -46,12 +46,14 @@ data class LibraryUiState(
     val selectedTab: LibraryTab = LibraryTab.SONGS,
     val tabs: List<LibraryTab> = LibraryTab.entries,
     val searchQuery: String = "",
-    val lyricsFilter: LyricsFilter = LyricsFilter.ALL,
     /** Null without Jellyfin: there is nothing to choose. */
     val source: LibrarySource? = null,
     val isScanning: Boolean = false,
     val lastScanMessage: String? = null,
     val tracks: List<Track> = emptyList(),
+    /** Not filtered by the search, for playing the albums, artists... that it finds. */
+    val allTracks: List<Track> = emptyList(),
+    val gridTabs: Set<LibraryTab> = emptySet(),
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
     val genres: List<Genre> = emptyList(),
@@ -61,27 +63,85 @@ data class LibraryUiState(
     /** Not filtered by the search, for choosing where to add a track. */
     val allPlaylists: List<Playlist> = emptyList(),
     val favorites: List<Track> = emptyList(),
+    val favoriteAlbums: List<Album> = emptyList(),
+    val favoriteArtists: List<Artist> = emptyList(),
+    val favoriteKind: FavoriteKind = FavoriteKind.SONGS,
     val recentHistory: List<Track> = emptyList(),
     val drillDown: LibraryDrillDown? = null,
     val drillDownTracks: List<Track> = emptyList()
-)
+) {
+    /** How many things the section shows. */
+    val sectionSize: Int
+        get() = when (selectedTab) {
+            LibraryTab.SONGS -> tracks.size
+            LibraryTab.ALBUMS -> albums.size
+            LibraryTab.ARTISTS -> artists.size
+            LibraryTab.GENRES -> genres.size
+            LibraryTab.FOLDERS -> folders.size
+            LibraryTab.PLAYLISTS -> playlists.size
+            LibraryTab.HISTORY -> recentHistory.size
+            LibraryTab.FAVORITES -> when (favoriteKind) {
+                FavoriteKind.SONGS -> favorites.size
+                FavoriteKind.ALBUMS -> favoriteAlbums.size
+                FavoriteKind.ARTISTS -> favoriteArtists.size
+            }
+        }
+
+    /** Everything in the section, in the order in which it is shown. The playlists have to be read apart. */
+    fun sectionTracks(): List<Track> = if (drillDown != null) drillDownTracks else when (selectedTab) {
+        LibraryTab.SONGS -> tracks
+        LibraryTab.HISTORY -> recentHistory
+        LibraryTab.ALBUMS -> tracksOfAlbums(albums)
+        LibraryTab.ARTISTS -> tracksOfArtists(artists)
+        LibraryTab.GENRES -> {
+            val byGenre = allTracks.groupBy { it.genre }
+            genres.flatMap { byGenre[it.name].orEmpty() }
+        }
+        LibraryTab.FOLDERS -> {
+            val byFolder = allTracks.filterNot { it.isRemote }.groupBy { it.folderPath }
+            folders.flatMap { folder -> byFolder[folder.path].orEmpty().sortedBy { it.fileName.lowercase() } }
+        }
+        LibraryTab.FAVORITES -> when (favoriteKind) {
+            FavoriteKind.SONGS -> favorites
+            FavoriteKind.ALBUMS -> tracksOfAlbums(favoriteAlbums)
+            FavoriteKind.ARTISTS -> tracksOfArtists(favoriteArtists)
+        }
+        LibraryTab.PLAYLISTS -> emptyList()
+    }
+
+    private fun tracksOfAlbums(albums: List<Album>): List<Track> {
+        val byAlbum = allTracks.groupBy { it.albumId }
+        return albums.flatMap { byAlbum[it.id].orEmpty().sortedWith(UnifiedLibrary.byAlbumOrder) }
+    }
+
+    private fun tracksOfArtists(artists: List<Artist>): List<Track> {
+        val byArtist = allTracks.groupBy { it.artist }
+        return artists.flatMap { byArtist[it.name].orEmpty().sortedWith(UnifiedLibrary.byArtistOrder) }
+    }
+}
+
+/** What another screen wants to see in the library. */
+sealed interface LibraryTarget {
+    data class Detail(val drillDown: LibraryDrillDown) : LibraryTarget
+    data class Favorites(val kind: FavoriteKind) : LibraryTarget
+}
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: AppSettingsRepository,
     private val strings: AppStrings,
-    jellyfinLyricsRepository: JellyfinLyricsRepository,
+    sftpRepository: SftpRepository,
     val playerController: PlayerController
 ) : ViewModel() {
 
-    val canUploadLyrics: StateFlow<Boolean> = jellyfinLyricsRepository.canUpload
+    val canUploadSongs: StateFlow<Boolean> = sftpRepository.canUpload
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Null until one is chosen: the first one is shown. */
     private val selectedTab = MutableStateFlow<LibraryTab?>(null)
     private val searchQuery = MutableStateFlow("")
-    private val lyricsFilter = MutableStateFlow(LyricsFilter.ALL)
+    private val favoriteKind = MutableStateFlow(FavoriteKind.SONGS)
     private val isScanning = MutableStateFlow(false)
     private val lastScanMessage = MutableStateFlow<String?>(null)
     private val drillDown = MutableStateFlow<LibraryDrillDown?>(null)
@@ -96,14 +156,15 @@ class LibraryViewModel @Inject constructor(
         libraryRepository.allTracks,
         source,
         libraryRepository.safFolders,
-        libraryRepository.removedFolders
-    ) { all, source, granted, removedFolders ->
+        libraryRepository.removedFolders,
+        libraryRepository.collectionFavorites
+    ) { all, source, granted, removedFolders, marked ->
         val tracks = all.filter { UnifiedLibrary.matches(it, source ?: LibrarySource.ALL) }
         BaseLibraryData(
             source = source,
             tracks = tracks,
-            albums = UnifiedLibrary.albums(tracks),
-            artists = UnifiedLibrary.artists(tracks),
+            albums = marked.markAlbums(UnifiedLibrary.albums(tracks)),
+            artists = marked.markArtists(UnifiedLibrary.artists(tracks)),
             genres = UnifiedLibrary.genres(tracks),
             folders = libraryRepository.foldersOf(tracks, granted),
             removedFolders = removedFolders
@@ -123,11 +184,11 @@ class LibraryViewModel @Inject constructor(
     private val filterStateFlow = combine(
         combine(selectedTab, settingsRepository.libraryTabs) { selected, tabs -> selected to tabs.visible },
         searchQuery,
-        lyricsFilter,
+        combine(favoriteKind, settingsRepository.gridTabs, ::Pair),
         isScanning,
         lastScanMessage
-    ) { (selected, tabs), query, filter, scanning, scanMsg ->
-        FilterState(selected?.takeIf { it in tabs } ?: tabs.first(), tabs, query, filter, scanning, scanMsg)
+    ) { (selected, tabs), query, (kind, gridTabs), scanning, scanMsg ->
+        FilterState(selected?.takeIf { it in tabs } ?: tabs.first(), tabs, query, kind, gridTabs, scanning, scanMsg)
     }
 
     val uiState: StateFlow<LibraryUiState> = combine(
@@ -137,44 +198,54 @@ class LibraryViewModel @Inject constructor(
     ) { base, extra, filter ->
         val q = filter.query.trim().lowercase()
 
-        val filteredTracks = base.tracks.filter { track ->
-            matchesQuery(track, q) && matchesLyricsFilter(track, filter.lyricsFilter)
+        val filteredTracks = base.tracks.filter { matchesQuery(it, q) }
+        val albums = if (q.isEmpty()) base.albums else base.albums.filter {
+            it.name.lowercase().contains(q) || it.artist.lowercase().contains(q)
         }
+        val artists = if (q.isEmpty()) base.artists else base.artists.filter { it.name.lowercase().contains(q) }
 
-        val drillTracks = when (val d = extra.drillDown) {
+        // An album of the server takes the id of the one on the phone when it is downloaded
+        val drillDown = when (val d = extra.drillDown) {
+            is LibraryDrillDown.AlbumDetail -> if (base.tracks.any { it.albumId == d.album.id }) d else {
+                base.albums.find { it.name.equals(d.album.name, true) && it.artist.equals(d.album.artist, true) }
+                    ?.let(LibraryDrillDown::AlbumDetail) ?: d
+            }
+            else -> d
+        }
+        val drillTracks = when (val d = drillDown) {
             null -> emptyList()
             is LibraryDrillDown.AlbumDetail -> base.tracks
                 .filter { it.albumId == d.album.id }
-                .sortedWith(compareBy({ it.trackNumber }, { it.title.lowercase() }))
+                .sortedWith(UnifiedLibrary.byAlbumOrder)
             is LibraryDrillDown.ArtistDetail -> base.tracks
                 .filter { it.artist == d.artist.name }
-                .sortedWith(compareBy({ it.album.lowercase() }, { it.trackNumber }))
+                .sortedWith(UnifiedLibrary.byArtistOrder)
             is LibraryDrillDown.GenreDetail -> base.tracks
                 .filter { it.genre == d.genre.name }
             is LibraryDrillDown.FolderDetail -> base.tracks
                 .filter { !it.isRemote && it.folderPath == d.folder.path }
                 .sortedBy { it.fileName.lowercase() }
             is LibraryDrillDown.PlaylistDetail -> extra.playlistTracks
-        }.filter { matchesQuery(it, q) && matchesLyricsFilter(it, filter.lyricsFilter) }
+        }.filter { matchesQuery(it, q) }
 
-        fun isShown(track: Track) = matchesQuery(track, q) && matchesLyricsFilter(track, filter.lyricsFilter) &&
+        fun isShown(track: Track) = matchesQuery(track, q) &&
             UnifiedLibrary.matches(track, base.source ?: LibrarySource.ALL)
 
         LibraryUiState(
             selectedTab = filter.tab,
             tabs = filter.tabs,
             searchQuery = filter.query,
-            lyricsFilter = filter.lyricsFilter,
+            gridTabs = filter.gridTabs,
+            favoriteKind = filter.favoriteKind,
             source = base.source,
             isScanning = filter.isScanning,
             lastScanMessage = filter.lastScanMessage,
             tracks = filteredTracks,
-            albums = if (q.isEmpty()) base.albums else base.albums.filter {
-                it.name.lowercase().contains(q) || it.artist.lowercase().contains(q)
-            },
-            artists = if (q.isEmpty()) base.artists else base.artists.filter {
-                it.name.lowercase().contains(q)
-            },
+            allTracks = base.tracks,
+            albums = albums,
+            artists = artists,
+            favoriteAlbums = albums.filter { it.isFavorite },
+            favoriteArtists = artists.filter { it.isFavorite },
             genres = if (q.isEmpty()) base.genres else base.genres.filter {
                 it.name.lowercase().contains(q)
             },
@@ -188,7 +259,7 @@ class LibraryViewModel @Inject constructor(
             allPlaylists = extra.playlists,
             favorites = extra.favorites.filter(::isShown),
             recentHistory = extra.recentHistory.filter(::isShown),
-            drillDown = extra.drillDown,
+            drillDown = drillDown,
             drillDownTracks = drillTracks
         )
     }.flowOn(Dispatchers.Default).stateIn(
@@ -207,8 +278,54 @@ class LibraryViewModel @Inject constructor(
         searchQuery.value = query
     }
 
-    fun selectLyricsFilter(filter: LyricsFilter) {
-        lyricsFilter.value = filter
+    fun selectFavoriteKind(kind: FavoriteKind) {
+        favoriteKind.value = kind
+    }
+
+    fun setGrid(tab: LibraryTab, isGrid: Boolean) {
+        viewModelScope.launch { settingsRepository.setGrid(tab, isGrid) }
+    }
+
+    /** Coming from another screen, where neither the search nor the chosen source were visible. */
+    fun show(target: LibraryTarget) {
+        searchQuery.value = ""
+        when (target) {
+            is LibraryTarget.Favorites -> {
+                favoriteKind.value = target.kind
+                selectTab(LibraryTab.FAVORITES)
+            }
+            is LibraryTarget.Detail -> {
+                openDrillDown(target.drillDown)
+                viewModelScope.launch { includeSourceOf(target.drillDown) }
+            }
+        }
+    }
+
+    private suspend fun includeSourceOf(target: LibraryDrillDown) {
+        val source = settingsRepository.librarySource.first()
+        val isHidden = libraryRepository.allTracks.first().none { track ->
+            UnifiedLibrary.matches(track, source) && when (target) {
+                is LibraryDrillDown.AlbumDetail -> track.albumId == target.album.id
+                is LibraryDrillDown.ArtistDetail -> track.artist == target.artist.name
+                else -> true
+            }
+        }
+        if (isHidden) settingsRepository.setLibrarySource(LibrarySource.ALL)
+    }
+
+    /** Plays everything that the section shows. */
+    fun playSection(isShuffled: Boolean, onStarted: () -> Unit) {
+        val state = uiState.value
+        viewModelScope.launch {
+            val tracks = if (state.drillDown == null && state.selectedTab == LibraryTab.PLAYLISTS) {
+                state.playlists.flatMap { libraryRepository.getTracksInPlaylistOnce(it.id) }.distinctBy { it.id }
+            } else {
+                state.sectionTracks()
+            }
+            if (tracks.isEmpty()) return@launch
+            if (isShuffled) playerController.playShuffled(tracks) else playerController.playInOrder(tracks)
+            onStarted()
+        }
     }
 
     fun selectSource(source: LibrarySource) {
@@ -296,6 +413,14 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun toggleFavorite(album: Album) {
+        viewModelScope.launch { libraryRepository.toggleFavorite(album) }
+    }
+
+    fun toggleFavorite(artist: Artist) {
+        viewModelScope.launch { libraryRepository.toggleFavorite(artist) }
+    }
+
     fun createPlaylist(name: String) {
         if (name.isBlank()) return
         viewModelScope.launch {
@@ -336,16 +461,6 @@ class LibraryViewModel @Inject constructor(
             track.fileName.lowercase().contains(query)
     }
 
-    private fun matchesLyricsFilter(track: Track, filter: LyricsFilter): Boolean = when (filter) {
-        LyricsFilter.ALL -> true
-        // Nothing is known about the lyrics of a song that is only in Jellyfin
-        LyricsFilter.NO_LYRICS -> !track.isRemote && !track.lyricsStatus.hasAnyLyrics
-        LyricsFilter.PLAIN_ONLY -> track.lyricsStatus.isPlainOnly
-        LyricsFilter.SYNCED -> track.lyricsStatus.isSynced
-        LyricsFilter.HAS_LRC -> track.lyricsStatus.hasLrcFile
-        LyricsFilter.HAS_EMBEDDED -> track.lyricsStatus.hasEmbeddedLyrics
-    }
-
     private data class BaseLibraryData(
         val source: LibrarySource?,
         val tracks: List<Track>,
@@ -368,7 +483,8 @@ class LibraryViewModel @Inject constructor(
         val tab: LibraryTab,
         val tabs: List<LibraryTab>,
         val query: String,
-        val lyricsFilter: LyricsFilter,
+        val favoriteKind: FavoriteKind,
+        val gridTabs: Set<LibraryTab>,
         val isScanning: Boolean,
         val lastScanMessage: String?
     )

@@ -33,7 +33,8 @@ enum class Secret(keyName: String) {
     OPENAI_API_KEY("openai_api_key"),
     WHISPERX_AUTH_TOKEN("whisperx_auth_token"),
     JELLYFIN_ACCOUNT("jellyfin_account"),
-    JELLYFIN_DEVICE_ID("jellyfin_device_id");
+    JELLYFIN_DEVICE_ID("jellyfin_device_id"),
+    SFTP_ACCOUNT("sftp_account");
 
     internal val key = stringPreferencesKey(keyName)
 }
@@ -44,7 +45,7 @@ private val Context.secretsDataStore: DataStore<Preferences> by preferencesDataS
     produceMigrations = { context -> listOf(PlainTextKeysMigration(context)) }
 )
 
-/** API keys and the Jellyfin session, encrypted with a key that never leaves this device and left out of backups. */
+/** API keys, the Jellyfin session and the SFTP account, encrypted with a key that never leaves this device and left out of backups. */
 @Singleton
 class SecretStore @Inject constructor(@ApplicationContext private val context: Context) {
 

@@ -10,6 +10,9 @@ enum class AudioFormat(val displayLabel: String) {
     OPUS("OPUS"),
     UNKNOWN("AUDIO");
 
+    val isKnown: Boolean
+        get() = this != UNKNOWN
+
     val isLossless: Boolean
         get() = this == FLAC
 }
@@ -55,15 +58,6 @@ enum class LyricsStatus {
     }
 }
 
-enum class LyricsFilter {
-    ALL,
-    NO_LYRICS,
-    PLAIN_ONLY,
-    SYNCED,
-    HAS_LRC,
-    HAS_EMBEDDED
-}
-
 data class Track(
     val id: Long,
     val contentUri: String,
@@ -94,6 +88,9 @@ data class Track(
 
     /** Plays through the network. False for a remote song that is also on the phone. */
     val isStreamed: Boolean get() = JellyfinMedia.isRemote(contentUri)
+
+    /** Saved on this phone by the app, known by its folder. */
+    val isDownloaded: Boolean get() = !isStreamed && JellyfinMedia.isDownload(folderPath)
 
     val isInJellyfin: Boolean get() = isRemote || jellyfin == JellyfinMatch.SAME
 }

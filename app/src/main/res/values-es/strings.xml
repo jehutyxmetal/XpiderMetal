@@ -19,11 +19,8 @@
 
     <!-- Lyrics Status Filters -->
     <string name="filter_all">Todas</string>
-    <string name="filter_no_lyrics">Sin letra</string>
     <string name="filter_plain">Solo texto</string>
     <string name="filter_synced">Sincronizada</string>
-    <string name="filter_lrc">.lrc</string>
-    <string name="filter_embedded">Incrustada</string>
 
     <!-- Permissions & Scanning -->
     <string name="permission_title">Acceso a tu biblioteca local</string>
@@ -87,7 +84,6 @@
     <string name="queue">Cola</string>
     <string name="lyrics">Letras</string>
     <string name="download_album_lyrics">Descargar letras del álbum</string>
-    <string name="play_all">Reproducir todo</string>
     <string name="saf_authorized">SAF autorizado</string>
     <string name="delete_playlist">Eliminar playlist</string>
     <string name="clear_history">Limpiar historial</string>
@@ -96,8 +92,8 @@
     <string name="remove_from_playlist">Quitar de esta playlist</string>
     <string name="no_playlists_yet">Primero crea una playlist en la pestaña Playlists.</string>
     <string name="playlist_name_example">Ej. Black Metal Nocturno</string>
-    <string name="album_row">%1$s • %2$s (%3$d sync)</string>
-    <string name="scan_result">%1$s (%2$d .lrc) en %3$d ms</string>
+    <string name="album_row">%1$s • %2$s (%3$,d sync)</string>
+    <string name="scan_result">%1$s (%2$,d .lrc) en %3$,d ms</string>
     <string name="scan_found_nothing">No se encontró música en el dispositivo; se conserva la biblioteca anterior.</string>
     <string name="scan_error">Error al escanear: %1$s</string>
     <string name="unknown_artist">Artista desconocido</string>
@@ -205,7 +201,7 @@
     <string name="global_offset">Offset global en vivo</string>
     <string name="editor_no_lines">No hay líneas para sincronizar todavía.</string>
     <string name="editor_paste_in_text_tab">Pegar letra en pestaña Texto / LRC</string>
-    <string name="editor_stamp_line">MARCAR LÍNEA %1$d/%2$d  [%3$s]</string>
+    <string name="editor_stamp_line">MARCAR LÍNEA %1$,d/%2$,d  [%3$s]</string>
     <string name="editor_undo_rewind">Deshacer (-2s)</string>
     <string name="editor_break">Pausa ♪</string>
     <string name="editor_go_to_line">Ir a esta línea</string>
@@ -251,7 +247,7 @@
     <string name="settings_openai_key">OpenAI Whisper API Key (opcional)</string>
     <string name="settings_whisperx_url">URL de tu servidor WhisperX (http:// solo en red local)</string>
     <string name="settings_whisperx_token">Token Bearer WhisperX (opcional)</string>
-    <string name="model_installed">Instalado (%1$d MB)</string>
+    <string name="model_installed">Instalado (%1$,d MB)</string>
     <string name="delete_model">Eliminar modelo</string>
     <string name="download_model">Descargar modelo</string>
     <string name="revoke_folder">Revocar carpeta</string>
@@ -286,28 +282,28 @@
     <string name="ai_error_local_failed">No se pudieron alinear las líneas en modo local.</string>
     <string name="ai_error_open_audio">No se pudo abrir el archivo de audio para enviarlo al motor IA.</string>
     <string name="ai_error_not_decodable">No se encontró pista de audio decodificable.</string>
-    <string name="ai_note_aligned">Alineado con %1$s (%2$d líneas).</string>
-    <string name="ai_note_aligned_offline">Alineado offline con %1$s (%2$d líneas). Ajusta el offset si hace falta.</string>
+    <string name="ai_note_aligned">Alineado con %1$s (%2$,d líneas).</string>
+    <string name="ai_note_aligned_offline">Alineado offline con %1$s (%2$,d líneas). Ajusta el offset si hace falta.</string>
     <string name="ai_detail_silero">Silero VAD</string>
     <string name="ai_detail_envelope">envolvente vocal</string>
     <string name="ai_detail_envelope_no_voice">envolvente vocal (Silero VAD casi no detectó voz)</string>
     <string name="ai_detail_envelope_fallback">envolvente vocal (Silero VAD falló)</string>
 
     <plurals name="songs">
-        <item quantity="one">%d canción</item>
-        <item quantity="other">%d canciones</item>
+        <item quantity="one">%,d canción</item>
+        <item quantity="other">%,d canciones</item>
     </plurals>
     <plurals name="tracks">
-        <item quantity="one">%d pista</item>
-        <item quantity="other">%d pistas</item>
+        <item quantity="one">%,d pista</item>
+        <item quantity="other">%,d pistas</item>
     </plurals>
     <plurals name="albums">
-        <item quantity="one">%d álbum</item>
-        <item quantity="other">%d álbumes</item>
+        <item quantity="one">%,d álbum</item>
+        <item quantity="other">%,d álbumes</item>
     </plurals>
     <plurals name="minutes">
-        <item quantity="one">%d minuto</item>
-        <item quantity="other">%d minutos</item>
+        <item quantity="one">%,d minuto</item>
+        <item quantity="other">%,d minutos</item>
     </plurals>
 
     <!-- Library folders and Nothing theme -->
@@ -372,13 +368,13 @@
     <string name="settings_lyrics">Fuentes y claves</string>
     <string name="settings_lyrics_summary">Búsqueda automática, Musixmatch, Genius</string>
     <string name="settings_lyrics_sites">Sitios web de letras</string>
-    <string name="settings_sites_summary">%1$d de %2$d activos</string>
+    <string name="settings_sites_summary">%1$,d de %2$,d activos</string>
     <string name="settings_ai">Sincronización con IA</string>
     <string name="settings_models">Modelos en el dispositivo</string>
-    <string name="settings_models_summary">%1$d de %2$d instalados</string>
+    <string name="settings_models_summary">%1$,d de %2$,d instalados</string>
     <plurals name="folders">
-        <item quantity="one">%d carpeta autorizada</item>
-        <item quantity="other">%d carpetas autorizadas</item>
+        <item quantity="one">%,d carpeta autorizada</item>
+        <item quantity="other">%,d carpetas autorizadas</item>
     </plurals>
 
     <!-- About -->
@@ -461,14 +457,14 @@
     <string name="jellyfin_catalog">Catálogo de Jellyfin</string>
     <string name="jellyfin_catalog_never">Todavía no se ha leído.</string>
     <string name="jellyfin_catalog_summary">%1$s, leído el %2$s</string>
-    <string name="jellyfin_catalog_matches">%1$d de las %2$d canciones de este teléfono están en Jellyfin. Coincidencias posibles: %3$d.</string>
-    <string name="jellyfin_catalog_reading">Leyendo %1$d de %2$d…</string>
+    <string name="jellyfin_catalog_matches">%1$,d de las %2$,d canciones de este teléfono están en Jellyfin. Coincidencias posibles: %3$,d.</string>
+    <string name="jellyfin_catalog_reading">Leyendo %1$,d de %2$,d…</string>
     <string name="jellyfin_catalog_update">Actualizar catálogo</string>
     <string name="jellyfin_match_same">También en tu biblioteca</string>
     <string name="jellyfin_match_possible">Posiblemente: la misma canción en otro álbum, o con otra duración o título</string>
     <string name="jellyfin_icon_same">En Jellyfin</string>
     <string name="jellyfin_icon_possible">Posiblemente en Jellyfin</string>
-    <string name="jellyfin_icon_album">%1$d de %2$d canciones en Jellyfin</string>
+    <string name="jellyfin_icon_album">%1$,d de %2$,d canciones en Jellyfin</string>
     <string name="source_local">En este teléfono</string>
     <string name="jellyfin_streaming">Desde Jellyfin</string>
     <string name="jellyfin_icon_remote">Solo en Jellyfin</string>
@@ -506,7 +502,7 @@
     <string name="lyrics_upload_keep_all">No reemplazar ninguna</string>
     <string name="lyrics_upload_there">En Jellyfin: %1$s</string>
     <string name="lyrics_upload_here">En este teléfono: %1$s</string>
-    <string name="lyrics_upload_start">Subir (%1$d)</string>
+    <string name="lyrics_upload_start">Subir (%1$,d)</string>
     <string name="lyrics_upload_stop">Detener</string>
     <string name="lyrics_upload_new">Aún no está en Jellyfin</string>
     <string name="lyrics_upload_same">Jellyfin ya tiene la misma letra</string>
@@ -517,15 +513,196 @@
     <string name="lyrics_upload_not_allowed">El servidor no permite a este usuario subir letras.</string>
     <string name="lyrics_upload_lost">Se borró la letra anterior de Jellyfin, pero no se pudo subir la nueva. Vuelve a intentarlo.</string>
     <plurals name="lyrics_upload_missing">
-        <item quantity="one">%d canción queda fuera: no está en Jellyfin.</item>
-        <item quantity="other">%d canciones quedan fuera: no están en Jellyfin.</item>
+        <item quantity="one">%,d canción queda fuera: no está en Jellyfin.</item>
+        <item quantity="other">%,d canciones quedan fuera: no están en Jellyfin.</item>
     </plurals>
     <plurals name="lyrics_lines">
-        <item quantity="one">%d línea</item>
-        <item quantity="other">%d líneas</item>
+        <item quantity="one">%,d línea</item>
+        <item quantity="other">%,d líneas</item>
     </plurals>
     <plurals name="selected_songs">
-        <item quantity="one">%d seleccionada</item>
-        <item quantity="other">%d seleccionadas</item>
+        <item quantity="one">%,d seleccionada</item>
+        <item quantity="other">%,d seleccionadas</item>
     </plurals>
+    <string name="sftp_title">Subir canciones (SFTP)</string>
+    <string name="sftp_desc">Copia canciones de este teléfono al servidor donde está Jellyfin. La contraseña o la clave se guarda cifrada en este teléfono.</string>
+    <string name="sftp_host">Dirección del servidor</string>
+    <string name="sftp_port">Puerto</string>
+    <string name="sftp_user">Usuario SSH</string>
+    <string name="sftp_key">Clave SSH</string>
+    <string name="sftp_key_choose">Elegir el archivo de la clave privada</string>
+    <string name="sftp_key_change">Clave cargada. Elegir otra</string>
+    <string name="sftp_passphrase">Contraseña de la clave (si tiene)</string>
+    <string name="sftp_password_stored">Contraseña (guardada)</string>
+    <string name="sftp_libraries">Carpetas de música</string>
+    <string name="sftp_libraries_desc">La carpeta de cada biblioteca en el propio servidor, no la de dentro de Docker. Las canciones se guardan como Artista/Álbum/Canción.</string>
+    <string name="sftp_library_path">Ruta, por ejemplo /srv/musica</string>
+    <string name="sftp_library_name">Nombre (opcional)</string>
+    <string name="sftp_library_jellyfin">La misma carpeta en Jellyfin:</string>
+    <string name="sftp_library_jellyfin_path">La misma carpeta dentro de Docker (opcional)</string>
+    <string name="sftp_library_add">Añadir carpeta</string>
+    <string name="sftp_library_remove">Quitar esta carpeta</string>
+    <string name="sftp_save">Probar y guardar</string>
+    <string name="sftp_remove">Quitar</string>
+    <string name="sftp_saved">Funciona. Ya puedes subir canciones desde la biblioteca.</string>
+    <string name="sftp_key_title">¿Es este tu servidor?</string>
+    <string name="sftp_key_desc">Su huella es:\n\n%1$s\n\nPara compararla, ejecuta esto en el servidor:\n\nfor f in /etc/ssh/ssh_host_*.pub; do ssh-keygen -lf $f; done</string>
+    <string name="sftp_key_changed_title">No es el mismo servidor</string>
+    <string name="sftp_key_changed_desc">Su huella no es la que aceptaste antes. Es normal si cambiaste la dirección o reinstalaste el servidor; si no, alguien podría estar suplantándolo.\n\n%1$s</string>
+    <string name="sftp_key_trust">Sí, es el mío</string>
+    <string name="sftp_error_unreachable">El servidor no responde por SSH. Revisa la dirección, el puerto y tu red.</string>
+    <string name="sftp_error_changed">El servidor que responde no es el que aceptaste. Revísalo en Ajustes → Jellyfin.</string>
+    <string name="sftp_error_credentials">El servidor no acepta ese usuario SSH, contraseña o clave.</string>
+    <string name="sftp_error_key">No se pudo abrir la clave. Revisa su contraseña.</string>
+    <string name="sftp_error_not_key">Ese archivo no es una clave privada.</string>
+    <string name="sftp_error_no_folder">Esta carpeta no está en el servidor: %1$s</string>
+    <string name="sftp_error_permission">El usuario SSH no puede escribir en: %1$s</string>
+    <string name="sftp_error_write">El servidor no pudo escribir el archivo. Puede que no le quede espacio: %1$s</string>
+    <string name="upload_title">Subir canciones</string>
+    <string name="upload_action">Subir canción al servidor</string>
+    <string name="upload_checking">Comprobando qué tiene ya el servidor…</string>
+    <string name="upload_destination">En %1$s</string>
+    <string name="upload_metered">Estás usando datos móviles: se subirán %1$s.</string>
+    <string name="upload_conflicts">Parece que estas canciones ya están. Marca las que quieras subir de todos modos.</string>
+    <string name="upload_choose_all">Marcar todas</string>
+    <string name="upload_choose_none">No marcar ninguna</string>
+    <string name="upload_already_there">Ya está el mismo archivo</string>
+    <string name="upload_conflict_same">Otro archivo tiene ese nombre y se reemplazaría: %1$s</string>
+    <string name="upload_conflict_similar">Hay uno parecido, quedarían los dos: %1$s</string>
+    <string name="upload_conflict_jellyfin">Jellyfin la tiene en otra carpeta, quedarían las dos</string>
+    <string name="upload_start">Subir %1$,d (%2$s)</string>
+    <string name="upload_progress">%1$s de %2$s</string>
+    <string name="upload_hide">Seguir en segundo plano</string>
+    <string name="upload_waiting">En espera</string>
+    <string name="upload_skipped">No se subió</string>
+    <string name="upload_running">Subiendo canciones</string>
+    <string name="upload_finished">Se subieron %1$,d de %2$,d canciones</string>
+    <string name="upload_told">Se avisó a Jellyfin. Las canciones aparecerán en unos minutos.</string>
+    <string name="upload_not_told">No se pudo avisar a Jellyfin: las canciones aparecerán cuando analice su biblioteca.</string>
+
+    <!-- Favorites, statistics, translation and band media -->
+    <string name="view_grid">Ver como portadas</string>
+    <string name="view_list">Ver como lista</string>
+    <string name="favorite_remove">Quitar de favoritos</string>
+    <string name="see_all">Ver todo</string>
+    <string name="show_more">Más</string>
+    <string name="show_less">Menos</string>
+    <string name="empty_favorites">Aún no hay nada aquí. Toca el corazón de lo que más te guste.</string>
+    <string name="home_count_local">%1$,d en este teléfono</string>
+    <string name="home_count_jellyfin">%1$,d en Jellyfin</string>
+    <string name="home_count_both">%1$,d en ambos</string>
+    <string name="home_recent_albums">Álbumes agregados recientemente</string>
+    <string name="home_favorite_songs">Canciones favoritas</string>
+    <string name="home_favorite_albums">Álbumes favoritos</string>
+    <string name="home_favorite_artists">Artistas favoritos</string>
+    <string name="home_no_favorite_songs">Toca el corazón de una canción para verla aquí.</string>
+    <string name="home_no_favorite_albums">Toca el corazón de un álbum en la biblioteca para verlo aquí.</string>
+    <string name="home_no_favorite_artists">Toca el corazón de un artista en la biblioteca para verlo aquí.</string>
+    <string name="stats_title">Estadísticas</string>
+    <string name="stats_total_plays">Reproducciones</string>
+    <string name="stats_songs">Canciones oídas</string>
+    <string name="stats_artists">Artistas oídos</string>
+    <string name="stats_never_played">Nunca reproducidas</string>
+    <string name="stats_never_played_short">Sin reproducir</string>
+    <string name="stats_note">Una canción cuenta al pasar la mitad, o a los 30 segundos.</string>
+    <string name="stats_top_songs">Canciones más reproducidas</string>
+    <string name="stats_top_artists">Artistas más reproducidos</string>
+    <string name="stats_all_played">Ya escuchaste toda tu biblioteca.</string>
+    <string name="translate_to_spanish">Traducir al español</string>
+    <string name="translate_to_english">Traducir al inglés</string>
+    <string name="translation_hide">Ocultar traducción</string>
+    <string name="translation_show_original">Ver original</string>
+    <string name="translation_working">Traduciendo…</string>
+    <string name="translation_downloading">Descargando el español (unos 30 MB, solo esta vez)…</string>
+    <string name="translation_credit">Traducido por Google, en este teléfono</string>
+    <string name="translation_failed">No se pudo traducir. La primera vez hace falta conexión.</string>
+    <string name="translation_already_spanish">Esta letra ya está en español.</string>
+    <string name="translation_not_english">Solo se pueden traducir letras en inglés.</string>
+    <string name="lyrics_search_and_upload">Buscar letra para subirla</string>
+    <string name="lyrics_upload_confirm">La letra de «%1$s» se guardará en tu servidor Jellyfin, para todos los que lo usan.</string>
+    <string name="lyrics_upload_send">Subir</string>
+    <string name="lyrics_uploaded">Letra subida a Jellyfin.</string>
+    <string name="band_photos">Fotos</string>
+    <string name="band_videos">Videos</string>
+    <string name="band_similar">Similares en tu biblioteca</string>
+    <string name="band_similar_recommended">Recomendada</string>
+    <string name="band_similar_genre">Mismo género</string>
+    <string name="band_open_photo">Abrir página</string>
+    <string name="band_website">Sitio web</string>
+    <string name="band_search_youtube">Buscar en YouTube</string>
+    <plurals name="plays">
+        <item quantity="one">%,d reproducción</item>
+        <item quantity="other">%,d reproducciones</item>
+    </plurals>
+
+    <!-- Tags, covers and files -->
+    <string name="lyrics_maximize">Maximizar letra</string>
+    <string name="lyrics_minimize">Volver al reproductor</string>
+    <string name="tags_edit">Editar tags</string>
+    <string name="tags_unreadable">No se puede leer el archivo de esta canción.</string>
+    <string name="tags_needs_folder">Autoriza la carpeta «%1$s», o la que la contiene, para cambiar sus archivos.</string>
+    <string name="tags_album_artist">Artista del álbum</string>
+    <string name="tags_saving">Guardando…</string>
+    <string name="tags_saved">Tags guardados.</string>
+    <string name="cover_current">Portada actual</string>
+    <string name="cover_local">Del teléfono</string>
+    <string name="cover_web">Buscar en web</string>
+    <string name="cover_whole_album">Usar la portada en todo el álbum (%1$,d canciones)</string>
+    <string name="cover_reading">Preparando la imagen…</string>
+    <string name="cover_downloading">Descargando la portada…</string>
+    <string name="cover_saving">Guardando la portada en %1$,d de %2$,d…</string>
+    <string name="cover_failed">No se pudo usar esa imagen. Prueba con otra.</string>
+    <string name="cover_search_title">Elige una portada</string>
+    <string name="cover_search_hint">Toca una para descargarla y ponerla en los archivos.</string>
+    <string name="cover_search_empty">No se encontraron portadas. Prueba con otras palabras.</string>
+    <string name="cover_search_failed">La búsqueda no respondió. Revisa la conexión.</string>
+    <string name="cover_use">Usar la portada de %1$s</string>
+    <string name="rename_file">Renombrar archivo</string>
+    <string name="rename_files">Renombrar archivos</string>
+    <string name="rename_pattern">Nombre</string>
+    <string name="rename_examples">Ejemplos</string>
+    <string name="rename_invalid">Usa {title} o {track}, y solo los tokens de arriba.</string>
+    <string name="rename_start">Renombrar (%1$,d)</string>
+    <string name="token_track">Pista</string>
+    <string name="restructure_folders">Reestructurar carpetas</string>
+    <string name="restructure_explanation">Dentro de «%1$s». Las letras (.lrc) y portadas van con las canciones, y las carpetas que quedan vacías se quitan.</string>
+    <string name="restructure_start">Mover (%1$,d)</string>
+    <string name="organize_various_artists">Varios artistas</string>
+    <string name="organize_progress">%1$,d de %2$,d</string>
+    <string name="organize_done">Listo: %1$,d de %2$,d archivos.</string>
+    <string name="organize_same">Ya está así</string>
+    <string name="organize_name_taken">Se queda igual: otro archivo tiene ese nombre</string>
+    <string name="organize_missing_tags">Se queda igual: le faltan tags</string>
+    <plurals name="cover_saved">
+        <item quantity="one">Portada guardada en %,d canción</item>
+        <item quantity="other">Portada guardada en %,d canciones</item>
+    </plurals>
+    <plurals name="organize_unchanged">
+        <item quantity="one">%,d archivo ya está así</item>
+        <item quantity="other">%,d archivos ya están así</item>
+    </plurals>
+    <string name="home_search">Buscar y reproducir</string>
+    <string name="home_search_hint">Canción, artista o álbum</string>
+    <string name="home_search_clear">Borrar</string>
+    <string name="home_search_empty">No se encontraron canciones.</string>
+
+    <!-- Songs of Jellyfin saved in the phone -->
+    <string name="download_title">Descargar canciones</string>
+    <string name="download_action">Descargar</string>
+    <string name="download_song">Descargar al teléfono</string>
+    <string name="download_running">Descargando…</string>
+    <string name="download_metered">Estás usando datos móviles: se descargarán %1$s.</string>
+    <string name="download_finished">Descargadas %1$,d de %2$,d canciones</string>
+    <string name="download_already_there">Ya está en el teléfono</string>
+    <string name="download_not_done">No se descargó</string>
+    <string name="download_missing">Ya no está en Jellyfin</string>
+    <string name="download_unsupported">La app no puede reproducir este formato desde el teléfono</string>
+    <string name="download_not_saved">No se pudo guardar. Revisa el espacio libre.</string>
+    <string name="download_not_allowed">El servidor no permite que este usuario descargue canciones.</string>
+    <string name="download_retry">Reintentar</string>
+    <string name="jellyfin_icon_downloaded">Descargada de Jellyfin</string>
+    <string name="share_song">Compartir canción</string>
+    <string name="lyrics_finder_action">Buscar letra y subirla</string>
+    <string name="lyrics_finder_searching">Buscando la letra…</string>
+    <string name="lyrics_finder_manual">Buscar con otras palabras</string>
 </resources>

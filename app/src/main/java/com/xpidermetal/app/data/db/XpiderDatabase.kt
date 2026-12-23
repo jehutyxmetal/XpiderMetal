@@ -13,9 +13,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HistoryEntity::class,
         SafFolderEntity::class,
         JellyfinSongEntity::class,
-        JellyfinCatalogEntity::class
+        JellyfinCatalogEntity::class,
+        PlayStatEntity::class,
+        FavoriteAlbumEntity::class,
+        FavoriteArtistEntity::class
     ],
-    version = 4,
+    version = 6,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -24,6 +27,8 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun safFolderDao(): SafFolderDao
     abstract fun jellyfinDao(): JellyfinDao
+    abstract fun playStatsDao(): PlayStatsDao
+    abstract fun collectionFavoritesDao(): CollectionFavoritesDao
 
     companion object {
         /** Every schema change needs a migration here: there is no destructive fallback on purpose. */
@@ -59,6 +64,37 @@ abstract class XpiderDatabase : RoomDatabase() {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("DELETE FROM jellyfin_songs")
                     db.execSQL("DELETE FROM jellyfin_catalog")
+                }
+            },
+            object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS play_stats (trackId INTEGER NOT NULL, playCount INTEGER NOT NULL, " +
+                            "lastPlayedAtMs INTEGER NOT NULL, PRIMARY KEY(trackId))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS favorite_albums (albumId INTEGER NOT NULL, name TEXT NOT NULL, " +
+                            "artist TEXT NOT NULL, addedAtMs INTEGER NOT NULL, PRIMARY KEY(albumId))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS favorite_artists (name TEXT NOT NULL, addedAtMs INTEGER NOT NULL, " +
+                            "PRIMARY KEY(name))"
+                    )
+                    // The statistics begin with what the history remembers
+                    db.execSQL(
+                        "INSERT INTO play_stats (trackId, playCount, lastPlayedAtMs) " +
+                            "SELECT trackId, COUNT(*), MAX(playedAtMs) FROM playback_history GROUP BY trackId"
+                    )
+                }
+            },
+            object : Migration(5, 6) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagTitle TEXT")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagArtist TEXT")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagAlbum TEXT")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagYear INTEGER")
+                    // Reads the files of the phone again, now for their names
+                    db.execSQL("UPDATE tracks SET tagsReadModifiedSec = -1 WHERE id > 0")
                 }
             }
         )

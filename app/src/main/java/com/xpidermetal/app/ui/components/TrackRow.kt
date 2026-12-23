@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.components
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -17,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -59,8 +59,10 @@ fun TrackRow(
     onAddToPlaylist: (() -> Unit)? = null,
     onSearchLyrics: (() -> Unit)? = null,
     onEditLyrics: (() -> Unit)? = null,
+    onEditTags: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
-    onUploadLyrics: (() -> Unit)? = null,
+    onUploadSong: (() -> Unit)? = null,
+    onDownloadSong: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     /** Null unless several songs are being chosen. */
     isSelected: Boolean? = null,
@@ -105,7 +107,7 @@ fun TrackRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                JellyfinIcon(track.jellyfin, isRemote = track.isRemote)
+                JellyfinIcon(track)
             }
             Text(
                 text = "${track.artist} · ${track.album}",
@@ -172,12 +174,30 @@ fun TrackRow(
                         }
                     )
                 }
-                if (onUploadLyrics != null) {
+                if (onEditTags != null && !track.isRemote) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.lyrics_upload_action)) },
+                        text = { Text(stringResource(R.string.tags_edit)) },
                         onClick = {
                             menuExpanded = false
-                            onUploadLyrics()
+                            onEditTags()
+                        }
+                    )
+                }
+                if (onDownloadSong != null && track.isRemote && track.isStreamed) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.download_song)) },
+                        onClick = {
+                            menuExpanded = false
+                            onDownloadSong()
+                        }
+                    )
+                }
+                if (onUploadSong != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.upload_action)) },
+                        onClick = {
+                            menuExpanded = false
+                            onUploadSong()
                         }
                     )
                 }
@@ -233,17 +253,6 @@ fun TrackArtwork(
             .size(size)
             .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.surfaceVariant),
-        error = {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        error = { AppLogoCover(Modifier.fillMaxSize()) }
     )
 }
