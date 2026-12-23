@@ -52,9 +52,39 @@ data class MetalArchivesRef(
     val pageUrl: String
 )
 
-data class BandMember(val name: String, val role: String)
+data class BandMember(val name: String, val role: String, val pageUrl: String? = null) {
+    /** Where their photo may be. Not everyone has one. */
+    val photoUrls: List<String> get() = MetalArchivesBandSource.imageUrls(pageUrl, "_artist")
+}
 
-data class BandRelease(val title: String, val type: String, val year: String)
+/** The page of a musician. */
+data class MemberPage(val photoUrl: String?, val bands: List<MemberBand>)
+
+enum class MemberBandGroup { ACTIVE, PAST, LIVE, GUEST }
+
+/** Something that a member plays in. Smaller projects have no page. */
+data class MemberBand(val name: String, val role: String, val group: MemberBandGroup, val pageUrl: String?)
+
+data class BandRelease(val title: String, val type: String, val year: String, val pageUrl: String? = null) {
+    /** Where its cover may be. */
+    val coverUrls: List<String> get() = MetalArchivesBandSource.imageUrls(pageUrl)
+}
+
+/** With the disc or side that it is in, when there are several. */
+data class AlbumTrack(val number: String, val title: String, val length: String, val part: String? = null)
+
+/** The page of an album. */
+data class AlbumPage(
+    val artist: String?,
+    val coverUrl: String?,
+    val type: String?,
+    val releaseDate: String?,
+    val label: String?,
+    val format: String?,
+    val length: String?,
+    val tracks: List<AlbumTrack>,
+    val lineup: List<BandMember>
+)
 
 data class MetalArchivesBand(
     val ref: MetalArchivesRef,

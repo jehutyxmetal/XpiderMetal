@@ -142,6 +142,25 @@ class AudioTagLyricsHandler @Inject constructor() {
         }
     }
 
+    fun removeLyrics(file: File, format: AudioFormat) {
+        if (format == AudioFormat.OPUS) return OpusTagCodec.removeLyrics(file)
+        val audioFile = AudioFileIO.read(file)
+        audioFile.tag?.deleteField(FieldKey.LYRICS)
+        if (format == AudioFormat.MP3 && audioFile is MP3File) {
+            audioFile.iD3v2Tag?.removeFrame("SYLT")
+            audioFile.save()
+        } else {
+            audioFile.commit()
+        }
+    }
+
+    /** Unlike a null of [readLyrics], a file that can't be read is an exception. */
+    fun isWithoutLyrics(file: File, format: AudioFormat): Boolean = if (format == AudioFormat.OPUS) {
+        OpusTagCodec.lyricsIn(checkNotNull(OpusTagCodec.readComments(file))).isNullOrBlank()
+    } else {
+        lyricsOf(AudioFileIO.read(file), format).isNullOrBlank()
+    }
+
     private fun extractSyltAsLrc(mp3File: MP3File): String? {
         val v2Tag = mp3File.iD3v2Tag ?: return null
         val frame = v2Tag.getFirstField("SYLT") as? AbstractID3v2Frame ?: return null

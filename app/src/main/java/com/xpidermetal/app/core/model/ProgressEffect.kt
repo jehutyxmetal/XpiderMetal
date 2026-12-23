@@ -6,5 +6,11 @@ enum class ProgressEffect {
     SEGMENTS,
     WAVE,
     BARS,
-    DOTS
+    DOTS,
+    CAPSULE,
+    TICKS,
+    PULSE,
+
+    /** A dot matrix with a red playhead, in the style of Nothing OS. */
+    NOTHING
 }

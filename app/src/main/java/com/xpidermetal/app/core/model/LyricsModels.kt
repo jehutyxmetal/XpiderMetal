@@ -125,6 +125,7 @@ data class LyricsSettings(
     val musixmatchApiKey: String = "",
     val geniusAccessToken: String = "",
     val writeId3SyltFrame: Boolean = false,
+    val saveTarget: LyricsSaveTarget = LyricsSaveTarget.BOTH,
     val enableHeadlessScraperByDefault: Boolean = true,
     val scraperSites: List<ScraperSiteConfig> = ScraperSiteConfig.Defaults
 )

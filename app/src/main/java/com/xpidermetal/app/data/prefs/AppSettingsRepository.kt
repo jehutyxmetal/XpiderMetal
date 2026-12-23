@@ -18,9 +18,13 @@ import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
 import com.xpidermetal.app.core.model.EqPreset
+import com.xpidermetal.app.core.model.HeadsetAction
+import com.xpidermetal.app.core.model.HeadsetSettings
 import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTab
 import com.xpidermetal.app.core.model.LibraryTabs
+import com.xpidermetal.app.core.model.LyricsFont
+import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.LyricsSettings
 import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.ReplayGainMode
@@ -28,6 +32,8 @@ import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
+import com.xpidermetal.app.core.model.VisualizerSettings
+import com.xpidermetal.app.core.model.VisualizerStyle
 import com.xpidermetal.app.core.util.FileNamePattern
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -63,6 +69,20 @@ class AppSettingsRepository @Inject constructor(
         val FILE_NAME_PATTERN = stringPreferencesKey("file_name_pattern")
         val GRID_TABS = stringSetPreferencesKey("library_grid_tabs")
         val PROGRESS_EFFECT = stringPreferencesKey("progress_effect")
+        val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
+        val COVER_FRAME_ALIVE = booleanPreferencesKey("cover_frame_alive")
+        val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
+        val AUTO_TRANSLATE = booleanPreferencesKey("lyrics_auto_translate")
+        val LYRICS_FONT = stringPreferencesKey("lyrics_font")
+
+        val HEADSET_PAUSE = booleanPreferencesKey("headset_pause_on_disconnect")
+        val HEADSET_RESUME_BLUETOOTH = booleanPreferencesKey("headset_resume_bluetooth")
+        val HEADSET_RESUME_WIRED = booleanPreferencesKey("headset_resume_wired")
+        val HEADSET_RESUME_ONLY_AFTER_DISCONNECT = booleanPreferencesKey("headset_resume_only_after_disconnect")
+        val HEADSET_IGNORE_PLAY = intPreferencesKey("headset_ignore_play_seconds")
+        val HEADSET_DOUBLE_PRESS = stringPreferencesKey("headset_double_press")
+        val HEADSET_TRIPLE_PRESS = stringPreferencesKey("headset_triple_press")
+
         val SHUFFLE_ROUND_START = longPreferencesKey("shuffle_round_start_ms")
         val LIBRARY_SOURCE = stringPreferencesKey("library_source")
         val AWAY_QUALITY = stringPreferencesKey("jellyfin_away_quality")
@@ -78,6 +98,7 @@ class AppSettingsRepository @Inject constructor(
         val GAPLESS_ENABLED = booleanPreferencesKey("gapless_enabled")
 
         // Phase 2: Lyrics sources, SYLT, and scraper sites (API keys are in SecretStore)
+        val LYRICS_SAVE_TARGET = stringPreferencesKey("lyrics_save_target")
         val WRITE_ID3_SYLT = booleanPreferencesKey("write_id3_sylt")
         val ENABLE_HEADLESS_SCRAPER = booleanPreferencesKey("enable_headless_scraper")
         val SCRAPER_SITES_JSON = stringPreferencesKey("scraper_sites_json")
@@ -173,6 +194,74 @@ class AppSettingsRepository @Inject constructor(
         context.settingsDataStore.edit { it[Keys.PROGRESS_EFFECT] = effect.name }
     }
 
+    val visualizer: Flow<VisualizerSettings> = context.settingsDataStore.data
+        .map { prefs ->
+            val default = VisualizerSettings()
+            VisualizerSettings(
+                isEnabled = prefs[Keys.VISUALIZER_ENABLED] ?: default.isEnabled,
+                style = VisualizerStyle.entries.find { it.name == prefs[Keys.VISUALIZER_STYLE] } ?: default.style,
+                isFrameAlive = prefs[Keys.COVER_FRAME_ALIVE] ?: default.isFrameAlive
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setVisualizer(settings: VisualizerSettings) {
+        context.settingsDataStore.edit {
+            it[Keys.VISUALIZER_ENABLED] = settings.isEnabled
+            it[Keys.VISUALIZER_STYLE] = settings.style.name
+            it[Keys.COVER_FRAME_ALIVE] = settings.isFrameAlive
+        }
+    }
+
+    /** Whether lyrics in other languages are shown with their translation. */
+    val autoTranslate: Flow<Boolean> = context.settingsDataStore.data
+        .map { it[Keys.AUTO_TRANSLATE] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setAutoTranslate(isOn: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_TRANSLATE] = isOn }
+    }
+
+    val lyricsFont: Flow<LyricsFont> = context.settingsDataStore.data
+        .map { prefs -> LyricsFont.entries.find { it.name == prefs[Keys.LYRICS_FONT] } ?: LyricsFont.GROTESK }
+        .distinctUntilChanged()
+
+    suspend fun setLyricsFont(font: LyricsFont) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_FONT] = font.name }
+    }
+
+    val headsetSettings: Flow<HeadsetSettings> = context.settingsDataStore.data
+        .map(::readHeadsetSettings)
+        .distinctUntilChanged()
+
+    private fun readHeadsetSettings(prefs: Preferences): HeadsetSettings {
+        val default = HeadsetSettings()
+        fun action(key: Preferences.Key<String>, fallback: HeadsetAction) =
+            HeadsetAction.entries.find { it.name == prefs[key] } ?: fallback
+        return HeadsetSettings(
+            pauseOnDisconnect = prefs[Keys.HEADSET_PAUSE] ?: default.pauseOnDisconnect,
+            resumeOnBluetooth = prefs[Keys.HEADSET_RESUME_BLUETOOTH] ?: default.resumeOnBluetooth,
+            resumeOnWired = prefs[Keys.HEADSET_RESUME_WIRED] ?: default.resumeOnWired,
+            resumeOnlyAfterDisconnect = prefs[Keys.HEADSET_RESUME_ONLY_AFTER_DISCONNECT] ?: default.resumeOnlyAfterDisconnect,
+            ignorePlaySeconds = prefs[Keys.HEADSET_IGNORE_PLAY] ?: default.ignorePlaySeconds,
+            doublePress = action(Keys.HEADSET_DOUBLE_PRESS, default.doublePress),
+            triplePress = action(Keys.HEADSET_TRIPLE_PRESS, default.triplePress)
+        )
+    }
+
+    suspend fun updateHeadsetSettings(transform: (HeadsetSettings) -> HeadsetSettings) {
+        context.settingsDataStore.edit {
+            val settings = transform(readHeadsetSettings(it))
+            it[Keys.HEADSET_PAUSE] = settings.pauseOnDisconnect
+            it[Keys.HEADSET_RESUME_BLUETOOTH] = settings.resumeOnBluetooth
+            it[Keys.HEADSET_RESUME_WIRED] = settings.resumeOnWired
+            it[Keys.HEADSET_RESUME_ONLY_AFTER_DISCONNECT] = settings.resumeOnlyAfterDisconnect
+            it[Keys.HEADSET_IGNORE_PLAY] = settings.ignorePlaySeconds
+            it[Keys.HEADSET_DOUBLE_PRESS] = settings.doublePress.name
+            it[Keys.HEADSET_TRIPLE_PRESS] = settings.triplePress.name
+        }
+    }
+
     /** See [com.xpidermetal.app.core.util.FairShuffle]. */
     suspend fun getShuffleRoundStart(): Long =
         context.settingsDataStore.data.first()[Keys.SHUFFLE_ROUND_START] ?: 0L
@@ -221,6 +310,7 @@ class AppSettingsRepository @Inject constructor(
             musixmatchApiKey = secrets[Secret.MUSIXMATCH_API_KEY].orEmpty(),
             geniusAccessToken = secrets[Secret.GENIUS_ACCESS_TOKEN].orEmpty(),
             writeId3SyltFrame = prefs[Keys.WRITE_ID3_SYLT] ?: false,
+            saveTarget = LyricsSaveTarget.entries.find { it.name == prefs[Keys.LYRICS_SAVE_TARGET] } ?: LyricsSaveTarget.BOTH,
             enableHeadlessScraperByDefault = prefs[Keys.ENABLE_HEADLESS_SCRAPER] ?: true,
             scraperSites = sites
         )
@@ -306,6 +396,10 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setGeniusAccessToken(token: String) {
         secretStore.set(Secret.GENIUS_ACCESS_TOKEN, token)
+    }
+
+    suspend fun setLyricsSaveTarget(target: LyricsSaveTarget) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_SAVE_TARGET] = target.name }
     }
 
     suspend fun setWriteId3SyltFrame(enabled: Boolean) {

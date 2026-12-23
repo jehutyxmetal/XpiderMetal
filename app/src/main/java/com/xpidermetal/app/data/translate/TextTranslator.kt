@@ -1,5 +1,7 @@
 package com.xpidermetal.app.data.translate
 
+import android.content.Context
+import android.net.ConnectivityManager
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -9,6 +11,7 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.xpidermetal.app.core.util.TranslationText
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -23,12 +26,15 @@ import kotlin.coroutines.resumeWithException
 
 class TranslationException(cause: Throwable) : Exception(cause)
 
+/** A language has to be downloaded, and only mobile data could be used. */
+class MeteredDownloadException : Exception()
+
 /**
- * Between English and Spanish, without any account. The text never leaves the phone: only the Spanish
- * model, about 30 MB, is downloaded the first time.
+ * Without any account. The text never leaves the phone: only the model of each language other than
+ * English, about 30 MB, is downloaded the first time.
  */
 @Singleton
-class TextTranslator @Inject constructor() {
+class TextTranslator @Inject constructor(@ApplicationContext private val context: Context) {
     private val mutex = Mutex()
 
     /** The last texts, since the same song or band is often opened again. */
@@ -51,10 +57,17 @@ class TextTranslator @Inject constructor() {
     }
 
     /**
-     * One translation for each of [texts], in the same order. [from] and [to] are `en` or `es`.
-     * [onDownload] is called if the model has to be downloaded before.
+     * One translation for each of [texts], in the same order. [canTranslate] tells about [from] and [to].
+     * [onDownload] is called if a model has to be downloaded before.
+     * @throws MeteredDownloadException if that needs mobile data and [allowMetered] is false.
      */
-    suspend fun translate(texts: List<String>, from: String, to: String, onDownload: () -> Unit = {}): List<String> {
+    suspend fun translate(
+        texts: List<String>,
+        from: String,
+        to: String,
+        allowMetered: Boolean = true,
+        onDownload: () -> Unit = {}
+    ): List<String> {
         cache[to to texts]?.let { return it }
         val options = TranslatorOptions.Builder()
             .setSourceLanguage(checkNotNull(TranslateLanguage.fromLanguageTag(from)))
@@ -64,8 +77,11 @@ class TextTranslator @Inject constructor() {
         return mutex.withLock {
             val translator = Translation.getClient(options)
             try {
-                val spanish = TranslateRemoteModel.Builder(TranslateLanguage.SPANISH).build()
-                if (!RemoteModelManager.getInstance().isModelDownloaded(spanish).await()) onDownload()
+                if (listOf(from, to).any { !isDownloaded(it) }) {
+                    val connectivity = context.getSystemService(ConnectivityManager::class.java)
+                    if (!allowMetered && connectivity.isActiveNetworkMetered) throw MeteredDownloadException()
+                    onDownload()
+                }
                 translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
                 withContext(Dispatchers.Default) {
                     // The chorus is only translated once
@@ -76,12 +92,24 @@ class TextTranslator @Inject constructor() {
                 }.also { cache[to to texts] = it }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: MeteredDownloadException) {
+                throw e
             } catch (e: Exception) {
                 throw TranslationException(e)
             } finally {
                 translator.close()
             }
         }
+    }
+
+    /** [language] is a code of [languageOf]. */
+    fun canTranslate(language: String): Boolean = TranslateLanguage.fromLanguageTag(language) != null
+
+    private suspend fun isDownloaded(language: String): Boolean {
+        // Comes with the translator
+        if (language == TranslateLanguage.ENGLISH) return true
+        val model = TranslateRemoteModel.Builder(checkNotNull(TranslateLanguage.fromLanguageTag(language))).build()
+        return RemoteModelManager.getInstance().isModelDownloaded(model).await()
     }
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->

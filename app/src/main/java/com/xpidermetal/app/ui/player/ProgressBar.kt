@@ -25,19 +25,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.util.DurationFormatter
+import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -66,10 +70,12 @@ internal fun PlaybackProgressBar(
         },
         valueRange = 0f..totalMs.toFloat(),
         thumb = {
+            // That one has its own
+            val color = if (effect == ProgressEffect.NOTHING) Color.Transparent else MaterialTheme.colorScheme.primary
             Box(
                 Modifier
                     .size(width = 3.dp, height = 28.dp)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(color)
             )
         },
         track = {
@@ -101,7 +107,8 @@ internal fun ProgressTrack(
 ) {
     val played = MaterialTheme.colorScheme.primary
     val pending = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
-    val moves = effect == ProgressEffect.WAVE || effect == ProgressEffect.BARS
+    val signal = LocalXpiderTokens.current.signal
+    val moves = effect == ProgressEffect.WAVE || effect == ProgressEffect.BARS || effect == ProgressEffect.PULSE
     val phase = if (animate && moves) rememberPhase() else remember { mutableFloatStateOf(0f) }
     val heights = remember(seed) { Random(seed).let { random -> List(BARS) { 0.25f + 0.6f * random.nextFloat() } } }
 
@@ -130,6 +137,10 @@ internal fun ProgressTrack(
                     )
                 }
             }
+            ProgressEffect.CAPSULE -> capsule(fraction, played, pending)
+            ProgressEffect.TICKS -> ticks(fraction, played, pending)
+            ProgressEffect.PULSE -> pulse(fraction, phase.value, played, pending)
+            ProgressEffect.NOTHING -> matrix(fraction, heights, played, signal)
         }
     }
 }
@@ -173,6 +184,93 @@ private fun DrawScope.wave(fraction: Float, phase: Float, played: Color, pending
     drawPath(path, played, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
 }
 
+private fun DrawScope.capsule(fraction: Float, played: Color, pending: Color) {
+    val height = 12.dp.toPx()
+    val top = (size.height - height) / 2
+    val radius = CornerRadius(height / 2)
+    drawRoundRect(pending, Offset(0f, top), Size(size.width, height), radius)
+    // Never narrower than its round ends
+    if (fraction > 0f) drawRoundRect(played, Offset(0f, top), Size((size.width * fraction).coerceAtLeast(height), height), radius)
+}
+
+/** Like a ruler. */
+private fun DrawScope.ticks(fraction: Float, played: Color, pending: Color) {
+    val stroke = 2.dp.toPx()
+    val step = (size.width - stroke) / (TICKS - 1)
+    repeat(TICKS) { index ->
+        val height = if (index % 5 == 0) 22.dp.toPx() else 10.dp.toPx()
+        val x = stroke / 2 + index * step
+        drawLine(
+            color = if (index <= fraction * (TICKS - 1)) played else pending,
+            start = Offset(x, (size.height - height) / 2),
+            end = Offset(x, (size.height + height) / 2),
+            strokeWidth = stroke
+        )
+    }
+}
+
+/** Heartbeats, up to where the song goes. */
+private fun DrawScope.pulse(fraction: Float, phase: Float, played: Color, pending: Color) {
+    val y = size.height / 2
+    val end = size.width * fraction
+    drawLine(pending, Offset(end, y), Offset(size.width, y), 2.dp.toPx())
+    if (end <= 0f) return
+    val length = 64.dp.toPx()
+    val reach = size.height * 0.44f
+    val shift = (phase / (2 * PI)).toFloat()
+    val path = Path().apply {
+        moveTo(0f, y - reach * heartbeat(shift % 1f))
+        var x = 0f
+        while (x < end) {
+            x = (x + 1.dp.toPx()).coerceAtMost(end)
+            lineTo(x, y - reach * heartbeat((x / length + shift) % 1f))
+        }
+    }
+    drawPath(path, played, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** From -1 to 1, for [at] from 0 to 1 within one beat. */
+private fun heartbeat(at: Float): Float {
+    for (i in 1 until BEAT.size) {
+        val (toX, toY) = BEAT[i]
+        if (at > toX) continue
+        val (fromX, fromY) = BEAT[i - 1]
+        return fromY + (toY - fromY) * (at - fromX) / (toX - fromX)
+    }
+    return 0f
+}
+
+private val BEAT = listOf(
+    0f to 0f, 0.36f to 0f, 0.42f to 0.22f, 0.48f to 0f, 0.52f to -0.25f, 0.57f to 1f, 0.63f to -0.75f, 0.68f to 0f,
+    0.78f to 0.3f, 0.86f to 0f, 1f to 0f
+)
+
+/** The dots of each column are lit as far from the middle as its height says; the playhead is a whole one. */
+private fun DrawScope.matrix(fraction: Float, heights: List<Float>, played: Color, signal: Color) {
+    val step = size.width / MATRIX_COLUMNS
+    val head = (fraction * MATRIX_COLUMNS).toInt().coerceIn(0, MATRIX_COLUMNS - 1)
+    val radius = minOf(step, size.height / MATRIX_ROWS) * 0.36f
+    repeat(MATRIX_COLUMNS) { column ->
+        val reach = (heights[column] * (MATRIX_ROWS / 2 + 1)).toInt()
+        repeat(MATRIX_ROWS) { row ->
+            val isLit = abs(row - MATRIX_ROWS / 2) <= reach
+            drawCircle(
+                color = when {
+                    column == head -> signal
+                    !isLit -> played.copy(alpha = 0.1f)
+                    column < head -> played
+                    else -> played.copy(alpha = 0.32f)
+                },
+                radius = radius,
+                center = Offset((column + 0.5f) * step, size.height * (row + 0.5f) / MATRIX_ROWS)
+            )
+        }
+    }
+}
+
+private const val MATRIX_COLUMNS = 52
+private const val MATRIX_ROWS = 5
+private const val TICKS = 51
 private const val SEGMENTS = 48
 private const val BARS = 56
 private const val DOTS = 40

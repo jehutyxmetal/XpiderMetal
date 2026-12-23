@@ -10,6 +10,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -61,6 +63,17 @@ class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClie
         val html = get(ref.pageUrl) ?: return BandLookup.Failed
         val releases = get("$BASE_URL/band/discography/id/${ref.id}/tab/all")?.let(::parseReleases).orEmpty()
         return BandLookup.Found(parseBand(html, ref, releases).copy(sameName = sameName))
+    }
+
+    /** The photo, the bands and the projects of someone, by the address of their page. Without the band [except]. */
+    suspend fun member(memberUrl: String, except: Long?): BandLookup<MemberPage> {
+        if (!memberUrl.startsWith("$BASE_URL/")) return BandLookup.NotFound
+        return get(memberUrl)?.let { BandLookup.Found(parseMember(it, except)) } ?: BandLookup.Failed
+    }
+
+    suspend fun album(albumUrl: String): BandLookup<AlbumPage> {
+        if (!albumUrl.startsWith("$BASE_URL/")) return BandLookup.NotFound
+        return get(albumUrl)?.let { BandLookup.Found(parseAlbum(it)) } ?: BandLookup.Failed
     }
 
     /** The names of the bands that its users recommend, the most voted first. Empty if it doesn't answer. */
@@ -122,13 +135,81 @@ class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClie
                 themes = fact("themes", "lyrical themes"),
                 label = fact("current label", "last label"),
                 yearsActive = fact("years active"),
-                lineup = doc.select("#band_tab_members_current tr.lineupRow").mapNotNull { row ->
-                    val cells = row.select("> td")
-                    val name = cells.firstOrNull()?.selectFirst("a")?.text() ?: return@mapNotNull null
-                    BandMember(name, cells.getOrNull(1)?.text()?.replace('\u00a0', ' ')?.trim().orEmpty())
-                },
+                lineup = doc.select("#band_tab_members_current tr.lineupRow").mapNotNull(::parseMemberRow),
                 releases = releases
             )
+        }
+
+        private fun parseMemberRow(row: Element): BandMember? {
+            val cells = row.select("> td")
+            val link = cells.firstOrNull()?.selectFirst("a") ?: return null
+            return BandMember(link.text(), cells.getOrNull(1)?.cleanText().orEmpty(), link.pageUrl())
+        }
+
+        private fun Element.cleanText(): String = text().replace('\u00a0', ' ').trim()
+
+        private fun Element.pageUrl(): String? = attr("href").substringBefore('#').takeIf { it.startsWith("$BASE_URL/") }
+
+        /**
+         * Its images are in a folder for each of the first four digits of the id: `/images/5/3/8/538.jpg`. Only their
+         * page tells the extension, so these are the usual ones, to be tried in order.
+         */
+        internal fun imageUrls(pageUrl: String?, suffix: String = ""): List<String> {
+            val id = pageUrl?.let { BAND_ID.find(it) }?.groupValues?.get(1) ?: return emptyList()
+            val folder = id.take(4).toList().joinToString("/")
+            return listOf("jpg", "png", "jpeg").map { "$BASE_URL/images/$folder/$id$suffix.$it" }
+        }
+
+        internal fun parseAlbum(html: String): AlbumPage {
+            val doc = Jsoup.parse(html)
+            val facts = doc.select("#album_info dt").associate {
+                it.text().trim().trimEnd(':').lowercase() to it.nextElementSibling()?.text()?.trim().orEmpty()
+            }
+            val tracks = mutableListOf<AlbumTrack>()
+            var part: String? = null
+            for (row in doc.select("table.table_lyrics tr")) {
+                val cells = row.select("> td")
+                when {
+                    row.hasClass("sideRow") || row.hasClass("discRow") -> part = row.cleanText().ifBlank { null }
+                    (row.hasClass("even") || row.hasClass("odd")) && cells.size >= 3 ->
+                        tracks += AlbumTrack(cells[0].cleanText().trimEnd('.'), cells[1].cleanText(), cells[2].cleanText(), part)
+                }
+            }
+            // With guests, there is also a list of everyone
+            val lineup = doc.selectFirst("#album_all_members_lineup") ?: doc.selectFirst("#album_members_lineup")
+            return AlbumPage(
+                artist = doc.selectFirst("h2.band_name")?.text()?.takeIf { it.isNotBlank() },
+                coverUrl = doc.imageUrl("cover"),
+                type = facts["type"],
+                releaseDate = facts["release date"],
+                label = facts["label"],
+                format = facts["format"],
+                length = doc.selectFirst("table.table_lyrics td > strong")?.text(),
+                tracks = tracks,
+                lineup = lineup?.select("tr.lineupRow")?.mapNotNull(::parseMemberRow).orEmpty()
+            )
+        }
+
+        private fun Document.imageUrl(id: String): String? =
+            selectFirst("a#$id[href]")?.attr("href")?.takeIf { it.startsWith("https://") }
+
+        internal fun parseMember(html: String, except: Long?): MemberPage {
+            val doc = Jsoup.parse(html)
+            return MemberPage(doc.imageUrl("artist"), parseMemberBands(doc, except))
+        }
+
+        /** What is behind the tabs of the page. Not the one of those who only produced or drew. */
+        private fun parseMemberBands(doc: Document, except: Long?): List<MemberBand> {
+            return MemberBandGroup.entries.flatMap { group ->
+                doc.select("#artist_tab_${group.name.lowercase()} .member_in_band").mapNotNull { item ->
+                    val title = item.selectFirst(".member_in_band_name") ?: return@mapNotNull null
+                    val url = title.selectFirst("a[href]")?.pageUrl()
+                    val id = url?.let { BAND_ID.find(it) }?.groupValues?.get(1)?.toLongOrNull()
+                    if (id != null && id == except) return@mapNotNull null
+                    val role = item.selectFirst(".member_in_band_role")?.cleanText().orEmpty()
+                    MemberBand(title.text(), role, group, url)
+                }
+            }
         }
 
         internal fun parseSimilar(html: String): List<String> =
@@ -138,7 +219,7 @@ class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClie
             Jsoup.parse(html).select("table.discog tbody tr").mapNotNull { row ->
                 val cells = row.select("> td")
                 if (cells.size < 3) return@mapNotNull null
-                BandRelease(title = cells[0].text(), type = cells[1].text(), year = cells[2].text())
+                BandRelease(cells[0].text(), cells[1].text(), cells[2].text(), cells[0].selectFirst("a[href]")?.pageUrl())
             }
     }
 }

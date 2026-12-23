@@ -47,4 +47,15 @@ data class AiSyncSettings(
     val whisperXServerUrl: String = "",
     val whisperXAuthToken: String = "",
     val generateEnhancedWordTimings: Boolean = true
-)
+) {
+    fun isReady(engine: AiSyncEngine): Boolean = when (engine) {
+        AiSyncEngine.GEMINI_AUDIO -> geminiApiKey.isNotBlank()
+        AiSyncEngine.OPENAI_WHISPER -> openAiApiKey.isNotBlank()
+        AiSyncEngine.WHISPERX_SERVER -> whisperXServerUrl.isNotBlank()
+        AiSyncEngine.LOCAL_ON_DEVICE -> true
+    }
+
+    /** The preferred one, or the one of the phone if that one still needs a key. */
+    val usableEngine: AiSyncEngine
+        get() = preferredEngine.takeIf(::isReady) ?: AiSyncEngine.LOCAL_ON_DEVICE
+}

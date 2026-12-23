@@ -17,6 +17,7 @@ import com.xpidermetal.app.core.model.LrcLine
 import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.LrcParser
+import com.xpidermetal.app.core.util.LyricsCues
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import java.io.InputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.util.concurrent.TimeUnit
@@ -97,7 +99,7 @@ class AiLyricsSyncService @Inject constructor(
 
     // ---- 1. Gemini Audio API (Multimodal Forced Alignment) ----
 
-    private fun syncWithGeminiAudio(
+    private suspend fun syncWithGeminiAudio(
         track: Track,
         knownPlainLyrics: String,
         settings: AiSyncSettings
@@ -107,12 +109,8 @@ class AiLyricsSyncService @Inject constructor(
             strings.get(R.string.ai_error_gemini_key)
         }
 
-        val audioBytes = readTrackAudioBytes(track)
-        require(audioBytes.size <= 19_000_000) {
-            strings.get(R.string.ai_error_gemini_size)
-        }
-        val base64Audio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
-        val mimeType = formatToMimeType(track.format)
+        // Gemini lists M4A as audio/m4a, not audio/mp4
+        val mimeType = if (track.format == AudioFormat.M4A) "audio/m4a" else formatToMimeType(track.format)
 
         val prompt = buildString {
             appendLine("You are an expert music & metal audio-to-lyrics forced aligner.")
@@ -128,6 +126,7 @@ class AiLyricsSyncService @Inject constructor(
             } else {
                 appendLine("Output ONLY valid LRC format with `[mm:ss.xx]` at the start of every line.")
             }
+            appendLine("Mark an instrumental part longer than 10 seconds with a line that only has ♪, and a guitar solo with the line ${LyricsCues.GUITAR_SOLO_TEXT}.")
             appendLine("Do not wrap the response in markdown code fences or add explanations.")
             if (knownPlainLyrics.isNotBlank()) {
                 appendLine("\nKNOWN LYRICS:")
@@ -135,16 +134,55 @@ class AiLyricsSyncService @Inject constructor(
             }
         }
 
+        // Big songs are not read into memory: they are streamed to the Files API
+        val knownLength = audioLength(track)
+        val audioBytes = if (knownLength == null || knownLength <= GeminiFileUploader.MAX_INLINE_BYTES) {
+            readTrackAudioBytes(track)
+        } else {
+            null
+        }
+        if (audioBytes != null && audioBytes.size <= GeminiFileUploader.MAX_INLINE_BYTES) {
+            val audioPart = buildJsonObject {
+                put("inline_data", buildJsonObject {
+                    put("mime_type", mimeType)
+                    put("data", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
+                })
+            }
+            return requestGeminiAlignment(audioPart, prompt, apiKey, settings)
+        }
+
+        val length = audioBytes?.size?.toLong() ?: knownLength ?: error(strings.get(R.string.ai_error_open_audio))
+        require(length <= GeminiFileUploader.MAX_FILE_BYTES) {
+            strings.get(R.string.ai_error_gemini_size)
+        }
+        val uploader = GeminiFileUploader(aiHttpClient) { strings.get(R.string.ai_error_gemini_processing) }
+        return uploader.withUploadedFile(
+            apiKey = apiKey,
+            mimeType = mimeType,
+            length = length,
+            open = { audioBytes?.inputStream() ?: openTrackAudio(track) }
+        ) { fileUri ->
+            val audioPart = buildJsonObject {
+                put("file_data", buildJsonObject {
+                    put("mime_type", mimeType)
+                    put("file_uri", fileUri)
+                })
+            }
+            requestGeminiAlignment(audioPart, prompt, apiKey, settings)
+        }
+    }
+
+    private fun requestGeminiAlignment(
+        audioPart: JsonObject,
+        prompt: String,
+        apiKey: String,
+        settings: AiSyncSettings
+    ): AiSyncResult {
         val payload = buildJsonObject {
             put("contents", buildJsonArray {
                 addJsonObject {
                     put("parts", buildJsonArray {
-                        addJsonObject {
-                            put("inline_data", buildJsonObject {
-                                put("mime_type", mimeType)
-                                put("data", base64Audio)
-                            })
-                        }
+                        add(audioPart)
                         addJsonObject {
                             put("text", prompt)
                         }
@@ -429,11 +467,16 @@ class AiLyricsSyncService @Inject constructor(
         out
     }.getOrNull()
 
-    private fun readTrackAudioBytes(track: Track): ByteArray {
-        return context.contentResolver.openInputStream(Uri.parse(track.contentUri))?.use {
-            it.readBytes()
-        } ?: error(strings.get(R.string.ai_error_open_audio))
-    }
+    private fun openTrackAudio(track: Track): InputStream =
+        context.contentResolver.openInputStream(Uri.parse(track.contentUri))
+            ?: error(strings.get(R.string.ai_error_open_audio))
+
+    private fun readTrackAudioBytes(track: Track): ByteArray = openTrackAudio(track).use { it.readBytes() }
+
+    /** The real size of the file, or null when its provider does not tell it. */
+    private fun audioLength(track: Track): Long? = runCatching {
+        context.contentResolver.openAssetFileDescriptor(Uri.parse(track.contentUri), "r")?.use { it.length }
+    }.getOrNull()?.takeIf { it > 0 }
 
     private fun formatToMimeType(format: AudioFormat): String = when (format) {
         AudioFormat.MP3 -> "audio/mpeg"

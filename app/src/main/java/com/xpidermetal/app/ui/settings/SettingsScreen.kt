@@ -15,12 +15,12 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lyrics
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,6 +42,8 @@ import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.ThemeMode
 import com.xpidermetal.app.ui.components.OptionRow
 import com.xpidermetal.app.ui.library.tabLabel
+import com.xpidermetal.app.ui.lyrics.LyricsFontPicker
+import com.xpidermetal.app.ui.lyrics.label
 import com.xpidermetal.app.ui.player.ProgressEffectPicker
 import com.xpidermetal.app.ui.player.label
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
@@ -63,12 +65,12 @@ enum class SettingsSection(
     TABS(SettingsGroup.INTERFACE, R.string.settings_tabs, Icons.Outlined.Tab),
     LANGUAGE(SettingsGroup.INTERFACE, R.string.settings_language, Icons.Outlined.Translate),
     PLAYBACK(SettingsGroup.MUSIC, R.string.progress_effect, Icons.Outlined.GraphicEq),
+    HEADSET(SettingsGroup.MUSIC, R.string.headset_title, Icons.Outlined.Headphones),
     FOLDERS(SettingsGroup.MUSIC, R.string.settings_folders, Icons.Outlined.FolderOpen),
     JELLYFIN(SettingsGroup.MUSIC, R.string.settings_jellyfin, Icons.Outlined.Dns),
     LYRICS(SettingsGroup.LYRICS, R.string.settings_lyrics, Icons.Outlined.Lyrics),
-    LYRICS_SITES(SettingsGroup.LYRICS, R.string.settings_lyrics_sites, Icons.Outlined.Language),
+    LYRICS_FONT(SettingsGroup.LYRICS, R.string.lyrics_font, Icons.Outlined.TextFields),
     AI_SYNC(SettingsGroup.LYRICS, R.string.settings_ai, Icons.Outlined.AutoAwesome),
-    LOCAL_MODELS(SettingsGroup.LYRICS, R.string.settings_models, Icons.Outlined.Memory),
     ABOUT(SettingsGroup.APP, R.string.settings_about, Icons.Outlined.Info);
 
     companion object {
@@ -148,12 +150,19 @@ fun SettingsSectionScreen(
                     val effect by viewModel.progressEffect.collectAsStateWithLifecycle()
                     ProgressEffectPicker(selected = effect, animate = true, onSelect = viewModel::setProgressEffect)
                 }
+                SettingsSection.HEADSET -> HeadsetSettingsContent(viewModel)
+                SettingsSection.LYRICS_FONT -> {
+                    val font by viewModel.lyricsFont.collectAsStateWithLifecycle()
+                    LyricsFontPicker(selected = font, sample = stringResource(R.string.lyrics_font_sample), onSelect = viewModel::setLyricsFont)
+                }
                 SettingsSection.FOLDERS -> FolderSettings(viewModel, onRequestAddSafFolder)
                 SettingsSection.JELLYFIN -> JellyfinSettings()
                 SettingsSection.LYRICS -> LyricsSettingsContent(viewModel)
-                SettingsSection.LYRICS_SITES -> LyricsSitesSettings(viewModel)
-                SettingsSection.AI_SYNC -> AiSyncSettingsContent(viewModel)
-                SettingsSection.LOCAL_MODELS -> LocalModelSettings(viewModel)
+                SettingsSection.AI_SYNC -> {
+                    AiSyncSettingsContent(viewModel)
+                    GroupLabel(stringResource(R.string.settings_models), Modifier.padding(top = 16.dp))
+                    LocalModelSettings(viewModel)
+                }
                 SettingsSection.ABOUT -> AboutContent()
             }
         }
@@ -164,7 +173,6 @@ fun SettingsSectionScreen(
 @Composable
 private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewModel): String {
     val theme by viewModel.themeConfig.collectAsStateWithLifecycle()
-    val lyrics by viewModel.lyricsSettings.collectAsStateWithLifecycle()
     return when (section) {
         SettingsSection.APPEARANCE -> stringResource(
             when (theme.mode) {
@@ -189,6 +197,11 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
             val effect by viewModel.progressEffect.collectAsStateWithLifecycle()
             stringResource(effect.label)
         }
+        SettingsSection.HEADSET -> stringResource(R.string.headset_summary)
+        SettingsSection.LYRICS_FONT -> {
+            val font by viewModel.lyricsFont.collectAsStateWithLifecycle()
+            stringResource(font.label)
+        }
         SettingsSection.FOLDERS -> {
             val folders by viewModel.safFolders.collectAsStateWithLifecycle()
             pluralStringResource(R.plurals.folders, folders.size, folders.size)
@@ -204,17 +217,9 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
             }
         }
         SettingsSection.LYRICS -> stringResource(R.string.settings_lyrics_summary)
-        SettingsSection.LYRICS_SITES -> {
-            val enabled = lyrics.scraperSites.count { it.enabled }
-            stringResource(R.string.settings_sites_summary, enabled, lyrics.scraperSites.size)
-        }
         SettingsSection.AI_SYNC -> {
             val ai by viewModel.aiSyncSettings.collectAsStateWithLifecycle()
             stringResource(ai.preferredEngine.nameRes)
-        }
-        SettingsSection.LOCAL_MODELS -> {
-            val models by viewModel.localModels.collectAsStateWithLifecycle()
-            stringResource(R.string.settings_models_summary, models.count { it.isInstalled }, models.size)
         }
         SettingsSection.ABOUT -> stringResource(R.string.about_version, BuildConfig.VERSION_NAME)
     }

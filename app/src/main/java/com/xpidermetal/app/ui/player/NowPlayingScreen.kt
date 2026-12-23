@@ -1,9 +1,7 @@
 package com.xpidermetal.app.ui.player
 
-import com.xpidermetal.app.ui.lyrics.LyricsFinderActions
 import com.xpidermetal.app.ui.components.SongTitle
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -11,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -34,12 +32,10 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
@@ -47,6 +43,10 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -59,41 +59,46 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.core.model.VisualizerSettings
 import com.xpidermetal.app.ui.components.FormatBadge
 import com.xpidermetal.app.ui.components.JellyfinBadge
 import com.xpidermetal.app.ui.components.LyricsStatusBadge
 import com.xpidermetal.app.ui.components.SleepTimerSheet
 import com.xpidermetal.app.ui.components.TrackArtwork
 import com.xpidermetal.app.ui.components.sleepTimerLabel
-import com.xpidermetal.app.ui.lyrics.SaveTargetDialog
+import com.xpidermetal.app.ui.lyrics.LyricsSavingDialogs
+import com.xpidermetal.app.core.util.LyricsCue
+import com.xpidermetal.app.core.util.LyricsCues
+import com.xpidermetal.app.ui.lyrics.LyricsFontSheet
 import com.xpidermetal.app.ui.lyrics.SyncedLyricsViewer
-import com.xpidermetal.app.ui.theme.AlbumArtPaletteExtractor
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,38 +106,57 @@ fun NowPlayingScreen(
     viewModel: NowPlayingViewModel,
     onOpenEqualizer: () -> Unit,
     onOpenLyricsSearch: (Long) -> Unit,
-    onOpenLyricsBrowser: (Long) -> Unit,
     onOpenLyricsEditor: (Long) -> Unit,
     onOpenTrackInfo: (Long) -> Unit,
     onOpenSleep: () -> Unit,
     onUploadLyrics: (Track) -> Unit,
-    onDownloadSong: (Track) -> Unit
+    onDownloadSong: (Track) -> Unit,
+    onRequestAddSafFolder: () -> Unit,
+    /** Set when coming back from saving lyrics somewhere else. */
+    savedLyricsMessage: String? = null,
+    onSavedLyricsShown: () -> Unit = {}
 ) {
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimerManager.state.collectAsStateWithLifecycle()
     val activeLyrics by viewModel.activeLyrics.collectAsStateWithLifecycle()
     val serverLyrics by viewModel.serverLyrics.collectAsStateWithLifecycle()
-    val lyricsFinder by viewModel.lyricsFinder.collectAsStateWithLifecycle()
-    val finderActions = remember(viewModel) {
-        LyricsFinderActions(viewModel::findLyrics, viewModel::showFoundLyrics, viewModel::uploadFoundLyrics, viewModel::closeLyricsFinder)
-    }
     val canUploadLyrics by viewModel.canUploadLyrics.collectAsStateWithLifecycle()
     val translation by viewModel.translation.collectAsStateWithLifecycle()
-    val pendingOffsetSave by viewModel.pendingOffsetSaveContent.collectAsStateWithLifecycle()
-    val offsetSaveMessage by viewModel.offsetSaveMessage.collectAsStateWithLifecycle()
+    val lyricsSaving by viewModel.saving.collectAsStateWithLifecycle()
+    val lyricsMessage by viewModel.lyricsMessage.collectAsStateWithLifecycle()
 
     var showQueue by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
+    var showLyricsFont by remember { mutableStateOf(false) }
+    val lyricsFont by viewModel.lyricsFont.collectAsStateWithLifecycle()
     var showLyricsPane by rememberSaveable { mutableStateOf(false) }
     var isLyricsMaximized by rememberSaveable { mutableStateOf(false) }
 
+    var lyricsToDelete by remember { mutableStateOf<Track?>(null) }
+
+    val visualizer by viewModel.visualizer.collectAsStateWithLifecycle()
+    val deletion by viewModel.deletion.collectAsStateWithLifecycle()
     val progressEffect by viewModel.progressEffect.collectAsStateWithLifecycle()
 
     val track = playback.currentTrack
-    val frameColor = rememberCoverSecondaryColor(track?.albumArtUri)
+    // New lyrics are loaded once the times are saved, and that closes it
+    var showTiming by remember(track?.id, activeLyrics?.rawText) { mutableStateOf(false) }
 
     BackHandler(enabled = showLyricsPane) { if (isLyricsMaximized) isLyricsMaximized = false else showLyricsPane = false }
+
+    LaunchedEffect(savedLyricsMessage) {
+        if (savedLyricsMessage != null) {
+            showLyricsPane = true
+            viewModel.onLyricsSaved(savedLyricsMessage)
+            onSavedLyricsShown()
+        }
+    }
+
+    DisposableEffect(showLyricsPane) {
+        viewModel.setShowingLyrics(showLyricsPane)
+        onDispose { viewModel.setShowingLyrics(false) }
+    }
 
     LaunchedEffect(showLyricsPane, track?.id) {
         if (showLyricsPane) {
@@ -183,15 +207,6 @@ fun NowPlayingScreen(
                             Icon(Icons.Outlined.DownloadForOffline, contentDescription = stringResource(R.string.download_song))
                         }
                     }
-                    // Lyrics are saved next to the file
-                    if (track != null && !track.isRemote) {
-                        IconButton(onClick = { onOpenLyricsEditor(track.id) }) {
-                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_lyrics))
-                        }
-                        IconButton(onClick = { onOpenLyricsSearch(track.id) }) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.download_lyrics))
-                        }
-                    }
                     IconButton(onClick = { showLyricsPane = !showLyricsPane }) {
                         Icon(
                             imageVector = Icons.Default.Lyrics,
@@ -226,9 +241,15 @@ fun NowPlayingScreen(
                 front = {
                     CoverArt(
                         albumArtUri = track.albumArtUri,
-                        frameColor = frameColor,
+                        frameColor = rememberFrameColor(
+                            track.albumArtUri, viewModel.spectrum, playback.isPlaying, followsMusic = visualizer?.isFrameAlive == true
+                        ),
                         onClick = { showLyricsPane = true }
-                    )
+                    ) {
+                        visualizer?.takeIf { it.isEnabled }?.let {
+                            CoverVisualizer(viewModel.spectrum, it.style, playback.isPlaying, Modifier.matchParentSize())
+                        }
+                    }
                 },
                 back = {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -259,12 +280,6 @@ fun NowPlayingScreen(
                                 Spacer(Modifier.weight(1f))
                             }
                             if (activeLyrics != null) {
-                                // Those of a song that is on the phone and also in the server
-                                if (canUploadLyrics && !track.isRemote && track.isInJellyfin && track.lyricsStatus.hasAnyLyrics) {
-                                    IconButton(onClick = { onUploadLyrics(track) }) {
-                                        Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(R.string.lyrics_upload_action))
-                                    }
-                                }
                                 val isTranslating = translation != LyricsTranslation.Off
                                 IconButton(onClick = viewModel::toggleTranslation) {
                                     Icon(
@@ -284,6 +299,22 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
+                            activeLyrics?.let { lyrics ->
+                                LyricsMenu(
+                                    // Lyrics are saved next to the file
+                                    onSearch = { onOpenLyricsSearch(track.id) }.takeIf { !track.isRemote },
+                                    onEdit = { onOpenLyricsEditor(track.id) }.takeIf { !track.isRemote },
+                                    onAdjustTiming = { showTiming = true }.takeIf { !track.isRemote && lyrics.isSynced },
+                                    onChooseFont = { showLyricsFont = true },
+                                    // Those of a song that is on the phone and also in the server
+                                    onUpload = { onUploadLyrics(track) }.takeIf {
+                                        canUploadLyrics && !track.isRemote && track.isInJellyfin && track.lyricsStatus.hasAnyLyrics
+                                    },
+                                    onDelete = { lyricsToDelete = track }.takeIf {
+                                        !track.isRemote && lyrics.source != LyricsSourceType.JELLYFIN
+                                    }
+                                )
+                            }
                         }
                         translationStatus(translation)?.let { status ->
                             Text(
@@ -293,7 +324,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier.padding(bottom = 4.dp)
                             )
                         }
-                        offsetSaveMessage?.let { msg ->
+                        lyricsMessage?.let { msg ->
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.labelSmall,
@@ -305,17 +336,17 @@ fun NowPlayingScreen(
                             track = track,
                             parsedLyrics = activeLyrics,
                             serverLyrics = serverLyrics,
-                            finder = lyricsFinder,
-                            finderActions = finderActions,
                             onRetry = viewModel::reloadCurrentLyrics,
                             positionMs = viewModel.playerController.positionMs,
                             onSeekTo = viewModel.playerController::seekTo,
                             onOpenSearch = { onOpenLyricsSearch(track.id) },
-                            onOpenBrowser = { onOpenLyricsBrowser(track.id) },
                             onOpenEditor = { onOpenLyricsEditor(track.id) },
-                            onSaveAdjustedLyrics = viewModel::requestSaveOffsetLyrics,
+                            isTimingShown = showTiming,
+                            onCloseTiming = { showTiming = false },
+                            onSaveTiming = viewModel::saveTiming,
                             canUpload = canUploadLyrics,
                             isLarge = isLyricsMaximized,
+                            font = lyricsFont,
                             translation = (translation as? LyricsTranslation.Ready)?.takeIf { it.lyrics === activeLyrics }?.lines,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -442,7 +473,7 @@ fun NowPlayingScreen(
                     Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.track_info))
                 }
                 IconButton(onClick = { showOptions = true }) {
-                    Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.progress_effect))
+                    Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.player_options))
                 }
             }
         }
@@ -480,16 +511,100 @@ fun NowPlayingScreen(
             effect = progressEffect,
             isPlaying = playback.isPlaying,
             onSelectEffect = viewModel::setProgressEffect,
+            visualizer = visualizer ?: VisualizerSettings(),
+            onChangeVisualizer = viewModel::setVisualizer,
+            onDeleteSong = track?.takeIf { !it.isStreamed }?.let { song ->
+                {
+                    showOptions = false
+                    viewModel.askToDelete(song)
+                }
+            },
             onDismiss = { showOptions = false }
         )
     }
 
-    if (pendingOffsetSave != null) {
-        SaveTargetDialog(
-            formatLabel = track?.format?.displayLabel ?: "Audio",
-            onDismiss = viewModel::cancelSaveOffsetLyrics,
-            onSelectTarget = viewModel::confirmSaveOffsetLyrics
+    if (showLyricsFont) {
+        // In the song's own words, where there are any
+        val sample = activeLyrics?.lines?.firstOrNull { LyricsCues.of(it.text) == LyricsCue.VOICE }?.text
+        LyricsFontSheet(
+            selected = lyricsFont,
+            sample = sample ?: stringResource(R.string.lyrics_font_sample),
+            onSelect = viewModel::setLyricsFont,
+            onDismiss = { showLyricsFont = false }
         )
+    }
+
+    deletion?.let {
+        DeleteSongDialog(
+            state = it,
+            onConfirm = viewModel::confirmDeletion,
+            onConsent = viewModel::onDeletionConsent,
+            onDismiss = viewModel::cancelDeletion
+        )
+    }
+
+    lyricsToDelete?.let { song ->
+        AlertDialog(
+            onDismissRequest = { lyricsToDelete = null },
+            title = { Text(stringResource(R.string.lyrics_delete_title)) },
+            text = { Text(stringResource(R.string.lyrics_delete_desc, song.title)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        lyricsToDelete = null
+                        viewModel.deleteLyrics(song)
+                    }
+                ) { Text(stringResource(R.string.delete).uppercase(), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { lyricsToDelete = null }) { Text(stringResource(R.string.cancel).uppercase()) }
+            }
+        )
+    }
+
+    LyricsSavingDialogs(lyricsSaving, track?.title.orEmpty(), onAllowFolder = onRequestAddSafFolder, onCancel = viewModel::cancelSaving)
+}
+
+/** All that is done with the lyrics now and then, in words. What is null doesn't apply to them. */
+@Composable
+private fun LyricsMenu(
+    onSearch: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    onAdjustTiming: (() -> Unit)?,
+    onChooseFont: () -> Unit,
+    onUpload: (() -> Unit)?,
+    onDelete: (() -> Unit)?
+) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { isOpen = true }) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.lyrics_options))
+        }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            listOf(
+                R.string.lyrics_adjust_timing to onAdjustTiming,
+                R.string.lyrics_edit_or_sync to onEdit,
+                R.string.lyrics_search_other to onSearch,
+                R.string.lyrics_font to onChooseFont,
+                R.string.lyrics_upload_action to onUpload,
+                R.string.lyrics_delete to onDelete
+            ).forEach { (label, action) ->
+                if (action != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(label),
+                                color = if (label == R.string.lyrics_delete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        onClick = {
+                            isOpen = false
+                            action()
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -498,11 +613,18 @@ private fun translationStatus(translation: LyricsTranslation): String? = when (t
     LyricsTranslation.Off -> null
     is LyricsTranslation.Working ->
         stringResource(if (translation.isDownloading) R.string.translation_downloading else R.string.translation_working)
-    is LyricsTranslation.Ready -> stringResource(R.string.translation_credit)
+    is LyricsTranslation.Ready -> translation.from
+        ?.let { stringResource(R.string.translation_credit_from, languageName(it)) }
+        ?: stringResource(R.string.translation_credit)
     LyricsTranslation.AlreadySpanish -> stringResource(R.string.translation_already_spanish)
-    LyricsTranslation.NotEnglish -> stringResource(R.string.translation_not_english)
+    is LyricsTranslation.NotSupported -> stringResource(R.string.translation_not_supported, languageName(translation.language))
+    LyricsTranslation.NeedsDownload -> stringResource(R.string.translation_needs_download)
     LyricsTranslation.Failed -> stringResource(R.string.translation_failed)
 }
+
+@Composable
+private fun languageName(code: String): String =
+    Locale.forLanguageTag(code).getDisplayLanguage(LocalConfiguration.current.locales[0])
 
 /** Turns around its vertical axis; only the side that faces the user exists at any moment. */
 @Composable
@@ -531,15 +653,22 @@ private fun FlipCard(
 
 /** The largest framed square that fits, centered between the bar above and the title below. */
 @Composable
-private fun CoverArt(albumArtUri: String?, frameColor: Color, onClick: () -> Unit) {
+private fun CoverArt(
+    albumArtUri: String?,
+    /** Only read while drawing, since it can change in every frame. */
+    frameColor: State<Color>,
+    onClick: () -> Unit,
+    overlay: @Composable BoxScope.() -> Unit
+) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(minOf(maxWidth, maxHeight))
                 .clip(RoundedCornerShape(16.dp))
-                .background(frameColor)
+                .drawBehind { drawRect(frameColor.value) }
                 .clickable(onClickLabel = stringResource(R.string.show_lyrics), onClick = onClick)
                 .padding(6.dp)
+                .clip(RoundedCornerShape(10.dp))
         ) {
             TrackArtwork(
                 uri = albumArtUri,
@@ -547,27 +676,7 @@ private fun CoverArt(albumArtUri: String?, frameColor: Color, onClick: () -> Uni
                 cornerRadius = 10.dp,
                 modifier = Modifier.fillMaxSize()
             )
+            overlay()
         }
     }
-}
-
-/** The secondary color of the cover, whatever the theme; a neutral one until it is known. */
-@Composable
-private fun rememberCoverSecondaryColor(albumArtUri: String?): Color {
-    val context = LocalContext.current.applicationContext
-    val fallback = MaterialTheme.colorScheme.outline
-    val extracted by produceState<Color?>(initialValue = null, albumArtUri) {
-        value = AlbumArtPaletteExtractor.extract(context, albumArtUri)?.secondary?.visibleAsFrame()
-    }
-    val color by animateColorAsState(extracted ?: fallback, tween(300), label = "coverFrame")
-    return color
-}
-
-/** Same hue, but never so dark or so light that the frame blends into the background. */
-private fun Color.visibleAsFrame(): Color {
-    val hsl = FloatArray(3)
-    ColorUtils.colorToHSL(toArgb(), hsl)
-    hsl[1] = hsl[1].coerceAtMost(0.4f)
-    hsl[2] = hsl[2].coerceIn(0.42f, 0.66f)
-    return Color(ColorUtils.HSLToColor(hsl))
 }

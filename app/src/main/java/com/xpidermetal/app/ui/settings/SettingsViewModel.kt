@@ -8,8 +8,11 @@ import com.xpidermetal.app.core.model.AiSyncSettings
 import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
+import com.xpidermetal.app.core.model.HeadsetSettings
 import com.xpidermetal.app.core.model.JellyfinAccount
 import com.xpidermetal.app.core.model.LibraryTabs
+import com.xpidermetal.app.core.model.LyricsFont
+import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.LyricsSettings
 import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.SafFolder
@@ -62,6 +65,19 @@ class SettingsViewModel @Inject constructor(
         initialValue = ProgressEffect.SEGMENTS
     )
 
+    /** Null until it is read, so that the switches don't move by themselves. */
+    val headsetSettings: StateFlow<HeadsetSettings?> = settingsRepository.headsetSettings.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
+    )
+
+    val lyricsFont: StateFlow<LyricsFont> = settingsRepository.lyricsFont.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = LyricsFont.GROTESK
+    )
+
     val lyricsSettings: StateFlow<LyricsSettings> = settingsRepository.lyricsSettings.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -84,6 +100,14 @@ class SettingsViewModel @Inject constructor(
 
     fun setLibraryTabs(tabs: LibraryTabs) {
         viewModelScope.launch { settingsRepository.setLibraryTabs(tabs) }
+    }
+
+    fun updateHeadsetSettings(transform: (HeadsetSettings) -> HeadsetSettings) {
+        viewModelScope.launch { settingsRepository.updateHeadsetSettings(transform) }
+    }
+
+    fun setLyricsFont(font: LyricsFont) {
+        viewModelScope.launch { settingsRepository.setLyricsFont(font) }
     }
 
     fun setProgressEffect(effect: ProgressEffect) {
@@ -125,6 +149,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setGeniusAccessToken(token: String) {
         viewModelScope.launch { settingsRepository.setGeniusAccessToken(token) }
+    }
+
+    fun setLyricsSaveTarget(target: LyricsSaveTarget) {
+        viewModelScope.launch { settingsRepository.setLyricsSaveTarget(target) }
     }
 
     fun setWriteId3SyltFrame(enabled: Boolean) {

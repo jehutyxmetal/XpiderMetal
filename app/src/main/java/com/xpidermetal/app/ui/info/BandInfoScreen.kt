@@ -20,18 +20,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -54,7 +61,9 @@ import com.xpidermetal.app.core.util.SimilarArtist
 import com.xpidermetal.app.data.band.AudioDbArtist
 import com.xpidermetal.app.data.band.BandLookup
 import com.xpidermetal.app.data.band.BandMediaSource
+import com.xpidermetal.app.data.band.BandMember
 import com.xpidermetal.app.data.band.BandPhoto
+import com.xpidermetal.app.data.band.BandRelease
 import com.xpidermetal.app.data.band.BandVideo
 import com.xpidermetal.app.data.band.MetalArchivesBand
 import com.xpidermetal.app.data.band.MetalArchivesRef
@@ -64,7 +73,14 @@ import com.xpidermetal.app.ui.library.CoverCard
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
 @Composable
-fun BandInfoScreen(viewModel: BandInfoViewModel, onBack: () -> Unit, onOpenArtist: (String) -> Unit) {
+fun BandInfoScreen(
+    viewModel: BandInfoViewModel,
+    onBack: () -> Unit,
+    onOpenArtist: (String) -> Unit,
+    /** With the band whose lineup they are in. */
+    onOpenMember: (BandMember, bandId: Long) -> Unit,
+    onOpenAlbum: (BandRelease, bandId: Long) -> Unit
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     InfoScaffold(title = state.artist.ifBlank { stringResource(R.string.band_info) }, onBack = onBack) {
         SourceSection("Wikipedia", state.artist, state.wikipedia, viewModel::loadWikipedia) { article ->
@@ -95,13 +111,13 @@ fun BandInfoScreen(viewModel: BandInfoViewModel, onBack: () -> Unit, onOpenArtis
         }
         Spacer(Modifier.height(32.dp))
         SourceSection("Encyclopaedia Metallum", state.artist, state.metalArchives, viewModel::loadMetalArchives) {
-            MetalArchivesContent(it, onSelectBand = viewModel::selectBand)
+            MetalArchivesContent(it, onSelectBand = viewModel::selectBand, onOpenMember = onOpenMember, onOpenAlbum = onOpenAlbum)
         }
     }
 }
 
 @Composable
-private fun <T> SourceSection(
+internal fun <T> SourceSection(
     name: String,
     artist: String,
     lookup: BandLookup<T>?,
@@ -307,7 +323,13 @@ private fun SimilarRow(similar: List<SimilarArtist>, onOpen: (String) -> Unit) {
 
 /** Wikimedia rejects requests that don't say which app they come from. */
 @Composable
-private fun WebImage(url: String?, description: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
+private fun WebImage(
+    url: String?,
+    description: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    onError: () -> Unit = {}
+) {
     AsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
             .data(url)
@@ -316,12 +338,18 @@ private fun WebImage(url: String?, description: String?, modifier: Modifier = Mo
             .build(),
         contentDescription = description,
         contentScale = contentScale,
+        onError = { onError() },
         modifier = modifier
     )
 }
 
 @Composable
-private fun MetalArchivesContent(band: MetalArchivesBand, onSelectBand: (MetalArchivesRef) -> Unit) {
+private fun MetalArchivesContent(
+    band: MetalArchivesBand,
+    onSelectBand: (MetalArchivesRef) -> Unit,
+    onOpenMember: (BandMember, bandId: Long) -> Unit,
+    onOpenAlbum: (BandRelease, bandId: Long) -> Unit
+) {
     InfoRow(R.string.info_genre, band.ref.genre)
     InfoRow(R.string.band_country, band.ref.country)
     InfoRow(R.string.band_location, band.location)
@@ -334,7 +362,9 @@ private fun MetalArchivesContent(band: MetalArchivesBand, onSelectBand: (MetalAr
     if (band.lineup.isNotEmpty()) {
         Spacer(Modifier.height(24.dp))
         SectionTitle(stringResource(R.string.band_lineup))
-        band.lineup.forEach { TwoLines(it.name, it.role) }
+        band.lineup.forEach { member ->
+            MemberRow(member) { onOpenMember(member, band.ref.id) }
+        }
     }
 
     // The studio albums, or everything there is when the band has none
@@ -342,7 +372,18 @@ private fun MetalArchivesContent(band: MetalArchivesBand, onSelectBand: (MetalAr
     if (releases.isNotEmpty()) {
         Spacer(Modifier.height(24.dp))
         SectionTitle(stringResource(R.string.band_discography))
-        releases.forEach { TwoLines(it.title, "${it.year} · ${it.type}") }
+        releases.forEach { release ->
+            PictureRow(
+                urls = release.coverUrls,
+                placeholder = Icons.Outlined.Album,
+                shape = RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt),
+                title = release.title,
+                detail = "${release.year} · ${release.type}",
+                action = Icons.Outlined.Info,
+                actionLabel = stringResource(R.string.album_info_of, release.title),
+                onAction = { onOpenAlbum(release, band.ref.id) }.takeIf { release.pageUrl != null }
+            )
+        }
     }
 
     OpenPageButton(band.ref.pageUrl)
@@ -359,7 +400,7 @@ private fun MetalArchivesContent(band: MetalArchivesBand, onSelectBand: (MetalAr
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelLarge,
@@ -369,20 +410,67 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun Message(text: String) {
+internal fun Message(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Someone who plays, with their photo and the way to their other bands. */
 @Composable
-private fun TwoLines(title: String, detail: String) {
-    Column(modifier = Modifier.padding(vertical = 6.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        if (detail.isNotBlank()) Message(detail)
+internal fun MemberRow(member: BandMember, onOpen: () -> Unit) {
+    PictureRow(
+        urls = member.photoUrls,
+        placeholder = Icons.Outlined.Person,
+        shape = CircleShape,
+        title = member.name,
+        detail = member.role,
+        action = Icons.Outlined.Groups,
+        actionLabel = stringResource(R.string.member_other_bands, member.name),
+        onAction = onOpen.takeIf { member.pageUrl != null }
+    )
+}
+
+@Composable
+private fun PictureRow(
+    urls: List<String>,
+    placeholder: ImageVector,
+    shape: Shape,
+    title: String,
+    detail: String,
+    action: ImageVector,
+    actionLabel: String,
+    onAction: (() -> Unit)?
+) {
+    Row(modifier = Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        WebPicture(urls, placeholder, shape, Modifier.size(56.dp))
+        Column(modifier = Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (detail.isNotBlank()) Message(detail)
+        }
+        if (onAction != null) {
+            IconButton(onClick = onAction) {
+                Icon(action, contentDescription = actionLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** The first of [urls] that exists, over an icon that stays when there is none. */
+@Composable
+internal fun WebPicture(urls: List<String>, placeholder: ImageVector, shape: Shape, modifier: Modifier = Modifier) {
+    var attempt by remember(urls) { mutableIntStateOf(0) }
+    Box(
+        modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(placeholder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        urls.getOrNull(attempt)?.let { url ->
+            WebImage(url = url, description = null, modifier = Modifier.fillMaxSize(), onError = { attempt++ })
+        }
     }
 }
 
 @Composable
-private fun OpenPageButton(url: String, label: Int = R.string.band_open_page) {
+internal fun OpenPageButton(url: String, label: Int = R.string.band_open_page) {
     val uriHandler = LocalUriHandler.current
     OutlinedButton(
         // Throws when no app can open web pages

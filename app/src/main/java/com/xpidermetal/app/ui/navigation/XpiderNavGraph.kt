@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.navigation
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -54,8 +55,13 @@ import com.xpidermetal.app.ui.download.SongDownloadDialog
 import com.xpidermetal.app.ui.download.SongDownloadViewModel
 import com.xpidermetal.app.ui.home.HomeScreen
 import com.xpidermetal.app.ui.home.HomeViewModel
+import com.xpidermetal.app.data.band.BandMember
+import com.xpidermetal.app.ui.info.AlbumInfoScreen
+import com.xpidermetal.app.ui.info.AlbumInfoViewModel
 import com.xpidermetal.app.ui.info.BandInfoScreen
 import com.xpidermetal.app.ui.info.BandInfoViewModel
+import com.xpidermetal.app.ui.info.MemberInfoScreen
+import com.xpidermetal.app.ui.info.MemberInfoViewModel
 import com.xpidermetal.app.ui.info.TrackInfoScreen
 import com.xpidermetal.app.ui.info.TrackInfoViewModel
 import com.xpidermetal.app.ui.library.LibraryDrillDown
@@ -96,6 +102,8 @@ object Routes {
     const val NOW_PLAYING = "now_playing"
     const val TRACK_INFO = "track_info/{trackId}"
     const val BAND_INFO = "band_info/{trackId}"
+    const val MEMBER_INFO = "member_info/{bandId}?name={name}&url={url}"
+    const val ALBUM_INFO = "album_info/{bandId}?name={name}&url={url}"
     const val STATS = "stats"
     const val TAG_EDITOR = "tag_editor/{trackId}"
     const val SLEEP = "sleep"
@@ -106,11 +114,18 @@ object Routes {
     fun settingsSection(section: SettingsSection) = "settings/${section.name}"
     fun trackInfo(trackId: Long) = "track_info/$trackId"
     fun bandInfo(trackId: Long) = "band_info/$trackId"
+    fun memberInfo(name: String, url: String, bandId: Long) =
+        "member_info/$bandId?name=${Uri.encode(name)}&url=${Uri.encode(url)}"
+    fun albumInfo(name: String, url: String, bandId: Long) =
+        "album_info/$bandId?name=${Uri.encode(name)}&url=${Uri.encode(url)}"
     fun tagEditor(trackId: Long) = "tag_editor/$trackId"
     fun lyricsSearch(trackId: Long) = "lyrics_search/$trackId"
     fun lyricsBrowser(trackId: Long) = "lyrics_browser/$trackId"
     fun lyricsEditor(trackId: Long) = "lyrics_editor/$trackId"
 }
+
+private const val SAVED_LYRICS = "saved_lyrics"
+private val LYRICS_ROUTES = setOf(Routes.LYRICS_SEARCH, Routes.LYRICS_BROWSER, Routes.LYRICS_EDITOR)
 
 @Composable
 fun XpiderNavGraph(
@@ -158,6 +173,23 @@ fun XpiderNavGraph(
         navController.popBackStack(Routes.NOW_PLAYING, inclusive = false)
         openInLibrary(LibraryTarget.Detail(LibraryDrillDown.ArtistDetail(Artist(name, 0, 0, null))))
     }
+
+    val openMember = { member: BandMember, bandId: Long ->
+        member.pageUrl?.let { url ->
+            navController.navigate(Routes.memberInfo(member.name, url, bandId)) { launchSingleTop = true }
+        }
+        Unit
+    }
+
+    // From the library there is no player to go back to: it returns there
+    val leaveSavedLyrics = { message: String ->
+        if (navController.popBackStack(Routes.NOW_PLAYING, inclusive = false)) {
+            navController.currentBackStackEntry?.savedStateHandle?.set(SAVED_LYRICS, message)
+        } else {
+            while (navController.currentDestination?.route in LYRICS_ROUTES && navController.popBackStack()) Unit
+        }
+    }
+    LaunchedEffect(lyricsVm) { lyricsVm.saved.collect { leaveSavedLyrics(it) } }
 
     val openNowPlaying = { openTopLevel(Routes.NOW_PLAYING) }
     val openEqualizer = { navController.navigate(Routes.EQUALIZER) { launchSingleTop = true } }
@@ -256,20 +288,24 @@ fun XpiderNavGraph(
                         onBack = { navController.popBackStack() }
                     )
                 }
-                composable(Routes.NOW_PLAYING) {
+                composable(Routes.NOW_PLAYING) { entry ->
+                    val savedLyrics by entry.savedStateHandle.getStateFlow<String?>(SAVED_LYRICS, null)
+                        .collectAsStateWithLifecycle()
                     val vm: NowPlayingViewModel = hiltViewModel()
                     NowPlayingScreen(
                         viewModel = vm,
                         onOpenEqualizer = openEqualizer,
                         onOpenLyricsSearch = { id -> navController.navigate(Routes.lyricsSearch(id)) },
-                        onOpenLyricsBrowser = { id -> navController.navigate(Routes.lyricsBrowser(id)) },
                         onOpenLyricsEditor = { id -> navController.navigate(Routes.lyricsEditor(id)) },
                         onOpenTrackInfo = { id ->
                             navController.navigate(Routes.trackInfo(id)) { launchSingleTop = true }
                         },
                         onOpenSleep = openSleep,
                         onUploadLyrics = { track -> uploadVm.open(listOf(track)) },
-                        onDownloadSong = { track -> songDownloads.download(listOf(track)) }
+                        onDownloadSong = { track -> songDownloads.download(listOf(track)) },
+                        onRequestAddSafFolder = onRequestAddSafFolder,
+                        savedLyricsMessage = savedLyrics,
+                        onSavedLyricsShown = { entry.savedStateHandle[SAVED_LYRICS] = null }
                     )
                 }
                 composable(
@@ -294,7 +330,39 @@ fun XpiderNavGraph(
                     arguments = listOf(navArgument("trackId") { type = NavType.LongType })
                 ) {
                     val vm: BandInfoViewModel = hiltViewModel()
-                    BandInfoScreen(viewModel = vm, onBack = { navController.popBackStack() }, onOpenArtist = openArtist)
+                    BandInfoScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenArtist = openArtist,
+                        onOpenMember = openMember,
+                        onOpenAlbum = { release, bandId ->
+                            release.pageUrl?.let { url ->
+                                navController.navigate(Routes.albumInfo(release.title, url, bandId)) { launchSingleTop = true }
+                            }
+                        }
+                    )
+                }
+                composable(
+                    route = Routes.MEMBER_INFO,
+                    arguments = listOf(
+                        navArgument("bandId") { type = NavType.LongType },
+                        navArgument("name") { defaultValue = "" },
+                        navArgument("url") { defaultValue = "" }
+                    )
+                ) {
+                    val vm: MemberInfoViewModel = hiltViewModel()
+                    MemberInfoScreen(viewModel = vm, onBack = { navController.popBackStack() }, onOpenArtist = openArtist)
+                }
+                composable(
+                    route = Routes.ALBUM_INFO,
+                    arguments = listOf(
+                        navArgument("bandId") { type = NavType.LongType },
+                        navArgument("name") { defaultValue = "" },
+                        navArgument("url") { defaultValue = "" }
+                    )
+                ) {
+                    val vm: AlbumInfoViewModel = hiltViewModel()
+                    AlbumInfoScreen(viewModel = vm, onBack = { navController.popBackStack() }, onOpenMember = openMember)
                 }
                 composable(
                     route = Routes.TAG_EDITOR,
@@ -354,6 +422,7 @@ fun XpiderNavGraph(
                 ) { entry ->
                     val trackId = entry.arguments?.getLong("trackId") ?: return@composable
                     val editorVm: LyricsEditorViewModel = hiltViewModel()
+                    LaunchedEffect(editorVm) { editorVm.saved.collect { leaveSavedLyrics(it) } }
                     LyricsEditorScreen(
                         trackId = trackId,
                         viewModel = editorVm,
@@ -407,7 +476,6 @@ fun XpiderNavGraph(
     albumDownloadState?.let { st ->
         AlbumLyricsDownloadDialog(
             state = st,
-            onSelectTarget = lyricsVm::updateAlbumSaveTarget,
             onToggleUpgradePlain = lyricsVm::updateAlbumUpgradePlain,
             onStart = lyricsVm::startAlbumDownload,
             onDismiss = lyricsVm::dismissAlbumDownload,

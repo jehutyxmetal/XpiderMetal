@@ -4,7 +4,6 @@ import com.xpidermetal.app.R
 import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.data.scanner.EmbeddedTagIndexer
 import com.xpidermetal.app.core.model.LyricsCandidate
-import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.ParsedLyrics
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.MetalQueryNormalizer
@@ -94,16 +93,17 @@ class LyricsRepository @Inject constructor(
     suspend fun loadLyricsForTrack(track: Track): ParsedLyrics? =
         storage.loadLyricsForTrack(track)
 
+    suspend fun deleteLyrics(track: Track): LyricsSaveResult = storage.deleteLyrics(track)
+
     suspend fun saveLyrics(
         track: Track,
-        content: String,
-        target: LyricsSaveTarget
+        content: String
     ): LyricsSaveResult {
         val settings = settingsRepository.lyricsSettings.first()
         return storage.saveLyrics(
             track = track,
             lyricsContent = content,
-            target = target,
+            target = settings.saveTarget,
             writeId3Sylt = settings.writeId3SyltFrame
         )
     }
@@ -115,7 +115,6 @@ class LyricsRepository @Inject constructor(
      */
     suspend fun downloadForAlbum(
         tracks: List<Track>,
-        target: LyricsSaveTarget,
         upgradePlainOnly: Boolean,
         onUpdate: (List<AlbumTrackDownloadStatus>) -> Unit
     ) {
@@ -165,7 +164,7 @@ class LyricsRepository @Inject constructor(
                 continue
             }
 
-            when (val res = saveLyrics(track, chosen.content, target)) {
+            when (val res = saveLyrics(track, chosen.content)) {
                 is LyricsSaveResult.Success -> {
                     statuses[i] = AlbumTrackDownloadStatus(
                         track,

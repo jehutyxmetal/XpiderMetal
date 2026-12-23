@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -26,14 +25,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xpidermetal.app.R
-import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.data.lyrics.AlbumTrackOutcome
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
 @Composable
 fun AlbumLyricsDownloadDialog(
     state: AlbumDownloadUiState,
-    onSelectTarget: (LyricsSaveTarget) -> Unit,
     onToggleUpgradePlain: (Boolean) -> Unit,
     onStart: () -> Unit,
     onDismiss: () -> Unit,
@@ -49,30 +46,6 @@ fun AlbumLyricsDownloadDialog(
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (!state.hasStarted) {
-                    Text(stringResource(R.string.album_save_target), style = MaterialTheme.typography.labelSmall)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = state.selectedTarget == LyricsSaveTarget.LRC_FILE,
-                            onClick = { onSelectTarget(LyricsSaveTarget.LRC_FILE) },
-                            label = { Text(".lrc") }
-                        )
-                        FilterChip(
-                            selected = state.selectedTarget == LyricsSaveTarget.EMBED_AUDIO,
-                            onClick = { onSelectTarget(LyricsSaveTarget.EMBED_AUDIO) },
-                            label = { Text(stringResource(R.string.embed)) }
-                        )
-                        FilterChip(
-                            selected = state.selectedTarget == LyricsSaveTarget.BOTH,
-                            onClick = { onSelectTarget(LyricsSaveTarget.BOTH) },
-                            label = { Text(stringResource(R.string.both)) }
-                        )
-                    }
-
                     Text(
                         text = stringResource(R.string.album_skip_note),
                         style = MaterialTheme.typography.bodyMedium,

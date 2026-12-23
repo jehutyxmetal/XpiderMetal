@@ -72,9 +72,12 @@ object OpusTagCodec {
         }?.second?.takeIf { it.isNotBlank() }
     }
 
-    fun writeLyrics(file: File, lyrics: String) = updateComments(file) { comments ->
-        comments.filterNot { (k, _) -> k.equals("LYRICS", ignoreCase = true) || k.equals("UNSYNCEDLYRICS", ignoreCase = true) } +
-            ("LYRICS" to lyrics)
+    fun writeLyrics(file: File, lyrics: String) = updateComments(file) { withoutLyrics(it) + ("LYRICS" to lyrics) }
+
+    fun removeLyrics(file: File) = updateComments(file, ::withoutLyrics)
+
+    private fun withoutLyrics(comments: List<Pair<String, String>>) = comments.filterNot { (k, _) ->
+        k.equals("LYRICS", ignoreCase = true) || k.equals("UNSYNCEDLYRICS", ignoreCase = true)
     }
 
     fun updateComments(file: File, change: (List<Pair<String, String>>) -> List<Pair<String, String>>) {

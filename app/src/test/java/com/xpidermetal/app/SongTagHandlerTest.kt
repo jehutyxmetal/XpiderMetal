@@ -57,6 +57,18 @@ class SongTagHandlerTest {
     }
 
     @Test
+    fun removesTheLyricsAndNothingElse() = withEachFormat { file, format ->
+        val fields = handler.read(file, format)
+        lyrics.writeLyrics(file, format, "[00:01.00]One\n[00:02.00]Two", writeId3Sylt = true)
+        assertEquals(false, lyrics.isWithoutLyrics(file, format))
+
+        lyrics.removeLyrics(file, format)
+        assertEquals(true, lyrics.isWithoutLyrics(file, format))
+        assertNull(lyrics.readLyrics(file, format))
+        assertEquals(fields, handler.read(file, format))
+    }
+
+    @Test
     fun replacesTheCover() = withEachFormat { file, format ->
         val info = lyrics.readTagInfo(file, format).copy(names = TagNames())
         // Of several pages in Ogg, and the second one smaller

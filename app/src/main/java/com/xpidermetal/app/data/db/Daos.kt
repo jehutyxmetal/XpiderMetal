@@ -129,6 +129,20 @@ interface TrackDao {
         return LyricsStatus.valueOf(updated.lyricsStatus)
     }
 
+    /** The .lrc file is gone, and also the lyrics inside the song if [alsoEmbedded]. */
+    @Transaction
+    suspend fun forgetLyrics(trackId: Long, alsoEmbedded: Boolean) {
+        val row = getTrackById(trackId) ?: return
+        updateTrack(
+            row.copy(
+                lrcLyrics = LyricsKind.NONE,
+                lrcFileUri = null,
+                lrcModifiedMs = 0L,
+                embeddedLyrics = if (alsoEmbedded) LyricsKind.NONE else row.embeddedLyrics
+            ).withDerivedStatus()
+        )
+    }
+
     /** For a file that Android gave another id. All that is known about the song goes along. */
     @Transaction
     suspend fun changeId(oldId: Long, newId: Long, contentUri: String) {

@@ -3,17 +3,28 @@ package com.xpidermetal.app.player
 import com.xpidermetal.app.ui.components.appLogoCover
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -31,9 +42,13 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.xpidermetal.app.MainActivity
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AudioSettings
+import com.xpidermetal.app.core.model.HeadsetAction
+import com.xpidermetal.app.core.model.HeadsetKind
+import com.xpidermetal.app.core.model.HeadsetSettings
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.util.FairShuffle
 import com.xpidermetal.app.core.util.PlayCounter
+import com.xpidermetal.app.data.jellyfin.JellyfinException
 import com.xpidermetal.app.data.jellyfin.JellyfinHttp
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
@@ -45,6 +60,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
@@ -61,6 +77,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var sleepTimerManager: SleepTimerManager
     @Inject lateinit var jellyfinHttp: JellyfinHttp
     @Inject lateinit var jellyfinStreaming: JellyfinStreaming
+    @Inject lateinit var audioSpectrum: AudioSpectrum
+    @Inject lateinit var lastQueueStore: LastQueueStore
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val replayGainProcessor = ReplayGainAudioProcessor()
@@ -77,6 +95,19 @@ class XpiderPlaybackService : MediaLibraryService() {
     private var listeningJob: Job? = null
     private val playCounter = PlayCounter()
 
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private var headsetMonitor: HeadsetMonitor? = null
+    private var headsetSettings = HeadsetSettings()
+    private var headsetConnectedAt: Long? = null
+    private var resumeJob: Job? = null
+
+    /** The service is in the foreground only to resume, and must leave it otherwise. */
+    private var resumeStartedService = false
+
+    /** Running for a while after a disconnection, so that Android lets the music come back. */
+    private var reconnectWaitJob: Job? = null
+    private val headsetButton = HeadsetButton(serviceScope, ::onHeadsetPresses) { player?.let { seekBy(it, SEEK_STEP_MS) } }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
@@ -87,11 +118,12 @@ class XpiderPlaybackService : MediaLibraryService() {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
-                return DefaultAudioSink.Builder(context)
+                val sink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessors(arrayOf(replayGainProcessor))
                     .build()
+                return SpectrumAudioSink(sink, audioSpectrum)
             }
         }
 
@@ -126,6 +158,8 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                onHeadsetPause(!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
+                savePlace(exoPlayer)
                 trackGapJob?.cancel()
                 trackGapJob = null
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
@@ -143,7 +177,18 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                savePlace(exoPlayer)
                 if (shuffleModeEnabled) refreshShuffleOrder(exoPlayer)
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) = savePlace(exoPlayer)
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+                lastQueueStore.saveTracks(
+                    (0 until exoPlayer.mediaItemCount).mapNotNull { AutoMediaTree.extractTrackId(exoPlayer.getMediaItemAt(it).mediaId) }
+                )
+                savePlace(exoPlayer)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -165,6 +210,7 @@ class XpiderPlaybackService : MediaLibraryService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 playCounter.reset()
+                savePlace(exoPlayer)
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
                 ) {
@@ -207,6 +253,17 @@ class XpiderPlaybackService : MediaLibraryService() {
             .build()
 
         serviceScope.launch {
+            settingsRepository.headsetSettings.collect { settings ->
+                headsetSettings = settings
+                exoPlayer.setHandleAudioBecomingNoisy(settings.pauseOnDisconnect)
+            }
+        }
+        headsetMonitor = HeadsetMonitor(audioManager) { kind ->
+            headsetConnectedAt = SystemClock.elapsedRealtime()
+            resumeOnConnect(kind)
+        }.also { it.start() }
+
+        serviceScope.launch {
             sleepTimerManager.state.map { it.stopsAfterThisTrack }.distinctUntilChanged().collect {
                 updatePauseAtTrackEnd(exoPlayer)
             }
@@ -225,6 +282,128 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
             }
         }
+    }
+
+    @OptIn(UnstableApi::class)
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != ACTION_RESUME) return super.onStartCommand(intent, flags, startId)
+        // Whatever happens next, Android demands it soon. The player replaces it with its own
+        ServiceCompat.startForeground(
+            this, DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, resumingNotification(),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        )
+        mediaLibrarySession?.let(::addSession)
+        if (headsetConnectedAt == null) headsetConnectedAt = SystemClock.elapsedRealtime()
+        resumeOnConnect(HeadsetKind.BLUETOOTH, wasStartedForIt = true)
+        return START_NOT_STICKY
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun resumingNotification(): Notification {
+        val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(
+                channel, getString(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID),
+                NotificationManager.IMPORTANCE_LOW
+            )
+        )
+        return NotificationCompat.Builder(this, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.app_name))
+            .build()
+    }
+
+    private fun resumeOnConnect(kind: HeadsetKind, wasStartedForIt: Boolean = false) {
+        val mustRelease = wasStartedForIt || resumeStartedService
+        resumeStartedService = mustRelease
+        resumeJob?.cancel()
+        resumeJob = serviceScope.launch {
+            // The sound takes a moment to move to what has just been connected
+            delay(CONNECT_SETTLE_MS)
+            val player = player ?: return@launch
+            val isWanted = settingsRepository.headsetSettings.first()
+                .shouldResume(kind, lastQueueStore.wasPausedByDisconnect)
+            if (isWanted && !player.playWhenReady && audioManager.isFree() && restoreQueue(player)) {
+                Util.handlePlayButtonAction(player)
+            }
+            resumeStartedService = false
+            if (mustRelease && !player.playWhenReady) {
+                ServiceCompat.stopForeground(this@XpiderPlaybackService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    /** False if there is nothing to play. */
+    private suspend fun restoreQueue(player: Player): Boolean {
+        if (player.mediaItemCount == 0) {
+            val last = lastQueueStore.load() ?: return false
+            val tracks = libraryRepository.getTracksByIds(last.trackIds)
+            if (tracks.isEmpty()) return false
+            // Some songs may have been deleted since then
+            val index = tracks.indexOfFirst { it.id == last.trackIds[last.index] }
+            player.repeatMode = last.repeatMode
+            player.shuffleModeEnabled = last.isShuffled
+            player.setMediaItems(
+                tracks.map(AutoMediaTree::trackToMediaItem), index.coerceAtLeast(0), if (index < 0) 0L else last.positionMs
+            )
+        }
+        val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return false
+        if (libraryRepository.getTrackById(trackId)?.isStreamed != true) return true
+        return try {
+            jellyfinStreaming.connect()
+            true
+        } catch (_: JellyfinException) {
+            false
+        }
+    }
+
+    private fun savePlace(player: Player) = lastQueueStore.savePlace(
+        player.currentMediaItemIndex, player.currentPosition, player.shuffleModeEnabled, player.repeatMode
+    )
+
+    private fun onHeadsetPause(isPausedByDisconnect: Boolean) {
+        lastQueueStore.wasPausedByDisconnect = isPausedByDisconnect
+        reconnectWaitJob?.cancel()
+        reconnectWaitJob = null
+        if (!isPausedByDisconnect || !headsetSettings.resumesOnConnect) return
+        reconnectWaitJob = serviceScope.launch {
+            delay(RECONNECT_WAIT_MS)
+            reconnectWaitJob = null
+            mediaLibrarySession?.let { onUpdateNotification(it, false) }
+        }
+    }
+
+    private fun onHeadsetPresses(count: Int) {
+        val player = player ?: return
+        when (count) {
+            1 -> Util.handlePlayPauseButtonAction(player)
+            2 -> runHeadsetAction(player, headsetSettings.doublePress)
+            else -> runHeadsetAction(player, headsetSettings.triplePress)
+        }
+    }
+
+    private fun runHeadsetAction(player: Player, action: HeadsetAction) {
+        when (action) {
+            HeadsetAction.NEXT -> player.seekToNextMediaItem()
+            HeadsetAction.PREVIOUS -> player.seekToPrevious()
+            HeadsetAction.FORWARD -> seekBy(player, SEEK_STEP_MS)
+            HeadsetAction.REWIND -> seekBy(player, -SEEK_STEP_MS)
+            HeadsetAction.SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+            HeadsetAction.FAVORITE -> {
+                val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return
+                serviceScope.launch {
+                    val track = libraryRepository.getTrackById(trackId) ?: return@launch
+                    libraryRepository.toggleFavorite(track.id, track.isFavorite)
+                }
+            }
+            HeadsetAction.NONE -> Unit
+        }
+    }
+
+    private fun seekBy(player: Player, offsetMs: Long) {
+        val end = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
+        player.seekTo((player.currentPosition + offsetMs).coerceIn(0L, end))
     }
 
     private suspend fun countListening(player: Player) {
@@ -270,8 +449,11 @@ class XpiderPlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         // Android may not let the service return to the foreground once the gap has passed
-        super.onUpdateNotification(session, startInForegroundRequired || trackGapJob?.isActive == true)
+        super.onUpdateNotification(session, isHeldInForeground(startInForegroundRequired))
     }
+
+    private fun isHeldInForeground(isRequired: Boolean) =
+        isRequired || trackGapJob?.isActive == true || reconnectWaitJob?.isActive == true
 
     private suspend fun applyReplayGainForTrack(trackId: Long) {
         val settings = latestAudioSettings
@@ -293,6 +475,7 @@ class XpiderPlaybackService : MediaLibraryService() {
         mediaLibrarySession
 
     override fun onDestroy() {
+        headsetMonitor?.stop()
         sleepTimerManager.cancel()
         equalizerController.release()
         mediaLibrarySession?.release()
@@ -303,11 +486,37 @@ class XpiderPlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val TRACK_GAP_MS = 700L
+    companion object {
+        private const val TRACK_GAP_MS = 700L
+        private const val CONNECT_SETTLE_MS = 1_000L
+        private const val RECONNECT_WAIT_MS = 10 * 60_000L
+        private const val SEEK_STEP_MS = 10_000L
+        private const val ACTION_RESUME = "com.xpidermetal.app.RESUME_ON_CONNECT"
+
+        /** Goes on with the last queue, for a service that is started from the background. */
+        internal fun resumeIntent(context: Context): Intent =
+            Intent(context, XpiderPlaybackService::class.java).setAction(ACTION_RESUME)
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        @OptIn(UnstableApi::class)
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            intent: Intent
+        ): Boolean {
+            // With a component they are the buttons of the notification
+            if (intent.component != null) return false
+            val event = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
+            val isPlayPause = event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            val wouldPlay = (isPlayPause || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) && !session.player.playWhenReady
+            val sinceConnected = headsetConnectedAt?.let { SystemClock.elapsedRealtime() - it }
+            if (wouldPlay && headsetSettings.isUnwantedPlay(sinceConnected)) return true
+            if (!isPlayPause) return false
+            if (event.repeatCount == 0) headsetButton.press()
+            return true
+        }
 
         override fun onGetLibraryRoot(
             session: MediaLibrarySession,
@@ -352,6 +561,24 @@ class XpiderPlaybackService : MediaLibraryService() {
             mediaItems: MutableList<MediaItem>
         ): ListenableFuture<MutableList<MediaItem>> = serviceScope.future {
             autoMediaTree.resolveMediaItems(mediaItems).toMutableList()
+        }
+
+        @OptIn(UnstableApi::class)
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
+            val queue = mediaItems.singleOrNull()?.let { autoMediaTree.queueFor(it) }
+            if (queue != null) {
+                MediaSession.MediaItemsWithStartPosition(queue.items, queue.startIndex, startPositionMs)
+            } else {
+                MediaSession.MediaItemsWithStartPosition(
+                    autoMediaTree.resolveMediaItems(mediaItems), startIndex, startPositionMs
+                )
+            }
         }
 
         override fun onSearch(

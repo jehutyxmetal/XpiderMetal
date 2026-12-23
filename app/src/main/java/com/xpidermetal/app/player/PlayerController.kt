@@ -340,6 +340,15 @@ class PlayerController @Inject constructor(
         }
     }
 
+    /** For songs that no longer exist. If one of them is playing, the next one goes on. */
+    fun removeFromQueue(ids: Set<Long>) {
+        val mc = controller ?: return
+        for (index in mc.mediaItemCount - 1 downTo 0) {
+            if (AutoMediaTree.extractTrackId(mc.getMediaItemAt(index).mediaId) in ids) mc.removeMediaItem(index)
+        }
+        syncStateFromController()
+    }
+
     fun removeQueueItem(index: Int) {
         val mc = controller ?: return
         if (index in 0 until mc.mediaItemCount) {

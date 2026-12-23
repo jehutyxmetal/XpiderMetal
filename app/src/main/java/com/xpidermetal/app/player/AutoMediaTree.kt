@@ -2,6 +2,7 @@ package com.xpidermetal.app.player
 
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.util.AppStrings
+import com.xpidermetal.app.core.util.SongSearch
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -12,7 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Builds the browsable Media3 / Android Auto catalog hierarchy for XpiderMetal.
+ * What Android Auto shows of the library. The app runs on the phone and the car draws these lists.
  */
 @Singleton
 class AutoMediaTree @Inject constructor(
@@ -28,6 +29,7 @@ class AutoMediaTree @Inject constructor(
         const val FOLDERS_ID = "xpider_folders"
         const val PLAYLISTS_ID = "xpider_playlists"
         const val FAVORITES_ID = "xpider_favorites"
+        const val MORE_ID = "xpider_more"
 
         const val PREFIX_TRACK = "track:"
         const val PREFIX_ALBUM = "album:"
@@ -35,6 +37,10 @@ class AutoMediaTree @Inject constructor(
         const val PREFIX_GENRE = "genre:"
         const val PREFIX_FOLDER = "folder:"
         const val PREFIX_PLAYLIST = "playlist:"
+        const val PREFIX_SEARCH = "search:"
+
+        private const val LIST_SEPARATOR = '@'
+        private const val MAX_SEARCH_RESULTS = 50
 
         fun trackToMediaItem(track: Track): MediaItem {
             val metadata = MediaMetadata.Builder()
@@ -57,7 +63,13 @@ class AutoMediaTree @Inject constructor(
         }
 
         fun extractTrackId(mediaId: String): Long? =
-            mediaId.removePrefix(PREFIX_TRACK).toLongOrNull()
+            mediaId.removePrefix(PREFIX_TRACK).substringBefore(LIST_SEPARATOR).toLongOrNull()
+
+        /** The car only sends back the id of the song that was touched, so it also says in which list it was. */
+        fun listedTrackId(trackId: Long, listId: String): String = "$PREFIX_TRACK$trackId$LIST_SEPARATOR$listId"
+
+        fun extractListId(mediaId: String): String? =
+            mediaId.takeIf { it.startsWith(PREFIX_TRACK) && LIST_SEPARATOR in it }?.substringAfter(LIST_SEPARATOR)
     }
 
     fun getRootItem(): MediaItem = browsableItem(
@@ -67,17 +79,18 @@ class AutoMediaTree @Inject constructor(
     )
 
     suspend fun getChildren(parentId: String): List<MediaItem> = when {
+        // The car shows four tabs at most, and drops the rest
         parentId == ROOT_ID -> listOf(
-            browsableItem(SONGS_ID, strings.get(R.string.tab_songs), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
             browsableItem(ALBUMS_ID, strings.get(R.string.tab_albums), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS),
             browsableItem(ARTISTS_ID, strings.get(R.string.tab_artists), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS),
-            browsableItem(GENRES_ID, strings.get(R.string.tab_genres), MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
             browsableItem(PLAYLISTS_ID, strings.get(R.string.tab_playlists), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
-            browsableItem(FAVORITES_ID, strings.get(R.string.tab_favorites), MediaMetadata.MEDIA_TYPE_PLAYLIST),
+            browsableItem(MORE_ID, strings.get(R.string.auto_tab_more), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+        )
+        parentId == MORE_ID -> listOf(
+            browsableItem(SONGS_ID, strings.get(R.string.tab_songs), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+            browsableItem(GENRES_ID, strings.get(R.string.tab_genres), MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
             browsableItem(FOLDERS_ID, strings.get(R.string.tab_folders), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
         )
-        parentId == SONGS_ID -> libraryRepository.getAllTracksOnce().map(::trackToMediaItem)
-        parentId == FAVORITES_ID -> libraryRepository.favorites.first().map(::trackToMediaItem)
         parentId == ALBUMS_ID -> libraryRepository.albums.first().map { album ->
             browsableItem(
                 id = "$PREFIX_ALBUM${album.id}",
@@ -112,7 +125,9 @@ class AutoMediaTree @Inject constructor(
                 mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
             )
         }
-        parentId == PLAYLISTS_ID -> libraryRepository.playlists.first().map { playlist ->
+        parentId == PLAYLISTS_ID -> listOf(
+            browsableItem(FAVORITES_ID, strings.get(R.string.tab_favorites), MediaMetadata.MEDIA_TYPE_PLAYLIST)
+        ) + libraryRepository.playlists.first().map { playlist ->
             browsableItem(
                 id = "$PREFIX_PLAYLIST${playlist.id}",
                 title = playlist.name,
@@ -120,27 +135,48 @@ class AutoMediaTree @Inject constructor(
                 mediaType = MediaMetadata.MEDIA_TYPE_PLAYLIST
             )
         }
-        parentId.startsWith(PREFIX_ALBUM) -> {
-            val albumId = parentId.removePrefix(PREFIX_ALBUM).toLongOrNull() ?: return emptyList()
-            libraryRepository.observeTracksByAlbum(albumId).first().map(::trackToMediaItem)
-        }
-        parentId.startsWith(PREFIX_ARTIST) -> {
-            val artist = parentId.removePrefix(PREFIX_ARTIST)
-            libraryRepository.observeTracksByArtist(artist).first().map(::trackToMediaItem)
-        }
-        parentId.startsWith(PREFIX_GENRE) -> {
-            val genre = parentId.removePrefix(PREFIX_GENRE)
-            libraryRepository.observeTracksByGenre(genre).first().map(::trackToMediaItem)
-        }
-        parentId.startsWith(PREFIX_FOLDER) -> {
-            val folder = parentId.removePrefix(PREFIX_FOLDER)
-            libraryRepository.observeTracksByFolder(folder).first().map(::trackToMediaItem)
-        }
-        parentId.startsWith(PREFIX_PLAYLIST) -> {
-            val playlistId = parentId.removePrefix(PREFIX_PLAYLIST).toLongOrNull() ?: return emptyList()
-            libraryRepository.getTracksInPlaylistOnce(playlistId).map(::trackToMediaItem)
-        }
+        else -> tracksOf(parentId).map { listedTrack(it, parentId) }
+    }
+
+    private suspend fun tracksOf(listId: String): List<Track> = when {
+        listId == SONGS_ID -> libraryRepository.getAllTracksOnce()
+        listId == FAVORITES_ID -> libraryRepository.favorites.first()
+        listId.startsWith(PREFIX_ALBUM) -> listId.removePrefix(PREFIX_ALBUM).toLongOrNull()
+            ?.let { libraryRepository.observeTracksByAlbum(it).first() }.orEmpty()
+        listId.startsWith(PREFIX_ARTIST) ->
+            libraryRepository.observeTracksByArtist(listId.removePrefix(PREFIX_ARTIST)).first()
+        listId.startsWith(PREFIX_GENRE) ->
+            libraryRepository.observeTracksByGenre(listId.removePrefix(PREFIX_GENRE)).first()
+        listId.startsWith(PREFIX_FOLDER) ->
+            libraryRepository.observeTracksByFolder(listId.removePrefix(PREFIX_FOLDER)).first()
+        listId.startsWith(PREFIX_PLAYLIST) -> listId.removePrefix(PREFIX_PLAYLIST).toLongOrNull()
+            ?.let { libraryRepository.getTracksInPlaylistOnce(it) }.orEmpty()
+        listId.startsWith(PREFIX_SEARCH) -> searchTracks(listId.removePrefix(PREFIX_SEARCH))
         else -> emptyList()
+    }
+
+    private fun listedTrack(track: Track, listId: String): MediaItem =
+        trackToMediaItem(track).buildUpon().setMediaId(listedTrackId(track.id, listId)).build()
+
+    /** Songs to play and the position of the first one. */
+    class Queue(val items: List<MediaItem>, val startIndex: Int)
+
+    /**
+     * The whole list of the song that was touched in the car, or what was asked for by voice.
+     * Null when it is neither, like the queues that the app itself sends.
+     */
+    suspend fun queueFor(requested: MediaItem): Queue? {
+        val spoken = requested.requestMetadata.searchQuery
+        if (spoken != null) {
+            // "Play music", without saying which
+            val tracks = if (spoken.isBlank()) libraryRepository.getAllTracksOnce().shuffled() else searchTracks(spoken)
+            return Queue(tracks.map(::trackToMediaItem), 0)
+        }
+        val listId = extractListId(requested.mediaId) ?: return null
+        val trackId = extractTrackId(requested.mediaId)
+        val tracks = tracksOf(listId)
+        val index = tracks.indexOfFirst { it.id == trackId }
+        return if (index < 0) null else Queue(tracks.map(::trackToMediaItem), index)
     }
 
     suspend fun resolveMediaItems(requested: List<MediaItem>): List<MediaItem> {
@@ -155,18 +191,16 @@ class AutoMediaTree @Inject constructor(
     private fun trackIdOf(item: MediaItem): Long? =
         item.mediaId.takeIf { it.startsWith(PREFIX_TRACK) }?.let(::extractTrackId)
 
-    suspend fun search(query: String): List<MediaItem> {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return emptyList()
-        return libraryRepository.getAllTracksOnce()
-            .filter {
-                it.title.lowercase().contains(q) ||
-                    it.artist.lowercase().contains(q) ||
-                    it.album.lowercase().contains(q) ||
-                    it.genre.lowercase().contains(q)
-            }
-            .take(50)
-            .map(::trackToMediaItem)
+    suspend fun search(query: String): List<MediaItem> =
+        searchTracks(query).map { listedTrack(it, "$PREFIX_SEARCH$query") }
+
+    private suspend fun searchTracks(query: String): List<Track> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        val all = libraryRepository.getAllTracksOnce()
+        return SongSearch(all).find(text, MAX_SEARCH_RESULTS).ifEmpty {
+            all.filter { it.genre.contains(text, ignoreCase = true) }.take(MAX_SEARCH_RESULTS)
+        }
     }
 
     private fun browsableItem(

@@ -132,6 +132,31 @@ class SafLyricsStorage @Inject constructor(
         LyricsSaveResult.Success(newStatus, writtenLrcUri ?: track.lrcFileUri)
     }
 
+    /** Both the .lrc file and those inside the song. */
+    suspend fun deleteLyrics(track: Track): LyricsSaveResult = withContext(Dispatchers.IO) {
+        val dir = safFolderManager.resolveTrackDirectory(track)
+            ?: return@withContext LyricsSaveResult.NeedsSafPermission(track.folderPath)
+        val lrc = dir.findFile(track.fileName.substringBeforeLast('.') + ".lrc")
+        if (lrc != null && !runCatching { lrc.delete() }.getOrDefault(false)) {
+            return@withContext LyricsSaveResult.Error(strings.get(R.string.lyrics_delete_error))
+        }
+        trackDao.forgetLyrics(track.id, alsoEmbedded = false)
+
+        if (!readEmbeddedLyricsViaTemp(track).isNullOrBlank()) {
+            try {
+                audioFileWriter.edit(
+                    track = track,
+                    change = { tagHandler.removeLyrics(it, track.format) },
+                    isRight = { tagHandler.isWithoutLyrics(it, track.format) }
+                )
+            } catch (e: AudioEditException) {
+                return@withContext LyricsSaveResult.Error("${strings.get(R.string.lyrics_delete_error)} ${e.message}")
+            }
+        }
+        trackDao.forgetLyrics(track.id, alsoEmbedded = true)
+        LyricsSaveResult.Success(LyricsStatus.NONE, null)
+    }
+
     private fun readEmbeddedLyricsViaTemp(track: Track): String? {
         val workDir = File(context.cacheDir, "tag_read").apply { mkdirs() }
         // Its own name each time: the player and an upload can read the same song at once

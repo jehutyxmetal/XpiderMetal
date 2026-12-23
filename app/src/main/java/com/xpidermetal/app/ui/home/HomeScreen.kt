@@ -32,12 +32,20 @@ import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,62 +117,41 @@ fun HomeScreen(
         AppHeader()
         LibraryTotals(state)
 
-        Button(
-            onClick = { showSurprise = true },
-            enabled = state.tracks.isNotEmpty(),
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = tokens.spaceMd)
-                .heightIn(min = 56.dp)
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(tokens.spaceSm)
         ) {
-            Icon(Icons.Outlined.Casino, contentDescription = null)
-            Spacer(Modifier.width(tokens.spaceSm))
-            Text(stringResource(R.string.surprise_me).uppercase())
-        }
-
-        Spacer(Modifier.height(tokens.spaceSm))
-        OutlinedButton(
-            onClick = { showSearch = true },
-            enabled = state.tracks.isNotEmpty(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.spaceMd)
-                .heightIn(min = 56.dp)
-        ) {
-            Icon(Icons.Outlined.Search, contentDescription = null)
-            Spacer(Modifier.width(tokens.spaceSm))
-            Text(stringResource(R.string.home_search).uppercase())
-        }
-
-        Spacer(Modifier.height(tokens.spaceSm))
-        OutlinedButton(
-            onClick = onOpenEqualizer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.spaceMd)
-                .heightIn(min = 56.dp)
-        ) {
-            Icon(Icons.Outlined.Equalizer, contentDescription = null)
-            Spacer(Modifier.width(tokens.spaceSm))
-            Text(stringResource(R.string.nav_equalizer).uppercase())
-            Spacer(Modifier.width(tokens.spaceMd))
-            Text(
-                text = (eqPreset?.label() ?: stringResource(R.string.eq_off)).uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            ActionCard(
+                icon = Icons.Outlined.Casino,
+                title = stringResource(R.string.surprise_me),
+                isPrimary = true,
+                isEnabled = state.tracks.isNotEmpty(),
+                onClick = { showSurprise = true }
+            )
+            ActionCard(
+                icon = Icons.Outlined.Search,
+                title = stringResource(R.string.home_search),
+                isEnabled = state.tracks.isNotEmpty(),
+                onClick = { showSearch = true }
+            )
+            ActionCard(
+                icon = Icons.Outlined.Equalizer,
+                title = stringResource(R.string.nav_equalizer),
+                value = eqPreset?.label() ?: stringResource(R.string.eq_off),
+                onClick = onOpenEqualizer
+            )
+            ActionCard(
+                icon = Icons.Outlined.Bedtime,
+                title = stringResource(R.string.sleep_timer),
+                value = sleepTimerLabel(sleepTimer) ?: stringResource(R.string.eq_off),
+                valueColor = if (sleepTimer.isActive) tokens.signal else MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = { if (sleepTimer.isActive) onOpenSleep() else showSleepTimer = true }
             )
         }
-
-        Spacer(Modifier.height(tokens.spaceMd))
-        OptionRow(
-            icon = Icons.Outlined.Bedtime,
-            title = stringResource(R.string.sleep_timer),
-            value = sleepTimerLabel(sleepTimer) ?: stringResource(R.string.sleep_timer_off),
-            valueColor = if (sleepTimer.isActive) tokens.signal else MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = { if (sleepTimer.isActive) onOpenSleep() else showSleepTimer = true }
-        )
+        Spacer(Modifier.height(tokens.spaceSm))
 
         state.lastPlayed?.let { track ->
             SectionLabel(stringResource(R.string.home_last_played))
@@ -221,6 +208,11 @@ fun HomeScreen(
         SectionLabel(stringResource(R.string.home_recently_added))
         trackCards(state.recentlyAdded)
 
+        if (state.neverPlayed.isNotEmpty()) {
+            SectionLabel(stringResource(R.string.stats_never_played), onSeeAll = onOpenStats)
+            trackCards(state.neverPlayed)
+        }
+
         val openFavorites = { kind: FavoriteKind -> onOpenLibrary(LibraryTarget.Favorites(kind)) }
         SectionLabel(
             stringResource(R.string.home_favorite_songs),
@@ -248,11 +240,6 @@ fun HomeScreen(
                 shape = CircleShape,
                 onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.ArtistDetail(artist))) }
             )
-        }
-
-        if (state.neverPlayed.isNotEmpty()) {
-            SectionLabel(stringResource(R.string.stats_never_played), onSeeAll = onOpenStats)
-            trackCards(state.neverPlayed)
         }
     }
 
@@ -314,6 +301,58 @@ private fun AppHeader() {
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground
         )
+    }
+}
+
+/** One of the few that share a row, all of them as tall as the tallest. */
+@Composable
+private fun RowScope.ActionCard(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit,
+    value: String? = null,
+    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    isPrimary: Boolean = false,
+    isEnabled: Boolean = true
+) {
+    val tokens = LocalXpiderTokens.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = isEnabled,
+        shape = RoundedCornerShape(tokens.radiusCard),
+        color = if (isPrimary) colors.primary else colors.surface,
+        contentColor = if (isPrimary) colors.onPrimary else colors.onSurface,
+        border = if (isPrimary) null else BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .alpha(if (isEnabled) 1f else 0.4f)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = tokens.spaceXs, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(icon, contentDescription = null)
+            Spacer(Modifier.height(tokens.spaceSm))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.sp, lineHeight = 15.sp),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (value != null) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    color = valueColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.BuildConfig
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AiSyncEngine
+import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
@@ -276,6 +277,23 @@ internal fun FolderSettings(viewModel: SettingsViewModel, onRequestAddSafFolder:
 internal fun LyricsSettingsContent(viewModel: SettingsViewModel) {
     val lyricsSettings by viewModel.lyricsSettings.collectAsStateWithLifecycle()
 
+    GroupLabel(stringResource(R.string.lyrics_save_where))
+    listOf(
+        LyricsSaveTarget.BOTH to R.string.lyrics_save_both,
+        LyricsSaveTarget.EMBED_AUDIO to R.string.lyrics_save_song,
+        LyricsSaveTarget.LRC_FILE to R.string.lyrics_save_file
+    ).forEach { (target, label) ->
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { viewModel.setLyricsSaveTarget(target) }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(selected = lyricsSettings.saveTarget == target, onClick = { viewModel.setLyricsSaveTarget(target) })
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+
+    GroupLabel(stringResource(R.string.lyrics_save_search), Modifier.padding(top = 16.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -325,10 +343,13 @@ internal fun LyricsSettingsContent(viewModel: SettingsViewModel) {
         onValueChange = viewModel::setGeniusAccessToken,
         label = stringResource(R.string.settings_genius_token)
     )
+
+    GroupLabel(stringResource(R.string.settings_lyrics_sites), Modifier.padding(top = 16.dp))
+    LyricsSitesSettings(viewModel)
 }
 
 @Composable
-internal fun LyricsSitesSettings(viewModel: SettingsViewModel) {
+private fun LyricsSitesSettings(viewModel: SettingsViewModel) {
     val lyricsSettings by viewModel.lyricsSettings.collectAsStateWithLifecycle()
 
     var showAddSiteDialog by remember { mutableStateOf(false) }
