@@ -15,6 +15,7 @@
 
     <!-- Network (prepared for Phase 2 lyrics & Phase 4 AI) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:name=".XpiderMetalApp"

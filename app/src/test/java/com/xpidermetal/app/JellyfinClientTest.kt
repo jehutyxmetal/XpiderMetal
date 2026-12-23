@@ -6,6 +6,7 @@ import com.xpidermetal.app.data.jellyfin.JellyfinClient
 import com.xpidermetal.app.data.jellyfin.JellyfinDevice
 import com.xpidermetal.app.data.jellyfin.JellyfinException
 import com.xpidermetal.app.data.jellyfin.JellyfinFailure
+import com.xpidermetal.app.data.jellyfin.JellyfinSession
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -130,6 +131,31 @@ class JellyfinClientTest {
             assertEquals(JellyfinFailure.NOT_JELLYFIN, failureOf { client(body = body).serverInfo(server) }.failure)
         }
         assertEquals(JellyfinFailure.NOT_JELLYFIN, failureOf { client(404).serverInfo(server) }.failure)
+    }
+
+    @Test
+    fun songsAreRead() = runBlocking {
+        val session = JellyfinSession(server, device, "u1", "tok")
+        val page = client(
+            body = """{"Items":[{"Id":"a","Name":"Zero","Artists":["Death"],"AlbumArtist":null,"Album":"Human",
+                "IndexNumber":3,"RunTimeTicks":2000000000,"Type":"Audio",
+                "MediaSources":[{"Container":"flac","Bitrate":901000,"Path":"/x"}],"NormalizationGain":-7.5},{"Id":"b","Name":null}],
+                "TotalRecordCount":7,"StartIndex":5}"""
+        ).songs(session, startIndex = 5, limit = 2)
+        assertEquals(7, page.total)
+        assertEquals(listOf("a", "b"), page.items!!.map { it.id })
+        assertEquals(2_000_000_000L, page.items!!.first().durationTicks)
+
+        assertEquals("flac", page.items!!.first().files!!.single().container)
+        assertEquals(-7.5f, page.items!!.first().gainDb)
+
+        val url = requests.single().url
+        assertEquals("/music/Items", url.encodedPath)
+        assertEquals("Audio", url.queryParameter("includeItemTypes"))
+        assertEquals("5", url.queryParameter("startIndex"))
+        assertEquals("u1", url.queryParameter("userId"))
+        assertFalse("tok" in url.toString())
+        assertTrue("Token=\"tok\"" in requests.single().header("Authorization")!!)
     }
 
     @Test

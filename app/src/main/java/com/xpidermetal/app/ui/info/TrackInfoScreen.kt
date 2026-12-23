@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.JellyfinMatch
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.DurationFormatter
 import com.xpidermetal.app.ui.components.LyricsStatusBadge
@@ -76,7 +77,7 @@ private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            LyricsStatusBadge(status = track.lyricsStatus, modifier = Modifier.padding(top = tokens.spaceSm))
+            if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus, modifier = Modifier.padding(top = tokens.spaceSm))
         }
     }
     Spacer(Modifier.height(tokens.spaceLg))
@@ -105,9 +106,17 @@ private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit) {
             InfoRow(R.string.info_duration, DurationFormatter.formatMs(track.durationMs))
             InfoRow(R.string.info_format, track.format.displayLabel)
             InfoRow(R.string.info_bitrate, track.bitrateKbps.takeIf { it > 0 }?.let { "$it kbps" })
-            InfoRow(R.string.info_size, Formatter.formatFileSize(context, track.sizeBytes))
+            InfoRow(R.string.info_size, track.sizeBytes.takeIf { it > 0 }?.let { Formatter.formatFileSize(context, it) })
             InfoRow(R.string.info_replay_gain_track, track.replayGainTrackDb?.let(::decibels))
             InfoRow(R.string.info_replay_gain_album, track.replayGainAlbumDb?.let(::decibels))
+            InfoRow(
+                R.string.settings_jellyfin,
+                if (track.isStreamed) stringResource(R.string.jellyfin_match_remote) else when (track.jellyfin) {
+                    JellyfinMatch.SAME -> stringResource(R.string.jellyfin_match_same)
+                    JellyfinMatch.POSSIBLE -> stringResource(R.string.jellyfin_match_possible)
+                    JellyfinMatch.NONE -> null
+                }
+            )
             InfoRow(R.string.info_file, track.fileName)
             InfoRow(R.string.info_folder, track.folderPath)
         }

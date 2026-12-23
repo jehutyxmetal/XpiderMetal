@@ -17,11 +17,14 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.SSLException
 
 enum class JellyfinFailure {
+    /** Another Jellyfin answers at that address. */
+    OTHER_SERVER,
     INVALID_URL,
     INSECURE_URL,
     UNREACHABLE,
@@ -65,13 +68,15 @@ data class JellyfinPolicy(
     @SerialName("IsAdministrator") val isAdministrator: Boolean = false,
     @SerialName("EnableMediaPlayback") val mediaPlayback: Boolean = false,
     @SerialName("EnableContentDownloading") val contentDownloading: Boolean = false,
-    @SerialName("EnableLyricManagement") val lyricManagement: Boolean = false
+    @SerialName("EnableLyricManagement") val lyricManagement: Boolean = false,
+    @SerialName("EnableAudioPlaybackTranscoding") val audioConversion: Boolean = true
 ) {
     fun toPermissions() = JellyfinPermissions(
         isAdministrator = isAdministrator,
         canPlay = mediaPlayback,
         canDownload = contentDownloading,
-        canManageLyrics = lyricManagement
+        canManageLyrics = lyricManagement,
+        canConvert = audioConversion
     )
 }
 
@@ -79,6 +84,53 @@ data class JellyfinPolicy(
 data class JellyfinLogin(
     @SerialName("User") val user: JellyfinUser,
     @SerialName("AccessToken") val accessToken: String
+)
+
+@Serializable
+data class JellyfinSong(
+    @SerialName("Id") val id: String,
+    @SerialName("Name") val name: String? = null,
+    @SerialName("Artists") val artists: List<String>? = null,
+    @SerialName("AlbumArtist") val albumArtist: String? = null,
+    @SerialName("Album") val album: String? = null,
+    @SerialName("AlbumId") val albumId: String? = null,
+    @SerialName("IndexNumber") val trackNumber: Int? = null,
+    /** In units of 100 nanoseconds. */
+    @SerialName("RunTimeTicks") val durationTicks: Long? = null,
+    @SerialName("ParentIndexNumber") val disc: Int? = null,
+    @SerialName("ProductionYear") val year: Int? = null,
+    @SerialName("Genres") val genres: List<String>? = null,
+    /** ISO 8601. */
+    @SerialName("DateCreated") val dateCreated: String? = null,
+    @SerialName("Container") val container: String? = null,
+    @SerialName("MediaSources") val files: List<JellyfinFile>? = null,
+    @SerialName("AlbumPrimaryImageTag") val albumImageTag: String? = null,
+    /** In decibels, with the same reference as ReplayGain. */
+    @SerialName("NormalizationGain") val gainDb: Float? = null,
+    @SerialName("AlbumNormalizationGain") val albumGainDb: Float? = null
+)
+
+@Serializable
+data class JellyfinFile(
+    @SerialName("Container") val container: String? = null,
+    @SerialName("Bitrate") val bitrate: Int? = null,
+    @SerialName("Size") val sizeBytes: Long? = null
+)
+
+@Serializable
+data class JellyfinSongPage(
+    @SerialName("Items") val items: List<JellyfinSong>? = null,
+    @SerialName("TotalRecordCount") val total: Int = 0
+)
+
+/** What a call on behalf of the user needs. */
+class JellyfinSession(
+    val server: HttpUrl,
+    val device: JellyfinDevice,
+    val userId: String,
+    val token: String,
+    /** Connected through the second address. */
+    val isAway: Boolean = false
 )
 
 @Serializable
@@ -97,11 +149,20 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
         .followSslRedirects(false)
         .build()
 
+    /** A page of songs can take a small server a while. */
+    private val slowHttp = http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+
+    /** To find out which address answers without keeping the user waiting. */
+    private val quickHttp = http.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .callTimeout(6, TimeUnit.SECONDS)
+        .build()
+
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Also confirms that there is a Jellyfin server at that address, before sending it a password. */
-    suspend fun serverInfo(server: HttpUrl): JellyfinServerInfo {
-        val body = send(request(server, "System/Info/Public")) { code ->
+    suspend fun serverInfo(server: HttpUrl, isQuick: Boolean = false): JellyfinServerInfo {
+        val body = send(request(server, "System/Info/Public"), if (isQuick) quickHttp else http) { code ->
             if (code in 400..499) JellyfinFailure.NOT_JELLYFIN else null
         }
         val info = decode<JellyfinServerInfo>(body)
@@ -127,16 +188,37 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
         send(request(server, "Sessions/Logout", device, token, ByteArray(0).toRequestBody()))
     }
 
+    /** The songs of every library the user can see. */
+    suspend fun songs(session: JellyfinSession, startIndex: Int, limit: Int): JellyfinSongPage {
+        val query = mapOf(
+            "userId" to session.userId,
+            "recursive" to "true",
+            "includeItemTypes" to "Audio",
+            "sortBy" to "DateCreated,SortName",
+            "startIndex" to startIndex.toString(),
+            "limit" to limit.toString(),
+            "fields" to "Genres,DateCreated,MediaSources",
+            "enableImages" to "false",
+            "enableUserData" to "false"
+        )
+        return decode(send(request(session.server, "Items", session.device, session.token, query = query), slowHttp))
+    }
+
     private fun request(
         server: HttpUrl,
         path: String,
         device: JellyfinDevice? = null,
         token: String? = null,
-        body: RequestBody? = null
+        body: RequestBody? = null,
+        query: Map<String, String> = emptyMap()
     ): Request {
         if (!JellyfinUrl.isAllowed(server)) throw JellyfinException(JellyfinFailure.INSECURE_URL)
         return Request.Builder()
-            .url(server.newBuilder().addPathSegments(path).build())
+            .url(
+                server.newBuilder().addPathSegments(path)
+                    .apply { query.forEach { (name, value) -> addQueryParameter(name, value) } }
+                    .build()
+            )
             .header("Accept", "application/json")
             .apply {
                 if (device != null) header("Authorization", authorization(device, token))
@@ -146,10 +228,14 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
     }
 
     /** [failureOf] gives an HTTP code another meaning than the usual one. */
-    private suspend fun send(request: Request, failureOf: (Int) -> JellyfinFailure? = { null }): String =
+    private suspend fun send(
+        request: Request,
+        client: OkHttpClient = http,
+        failureOf: (Int) -> JellyfinFailure? = { null }
+    ): String =
         try {
             runInterruptible(Dispatchers.IO) {
-                http.newCall(request).execute().use { response ->
+                client.newCall(request).execute().use { response ->
                     if (response.isRedirect) {
                         val target = response.header("Location")?.let(request.url::resolve)
                         throw JellyfinException(

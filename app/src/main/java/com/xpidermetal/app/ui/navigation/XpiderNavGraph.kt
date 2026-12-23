@@ -1,5 +1,9 @@
 package com.xpidermetal.app.ui.navigation
 
+import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.xpidermetal.app.ui.player.StreamingQualityDialog
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -293,6 +297,15 @@ fun XpiderNavGraph(
                 )
             }
         }
+    }
+
+    val context = LocalContext.current
+    LaunchedEffect(playerController) {
+        playerController.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    val mustChooseQuality by playerController.mustChooseQuality.collectAsStateWithLifecycle()
+    if (mustChooseQuality) {
+        StreamingQualityDialog(onChoose = playerController::chooseQuality, onDismiss = playerController::dismissQuality)
     }
 
     albumDownloadState?.let { st ->

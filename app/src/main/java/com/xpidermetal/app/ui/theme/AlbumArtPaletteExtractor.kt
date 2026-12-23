@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.graphics.Color
 import androidx.palette.graphics.Palette
-import coil.ImageLoader
+import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +22,7 @@ object AlbumArtPaletteExtractor {
     suspend fun extract(context: Context, artworkUri: String?): DynamicArtColors? =
         withContext(Dispatchers.IO) {
             if (artworkUri.isNullOrBlank()) return@withContext null
-            val loader = ImageLoader(context)
+            val loader = context.imageLoader
             val request = ImageRequest.Builder(context)
                 .data(artworkUri)
                 .allowHardware(false)

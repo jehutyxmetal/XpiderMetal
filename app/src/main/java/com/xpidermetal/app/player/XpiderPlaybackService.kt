@@ -9,12 +9,18 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -24,6 +30,7 @@ import com.xpidermetal.app.MainActivity
 import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.util.FairShuffle
+import com.xpidermetal.app.data.jellyfin.JellyfinHttp
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -46,6 +53,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var autoMediaTree: AutoMediaTree
     @Inject lateinit var equalizerController: EqualizerController
     @Inject lateinit var sleepTimerManager: SleepTimerManager
+    @Inject lateinit var jellyfinHttp: JellyfinHttp
+    @Inject lateinit var jellyfinStreaming: JellyfinStreaming
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val replayGainProcessor = ReplayGainAudioProcessor()
@@ -81,7 +90,11 @@ class XpiderPlaybackService : MediaLibraryService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        // Files of the phone, and the server through its own client
+        val dataSources = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(jellyfinHttp.client))
+
         val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(JellyfinMediaSourceFactory(DefaultMediaSourceFactory(dataSources), jellyfinStreaming))
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -122,6 +135,19 @@ class XpiderPlaybackService : MediaLibraryService() {
                 if (playbackState == Player.STATE_ENDED) sleepTimerManager.onQueueEnded()
             }
 
+            override fun onPlayerError(error: PlaybackException) {
+                // Some files, like ALAC, depend on the phone. The server can convert them
+                val isUnplayable = error.errorCode in
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
+                val trackId = exoPlayer.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
+                if (!isUnplayable || trackId == null) return
+                serviceScope.launch {
+                    if (jellyfinStreaming.convertFromNowOn(libraryRepository.getTrackById(trackId)?.contentUri)) {
+                        exoPlayer.prepare()
+                    }
+                }
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
@@ -135,6 +161,8 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
                 val trackId = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return
                 serviceScope.launch {
+                    val isStreamed = libraryRepository.getTrackById(trackId)?.isStreamed == true
+                    exoPlayer.setWakeMode(if (isStreamed) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
                     libraryRepository.recordPlay(trackId)
                     applyReplayGainForTrack(trackId)
                 }
@@ -152,6 +180,12 @@ class XpiderPlaybackService : MediaLibraryService() {
 
         mediaLibrarySession = MediaLibrarySession.Builder(this, exoPlayer, LibraryCallback())
             .setSessionActivity(sessionActivityPendingIntent)
+            // The covers of the notification
+            .setBitmapLoader(
+                CacheBitmapLoader(
+                    DataSourceBitmapLoader(DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get(), dataSources)
+                )
+            )
             .build()
 
         serviceScope.launch {

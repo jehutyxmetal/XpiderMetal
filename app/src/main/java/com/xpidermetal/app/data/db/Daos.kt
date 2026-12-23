@@ -35,26 +35,15 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE isFavorite = 1 ORDER BY title COLLATE NOCASE ASC")
     fun observeFavorites(): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM tracks WHERE albumId = :albumId ORDER BY trackNumber ASC, title COLLATE NOCASE ASC")
-    fun observeTracksByAlbum(albumId: Long): Flow<List<TrackEntity>>
-
-    @Query("SELECT * FROM tracks WHERE artist = :artist ORDER BY album COLLATE NOCASE ASC, trackNumber ASC")
-    fun observeTracksByArtist(artist: String): Flow<List<TrackEntity>>
-
-    @Query("SELECT * FROM tracks WHERE genre = :genre ORDER BY artist COLLATE NOCASE ASC, album COLLATE NOCASE ASC, trackNumber ASC")
-    fun observeTracksByGenre(genre: String): Flow<List<TrackEntity>>
-
-    @Query("SELECT * FROM tracks WHERE folderPath = :folderPath ORDER BY fileName COLLATE NOCASE ASC")
-    fun observeTracksByFolder(folderPath: String): Flow<List<TrackEntity>>
-
     @Query("SELECT * FROM tracks WHERE id = :trackId LIMIT 1")
     suspend fun getTrackById(trackId: Long): TrackEntity?
 
-    @Query("SELECT * FROM tracks")
-    suspend fun getAllTracksOnce(): List<TrackEntity>
+    @Query("SELECT * FROM tracks WHERE id IN (:ids)")
+    suspend fun getTracksByIds(ids: List<Long>): List<TrackEntity>
 
-    @Query("SELECT id FROM tracks")
-    suspend fun getAllTrackIds(): List<Long>
+    /** Without the songs of Jellyfin, whose ids are negative: a scan must not touch them. */
+    @Query("SELECT * FROM tracks WHERE id >= 0")
+    suspend fun getLocalTracksOnce(): List<TrackEntity>
 
     /**
      * Must stay a real upsert: `INSERT OR REPLACE` deletes the old row first, and that delete
@@ -75,7 +64,7 @@ interface TrackDao {
     @Transaction
     suspend fun syncWithScan(scanned: List<TrackEntity>) {
         if (scanned.isEmpty()) return
-        val stored = getAllTracksOnce().associateBy { it.id }
+        val stored = getLocalTracksOnce().associateBy { it.id }
         val changed = scanned
             .map { it.keepingLocalDataOf(stored[it.id]) }
             .filter { it != stored[it.id] }

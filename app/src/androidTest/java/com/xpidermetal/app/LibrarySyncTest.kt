@@ -6,10 +6,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.xpidermetal.app.core.model.LyricsKind
 import com.xpidermetal.app.core.model.LyricsStatus
+import com.xpidermetal.app.data.db.JellyfinCatalogEntity
+import com.xpidermetal.app.data.db.JellyfinSongEntity
 import com.xpidermetal.app.data.db.PlaylistEntity
 import com.xpidermetal.app.data.db.TagRead
 import com.xpidermetal.app.data.db.TrackEntity
 import com.xpidermetal.app.data.db.XpiderDatabase
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -54,7 +57,7 @@ class LibrarySyncTest {
 
         db.trackDao().syncWithScan((1001L..2999L).map { track(it) })
 
-        assertEquals(1999, db.trackDao().getAllTrackIds().size)
+        assertEquals(1999, db.trackDao().getLocalTracksOnce().map { it.id }.size)
         assertEquals(listOf(2500L), db.playlistDao().getTracksInPlaylistOnce(playlist).map { it.id })
     }
 
@@ -62,7 +65,7 @@ class LibrarySyncTest {
     fun emptyScanKeepsTheLibrary() = runBlocking {
         db.trackDao().syncWithScan(listOf(track(1)))
         db.trackDao().syncWithScan(emptyList())
-        assertEquals(listOf(1L), db.trackDao().getAllTrackIds())
+        assertEquals(listOf(1L), db.trackDao().getLocalTracksOnce().map { it.id })
     }
 
     @Test
@@ -85,6 +88,40 @@ class LibrarySyncTest {
         // A modified file has to be read again
         dao.syncWithScan(listOf(track(1).copy(dateModifiedSec = 6)))
         assertEquals(1, dao.getTracksWithUnreadTags().size)
+    }
+
+    @Test
+    fun jellyfinCatalogIsReplacedAsAWhole() = runBlocking {
+        val dao = db.jellyfinDao()
+        fun songs(ids: IntRange) = ids.map { JellyfinSongEntity("s$it", "T$it", "A\nB", "Al", null, it, 1000) }
+        fun remote(ids: IntRange) = ids.map { track(-it.toLong()).copy(tagsReadModifiedSec = 0) }
+        suspend fun remoteIds() = dao.getRemoteTracks().map { it.id }.sortedDescending()
+        db.trackDao().syncWithScan(listOf(track(1)))
+        dao.replace(JellyfinCatalogEntity(userId = "u", songCount = 3000, syncedAtMs = 1), songs(1..3000), remote(1..3000))
+        val playlist = db.playlistDao().insertPlaylist(PlaylistEntity(name = "P"))
+        db.playlistDao().addTrackToPlaylist(playlist, -2)
+        db.playlistDao().addTrackToPlaylist(playlist, -9)
+        db.trackDao().setFavorite(-3, true)
+        db.trackDao().setFavorite(-8, true)
+
+        // A scan of the phone and the reading of tags leave them alone
+        db.trackDao().syncWithScan(listOf(track(1)))
+        assertEquals(3000, remoteIds().size)
+        assertEquals(listOf(1L), db.trackDao().getTracksWithUnreadTags().map { it.id })
+
+        dao.replace(JellyfinCatalogEntity(userId = "u", songCount = 2, syncedAtMs = 2), songs(2..3), remote(2..3))
+        assertEquals(listOf("s2", "s3"), dao.getSongs().map { it.id }.sorted())
+        assertEquals(listOf("A", "B"), dao.getSongs().first().toIdentity().artists)
+        assertEquals(2L, dao.observeCatalog().first()?.syncedAtMs)
+        // -8 and -9 are no longer there, but the user marked them
+        assertEquals(listOf(-2L, -3L, -8L, -9L), remoteIds())
+        assertEquals(listOf(-3L, -8L), db.trackDao().observeFavorites().first().map { it.id }.sortedDescending())
+        assertEquals(listOf(-2L, -9L), db.playlistDao().getTracksInPlaylistOnce(playlist).map { it.id })
+
+        dao.clear()
+        assertEquals(null, dao.observeCatalog().first())
+        assertEquals(emptyList<Long>(), remoteIds())
+        assertEquals(1, db.trackDao().getLocalTracksOnce().size)
     }
 
     @Test
@@ -121,11 +158,12 @@ class LibrarySyncTest {
         val migrated = Room.databaseBuilder(context, XpiderDatabase::class.java, name)
             .addMigrations(*XpiderDatabase.MIGRATIONS).build()
         try {
-            val rows = migrated.trackDao().getAllTracksOnce().sortedBy { it.id }
+            val rows = migrated.trackDao().getLocalTracksOnce().sortedBy { it.id }
             assertEquals(listOf("BOTH_SYNCED", "PLAIN_EMBEDDED", "NONE"), rows.map { it.lyricsStatus })
             assertEquals(rows.map { it.lyricsStatus }, rows.map { it.withDerivedStatus().lyricsStatus })
             assertEquals(listOf(true, true, true), rows.map { it.isFavorite })
             assertEquals(3, migrated.trackDao().getTracksWithUnreadTags().size)
+            assertEquals(null, migrated.jellyfinDao().observeCatalog().first())
         } finally {
             migrated.close()
             context.deleteDatabase(name)

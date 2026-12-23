@@ -61,9 +61,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTab
 import com.xpidermetal.app.core.model.LyricsFilter
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.ui.components.JellyfinAlbumIcon
 import com.xpidermetal.app.ui.components.TrackArtwork
 import com.xpidermetal.app.ui.components.TrackRow
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
@@ -131,8 +133,11 @@ fun LibraryScreen(
                     },
                     actions = {
                         if (tracks.isNotEmpty()) {
-                            IconButton(onClick = { onDownloadAlbumLyrics(drillTitle, tracks) }) {
-                                Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.download_album_lyrics))
+                            val onPhone = tracks.filterNot { it.isRemote }
+                            if (onPhone.isNotEmpty()) {
+                                IconButton(onClick = { onDownloadAlbumLyrics(drillTitle, onPhone) }) {
+                                    Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.download_album_lyrics))
+                                }
                             }
                             IconButton(
                                 onClick = { playAndOpen(tracks, 0) }
@@ -206,6 +211,19 @@ fun LibraryScreen(
                 }
             }
 
+            state.source?.let { source ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SelectableChip(source == LibrarySource.ALL, stringResource(R.string.filter_all)) { viewModel.selectSource(LibrarySource.ALL) }
+                    SelectableChip(source == LibrarySource.LOCAL, stringResource(R.string.source_local)) { viewModel.selectSource(LibrarySource.LOCAL) }
+                    SelectableChip(source == LibrarySource.JELLYFIN, stringResource(R.string.settings_jellyfin)) { viewModel.selectSource(LibrarySource.JELLYFIN) }
+                }
+            }
+
             // Only the lists of songs can be filtered by their lyrics
             if (activeDrill != null || state.selectedTab in TRACK_TABS) {
                 Row(
@@ -275,14 +293,25 @@ fun LibraryScreen(
                                 TrackArtwork(uri = album.albumArtUri, size = 54.dp, cornerRadius = 10.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(album.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = album.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        JellyfinAlbumIcon(album)
+                                    }
                                     Text(
-                                        text = stringResource(
-                                            R.string.album_row,
-                                            album.artist,
-                                            pluralStringResource(R.plurals.tracks, album.trackCount, album.trackCount),
-                                            album.syncedCount
-                                        ),
+                                        text = pluralStringResource(R.plurals.tracks, album.trackCount, album.trackCount).let { count ->
+                                            // Nothing is known about the lyrics of what is only in Jellyfin
+                                            if (album.remoteCount == album.trackCount) {
+                                                "${album.artist} • $count"
+                                            } else {
+                                                stringResource(R.string.album_row, album.artist, count, album.syncedCount)
+                                            }
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -512,10 +541,13 @@ private fun LyricsFilterChip(
     label: String,
     selected: LyricsFilter,
     onSelect: (LyricsFilter) -> Unit
-) {
+) = SelectableChip(selected == filter, label) { onSelect(filter) }
+
+@Composable
+private fun SelectableChip(isSelected: Boolean, label: String, onClick: () -> Unit) {
     FilterChip(
-        selected = selected == filter,
-        onClick = { onSelect(filter) },
+        selected = isSelected,
+        onClick = onClick,
         label = { Text(label.uppercase(), style = MaterialTheme.typography.labelMedium) },
         colors = FilterChipDefaults.filterChipColors(
             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,

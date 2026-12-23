@@ -7,7 +7,11 @@ data class Album(
     val albumArtUri: String?,
     val year: Int,
     val trackCount: Int,
-    val syncedCount: Int
+    val syncedCount: Int,
+    /** Songs that are certainly in Jellyfin. */
+    val jellyfinCount: Int = 0,
+    /** Those of them that are not on the phone. */
+    val remoteCount: Int = 0
 )
 
 data class Artist(

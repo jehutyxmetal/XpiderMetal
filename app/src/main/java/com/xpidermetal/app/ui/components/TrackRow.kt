@@ -82,13 +82,17 @@ fun TrackRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                JellyfinIcon(track.jellyfin, isRemote = track.isRemote)
+            }
             Text(
                 text = "${track.artist} · ${track.album}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -102,7 +106,7 @@ fun TrackRow(
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 FormatBadge(format = track.format)
-                LyricsStatusBadge(status = track.lyricsStatus)
+                if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
                 Text(
                     text = DurationFormatter.formatMs(track.durationMs),
                     style = MaterialTheme.typography.labelSmall,
@@ -131,7 +135,7 @@ fun TrackRow(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false }
             ) {
-                if (onSearchLyrics != null) {
+                if (onSearchLyrics != null && !track.isRemote) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.search_lyrics)) },
                         onClick = {
@@ -140,7 +144,7 @@ fun TrackRow(
                         }
                     )
                 }
-                if (onEditLyrics != null) {
+                if (onEditLyrics != null && !track.isRemote) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.edit_lyrics)) },
                         onClick = {

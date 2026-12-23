@@ -11,9 +11,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
         HistoryEntity::class,
-        SafFolderEntity::class
+        SafFolderEntity::class,
+        JellyfinSongEntity::class,
+        JellyfinCatalogEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -21,6 +23,7 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun historyDao(): HistoryDao
     abstract fun safFolderDao(): SafFolderDao
+    abstract fun jellyfinDao(): JellyfinDao
 
     companion object {
         /** Every schema change needs a migration here: there is no destructive fallback on purpose. */
@@ -36,6 +39,26 @@ abstract class XpiderDatabase : RoomDatabase() {
                     db.execSQL("UPDATE tracks SET lrcLyrics = 'PLAIN' WHERE lyricsStatus = 'PLAIN_LRC'")
                     db.execSQL("UPDATE tracks SET embeddedLyrics = 'SYNCED' WHERE lyricsStatus IN ('SYNCED_EMBEDDED', 'BOTH_SYNCED')")
                     db.execSQL("UPDATE tracks SET embeddedLyrics = 'PLAIN' WHERE lyricsStatus = 'PLAIN_EMBEDDED'")
+                }
+            },
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS jellyfin_songs (id TEXT NOT NULL, title TEXT NOT NULL, " +
+                            "artists TEXT NOT NULL, album TEXT NOT NULL, albumId TEXT, trackNumber INTEGER NOT NULL, " +
+                            "durationMs INTEGER NOT NULL, PRIMARY KEY(id))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS jellyfin_catalog (id INTEGER NOT NULL, userId TEXT NOT NULL, " +
+                            "songCount INTEGER NOT NULL, syncedAtMs INTEGER NOT NULL, PRIMARY KEY(id))"
+                    )
+                }
+            },
+            // The songs of Jellyfin are now in `tracks` too: forgetting the catalog reads it again
+            object : Migration(3, 4) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("DELETE FROM jellyfin_songs")
+                    db.execSQL("DELETE FROM jellyfin_catalog")
                 }
             }
         )

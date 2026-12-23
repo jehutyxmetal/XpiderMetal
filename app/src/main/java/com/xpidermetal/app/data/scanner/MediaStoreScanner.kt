@@ -43,7 +43,7 @@ class MediaStoreScanner @Inject constructor(
 
     private suspend fun scan(): ScanResult = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
-        val existingById = trackDao.getAllTracksOnce().associateBy { it.id }
+        val existingById = trackDao.getLocalTracksOnce().associateBy { it.id }
         val genreFallbackMap = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             loadGenreMapApi29()
         } else {

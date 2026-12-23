@@ -144,17 +144,16 @@ class AutoMediaTree @Inject constructor(
     }
 
     suspend fun resolveMediaItems(requested: List<MediaItem>): List<MediaItem> {
+        val ids = requested.filter { it.localConfiguration == null }.mapNotNull { trackIdOf(it) }
+        val tracks = libraryRepository.getTracksByIds(ids).associateBy { it.id }
         return requested.mapNotNull { item ->
-            if (item.localConfiguration?.uri != null) {
-                item
-            } else if (item.mediaId.startsWith(PREFIX_TRACK)) {
-                val trackId = extractTrackId(item.mediaId) ?: return@mapNotNull null
-                libraryRepository.getTrackById(trackId)?.let(::trackToMediaItem)
-            } else {
-                item
-            }
+            val trackId = trackIdOf(item)
+            if (item.localConfiguration != null || trackId == null) item else tracks[trackId]?.let(::trackToMediaItem)
         }
     }
+
+    private fun trackIdOf(item: MediaItem): Long? =
+        item.mediaId.takeIf { it.startsWith(PREFIX_TRACK) }?.let(::extractTrackId)
 
     suspend fun search(query: String): List<MediaItem> {
         val q = query.trim().lowercase()

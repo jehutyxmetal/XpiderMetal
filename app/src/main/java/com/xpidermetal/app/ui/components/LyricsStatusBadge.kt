@@ -43,7 +43,7 @@ fun FormatBadge(
 }
 
 @Composable
-private fun CompactPill(
+internal fun CompactPill(
     text: String,
     accent: Color,
     modifier: Modifier = Modifier

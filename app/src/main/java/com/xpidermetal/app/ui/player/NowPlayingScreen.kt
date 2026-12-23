@@ -76,6 +76,7 @@ import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.xpidermetal.app.R
 import com.xpidermetal.app.ui.components.FormatBadge
+import com.xpidermetal.app.ui.components.JellyfinBadge
 import com.xpidermetal.app.ui.components.LyricsStatusBadge
 import com.xpidermetal.app.ui.components.TrackArtwork
 import com.xpidermetal.app.ui.components.sleepTimerLabel
@@ -160,7 +161,8 @@ fun NowPlayingScreen(
                     }
                 },
                 actions = {
-                    if (track != null) {
+                    // Lyrics are saved next to the file
+                    if (track != null && !track.isRemote) {
                         IconButton(onClick = { onOpenLyricsEditor(track.id) }) {
                             Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_lyrics))
                         }
@@ -262,7 +264,8 @@ fun NowPlayingScreen(
                         modifier = Modifier.padding(top = 6.dp)
                     ) {
                         FormatBadge(format = track.format)
-                        LyricsStatusBadge(status = track.lyricsStatus)
+                        if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
+                        JellyfinBadge(track)
                     }
                 }
                 IconButton(onClick = { viewModel.toggleFavorite(track) }) {

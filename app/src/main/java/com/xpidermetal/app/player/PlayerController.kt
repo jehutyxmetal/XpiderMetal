@@ -3,23 +3,35 @@ package com.xpidermetal.app.player
 import android.content.ComponentName
 import android.content.Context
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.FairShuffle
+import com.xpidermetal.app.data.jellyfin.JellyfinException
+import com.xpidermetal.app.data.jellyfin.JellyfinFailure
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -41,7 +53,9 @@ data class PlaybackUiState(
 @Singleton
 class PlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val libraryRepository: LibraryRepository
+    private val libraryRepository: LibraryRepository,
+    private val streaming: JellyfinStreaming,
+    private val strings: AppStrings
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -58,13 +72,23 @@ class PlayerController @Inject constructor(
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
+    /** What to do once the user has chosen the quality. Null while there is nothing to ask. */
+    private val pendingPlay = MutableStateFlow<(() -> Unit)?>(null)
+    val mustChooseQuality: StateFlow<Boolean> =
+        pendingPlay.map { it != null }.stateIn(scope, SharingStarted.Eagerly, false)
+
+    private val _messages = Channel<String>(Channel.CONFLATED)
+
+    /** Why something doesn't play. */
+    val messages: Flow<String> = _messages.receiveAsFlow()
+
     /** Exact position, not limited to the ticker's resolution. */
     fun currentPositionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
 
     init {
         connect()
         scope.launch {
-            libraryRepository.allTracksOnDevice.collect { tracks ->
+            libraryRepository.knownTracks.collect { tracks ->
                 tracksById = tracks.associateBy { it.id }
                 _state.update { state ->
                     state.copy(
@@ -97,6 +121,19 @@ class PlayerController @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             syncStateFromController()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            scope.launch {
+                // The service may be trying again in another way
+                delay(1_500L)
+                if (controller?.playerError == null) return@launch
+                val isNetwork = error.errorCode in 2000..2999
+                val isStreamed = state.value.currentTrack?.isStreamed == true
+                _messages.trySend(
+                    strings.get(if (isNetwork && isStreamed) R.string.play_error_network else R.string.play_error)
+                )
+            }
         }
     }
 
@@ -159,8 +196,44 @@ class PlayerController @Inject constructor(
         }
     }
 
+    fun chooseQuality(quality: StreamQuality, remember: Boolean) {
+        val play = pendingPlay.value ?: return
+        pendingPlay.value = null
+        scope.launch {
+            streaming.choose(quality, remember)
+            play()
+        }
+    }
+
+    fun dismissQuality() {
+        pendingPlay.value = null
+    }
+
+    /** Runs [play] once the server is found and the quality is known, if [tracks] need them. */
+    private fun whenReady(tracks: List<Track>, first: Track, play: () -> Unit) {
+        if (tracks.none { it.isStreamed }) return play()
+        scope.launch {
+            if (first.isStreamed) {
+                try {
+                    streaming.connect()
+                } catch (e: JellyfinException) {
+                    val isSignedOut = e.failure == JellyfinFailure.SIGNED_OUT
+                    _messages.trySend(
+                        strings.get(if (isSignedOut) R.string.jellyfin_error_signed_out else R.string.play_error_network)
+                    )
+                    return@launch
+                }
+            }
+            if (streaming.mustAsk(tracks)) pendingPlay.value = play else play()
+        }
+    }
+
     fun playTracks(tracks: List<Track>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
+        whenReady(tracks, tracks[startIndex.coerceIn(tracks.indices)]) { play(tracks, startIndex) }
+    }
+
+    private fun play(tracks: List<Track>, startIndex: Int) {
         val mc = controller ?: return
         val items = tracks.map(AutoMediaTree::trackToMediaItem)
         val safeIndex = startIndex.coerceIn(0, items.lastIndex)
@@ -170,8 +243,8 @@ class PlayerController @Inject constructor(
         syncStateFromController()
     }
 
-    fun addToQueue(track: Track) {
-        val mc = controller ?: return
+    fun addToQueue(track: Track) = whenReady(listOf(track), track) {
+        val mc = controller ?: return@whenReady
         mc.addMediaItem(AutoMediaTree.trackToMediaItem(track))
         if (mc.mediaItemCount == 1) {
             mc.prepare()
@@ -180,8 +253,8 @@ class PlayerController @Inject constructor(
         syncStateFromController()
     }
 
-    fun playNext(track: Track) {
-        val mc = controller ?: return
+    fun playNext(track: Track) = whenReady(listOf(track), track) {
+        val mc = controller ?: return@whenReady
         val insertIndex = (mc.currentMediaItemIndex + 1).coerceIn(0, mc.mediaItemCount)
         mc.addMediaItem(insertIndex, AutoMediaTree.trackToMediaItem(track))
         syncStateFromController()
@@ -189,7 +262,10 @@ class PlayerController @Inject constructor(
 
     fun playPause() {
         val mc = controller ?: return
-        if (mc.isPlaying) mc.pause() else mc.play()
+        if (mc.isPlaying) return mc.pause()
+        // It stops there after an error
+        if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
+        mc.play()
     }
 
     /** Stops and empties the queue, so there is no current song anymore. */
@@ -238,6 +314,7 @@ class PlayerController @Inject constructor(
         val mc = controller ?: return
         if (index in 0 until mc.mediaItemCount) {
             mc.seekToDefaultPosition(index)
+            if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
             mc.play()
         }
     }

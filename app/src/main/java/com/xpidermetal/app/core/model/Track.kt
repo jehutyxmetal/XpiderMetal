@@ -1,5 +1,7 @@
 package com.xpidermetal.app.core.model
 
+import com.xpidermetal.app.core.util.JellyfinMedia
+
 enum class AudioFormat(val displayLabel: String) {
     MP3("MP3"),
     FLAC("FLAC"),
@@ -84,5 +86,14 @@ data class Track(
     val lrcFileUri: String? = null,
     val replayGainTrackDb: Float? = null,
     val replayGainAlbumDb: Float? = null,
-    val isFavorite: Boolean = false
-)
+    val isFavorite: Boolean = false,
+    val jellyfin: JellyfinMatch = JellyfinMatch.NONE
+) {
+    /** Known from Jellyfin and not from a file of this phone. */
+    val isRemote: Boolean get() = id < 0
+
+    /** Plays through the network. False for a remote song that is also on the phone. */
+    val isStreamed: Boolean get() = JellyfinMedia.isRemote(contentUri)
+
+    val isInJellyfin: Boolean get() = isRemote || jellyfin == JellyfinMatch.SAME
+}

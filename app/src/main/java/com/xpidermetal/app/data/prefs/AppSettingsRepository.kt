@@ -18,11 +18,13 @@ import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
 import com.xpidermetal.app.core.model.EqPreset
+import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTabs
 import com.xpidermetal.app.core.model.LyricsSettings
 import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.model.ScraperSiteConfig
+import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -56,6 +58,8 @@ class AppSettingsRepository @Inject constructor(
         val LIBRARY_TABS = stringPreferencesKey("library_tabs")
         val PROGRESS_EFFECT = stringPreferencesKey("progress_effect")
         val SHUFFLE_ROUND_START = longPreferencesKey("shuffle_round_start_ms")
+        val LIBRARY_SOURCE = stringPreferencesKey("library_source")
+        val AWAY_QUALITY = stringPreferencesKey("jellyfin_away_quality")
         val REMOVED_FOLDERS = stringSetPreferencesKey("removed_folders")
 
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
@@ -121,6 +125,22 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setLibraryTabs(tabs: LibraryTabs) {
         context.settingsDataStore.edit { it[Keys.LIBRARY_TABS] = tabs.encode() }
+    }
+
+    val librarySource: Flow<LibrarySource> = context.settingsDataStore.data
+        .map { prefs -> LibrarySource.entries.find { it.name == prefs[Keys.LIBRARY_SOURCE] } ?: LibrarySource.ALL }
+        .distinctUntilChanged()
+
+    suspend fun setLibrarySource(source: LibrarySource) {
+        context.settingsDataStore.edit { it[Keys.LIBRARY_SOURCE] = source.name }
+    }
+
+    val awayQuality: Flow<StreamQuality> = context.settingsDataStore.data
+        .map { prefs -> StreamQuality.entries.find { it.name == prefs[Keys.AWAY_QUALITY] } ?: StreamQuality.ASK }
+        .distinctUntilChanged()
+
+    suspend fun setAwayQuality(quality: StreamQuality) {
+        context.settingsDataStore.edit { it[Keys.AWAY_QUALITY] = quality.name }
     }
 
     val progressEffect: Flow<ProgressEffect> = context.settingsDataStore.data

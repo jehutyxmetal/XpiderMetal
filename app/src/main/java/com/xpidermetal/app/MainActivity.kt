@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
+import com.xpidermetal.app.data.jellyfin.JellyfinCatalogRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.player.PlayerController
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: AppSettingsRepository
     @Inject lateinit var libraryRepository: LibraryRepository
     @Inject lateinit var playerController: PlayerController
+    @Inject lateinit var jellyfinCatalog: JellyfinCatalogRepository
 
     private var hasAudioPermissionState by mutableStateOf(false)
 
@@ -117,6 +119,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        jellyfinCatalog.syncIfStale()
     }
 
     private fun requiredAudioPermission(): String =

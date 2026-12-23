@@ -8,24 +8,28 @@ import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
 import com.xpidermetal.app.core.model.FolderItem
 import com.xpidermetal.app.core.model.Genre
+import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTab
 import com.xpidermetal.app.core.model.LyricsFilter
 import com.xpidermetal.app.core.model.Playlist
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.FolderVisibility
+import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.SafFolderManager
 import com.xpidermetal.app.player.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +46,8 @@ data class LibraryUiState(
     val tabs: List<LibraryTab> = LibraryTab.entries,
     val searchQuery: String = "",
     val lyricsFilter: LyricsFilter = LyricsFilter.ALL,
+    /** Null without Jellyfin: there is nothing to choose. */
+    val source: LibrarySource? = null,
     val isScanning: Boolean = false,
     val lastScanMessage: String? = null,
     val tracks: List<Track> = emptyList(),
@@ -62,7 +68,7 @@ data class LibraryUiState(
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
-    settingsRepository: AppSettingsRepository,
+    private val settingsRepository: AppSettingsRepository,
     private val strings: AppStrings,
     val playerController: PlayerController
 ) : ViewModel() {
@@ -77,14 +83,26 @@ class LibraryViewModel @Inject constructor(
     private val playlistDetailTracks = MutableStateFlow<List<Track>>(emptyList())
     private var playlistDetailJob: Job? = null
 
+    private val source = combine(libraryRepository.hasJellyfin, settingsRepository.librarySource) { hasJellyfin, source ->
+        source.takeIf { hasJellyfin }
+    }
+
     private val baseDataFlow = combine(
         libraryRepository.allTracks,
-        libraryRepository.albums,
-        libraryRepository.artists,
-        libraryRepository.genres,
-        combine(libraryRepository.folders, libraryRepository.removedFolders, ::Pair)
-    ) { tracks, albums, artists, genres, (folders, removedFolders) ->
-        BaseLibraryData(tracks, albums, artists, genres, folders, removedFolders)
+        source,
+        libraryRepository.safFolders,
+        libraryRepository.removedFolders
+    ) { all, source, granted, removedFolders ->
+        val tracks = all.filter { UnifiedLibrary.matches(it, source ?: LibrarySource.ALL) }
+        BaseLibraryData(
+            source = source,
+            tracks = tracks,
+            albums = UnifiedLibrary.albums(tracks),
+            artists = UnifiedLibrary.artists(tracks),
+            genres = UnifiedLibrary.genres(tracks),
+            folders = libraryRepository.foldersOf(tracks, granted),
+            removedFolders = removedFolders
+        )
     }
 
     private val extraDataFlow = combine(
@@ -129,16 +147,20 @@ class LibraryViewModel @Inject constructor(
             is LibraryDrillDown.GenreDetail -> base.tracks
                 .filter { it.genre == d.genre.name }
             is LibraryDrillDown.FolderDetail -> base.tracks
-                .filter { it.folderPath == d.folder.path }
+                .filter { !it.isRemote && it.folderPath == d.folder.path }
                 .sortedBy { it.fileName.lowercase() }
             is LibraryDrillDown.PlaylistDetail -> extra.playlistTracks
         }.filter { matchesQuery(it, q) && matchesLyricsFilter(it, filter.lyricsFilter) }
+
+        fun isShown(track: Track) = matchesQuery(track, q) && matchesLyricsFilter(track, filter.lyricsFilter) &&
+            UnifiedLibrary.matches(track, base.source ?: LibrarySource.ALL)
 
         LibraryUiState(
             selectedTab = filter.tab,
             tabs = filter.tabs,
             searchQuery = filter.query,
             lyricsFilter = filter.lyricsFilter,
+            source = base.source,
             isScanning = filter.isScanning,
             lastScanMessage = filter.lastScanMessage,
             tracks = filteredTracks,
@@ -159,12 +181,12 @@ class LibraryViewModel @Inject constructor(
                 it.name.lowercase().contains(q)
             },
             allPlaylists = extra.playlists,
-            favorites = extra.favorites.filter { matchesQuery(it, q) && matchesLyricsFilter(it, filter.lyricsFilter) },
-            recentHistory = extra.recentHistory.filter { matchesQuery(it, q) && matchesLyricsFilter(it, filter.lyricsFilter) },
+            favorites = extra.favorites.filter(::isShown),
+            recentHistory = extra.recentHistory.filter(::isShown),
             drillDown = extra.drillDown,
             drillDownTracks = drillTracks
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = LibraryUiState()
@@ -182,6 +204,10 @@ class LibraryViewModel @Inject constructor(
 
     fun selectLyricsFilter(filter: LyricsFilter) {
         lyricsFilter.value = filter
+    }
+
+    fun selectSource(source: LibrarySource) {
+        viewModelScope.launch { settingsRepository.setLibrarySource(source) }
     }
 
     fun openDrillDown(target: LibraryDrillDown) {
@@ -239,7 +265,7 @@ class LibraryViewModel @Inject constructor(
                 onSuccess = {
                     val root = SafFolderManager.normalizePath(folder.relativePathHint)
                     val count = libraryRepository.allTracks.first()
-                        .count { FolderVisibility.isInside(it.folderPath, root) }
+                        .count { !it.isRemote && FolderVisibility.isInside(it.folderPath, root) }
                     strings.get(R.string.folder_added, folder.displayName, strings.plural(R.plurals.songs, count))
                 },
                 onFailure = { strings.get(R.string.scan_error, it.localizedMessage.orEmpty()) }
@@ -307,7 +333,8 @@ class LibraryViewModel @Inject constructor(
 
     private fun matchesLyricsFilter(track: Track, filter: LyricsFilter): Boolean = when (filter) {
         LyricsFilter.ALL -> true
-        LyricsFilter.NO_LYRICS -> !track.lyricsStatus.hasAnyLyrics
+        // Nothing is known about the lyrics of a song that is only in Jellyfin
+        LyricsFilter.NO_LYRICS -> !track.isRemote && !track.lyricsStatus.hasAnyLyrics
         LyricsFilter.PLAIN_ONLY -> track.lyricsStatus.isPlainOnly
         LyricsFilter.SYNCED -> track.lyricsStatus.isSynced
         LyricsFilter.HAS_LRC -> track.lyricsStatus.hasLrcFile
@@ -315,6 +342,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     private data class BaseLibraryData(
+        val source: LibrarySource?,
         val tracks: List<Track>,
         val albums: List<Album>,
         val artists: List<Artist>,

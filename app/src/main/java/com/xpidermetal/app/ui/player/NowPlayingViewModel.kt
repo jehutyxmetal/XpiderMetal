@@ -102,7 +102,7 @@ class NowPlayingViewModel @Inject constructor(
 
     private suspend fun reloadLyricsFor(trackId: Long) {
         val freshTrack = libraryRepository.getTrackById(trackId)
-        _activeLyrics.value = freshTrack?.let { lyricsRepository.loadLyricsForTrack(it) }
+        _activeLyrics.value = freshTrack?.takeIf { !it.isRemote }?.let { lyricsRepository.loadLyricsForTrack(it) }
     }
 
     fun toggleFavorite(track: Track) {

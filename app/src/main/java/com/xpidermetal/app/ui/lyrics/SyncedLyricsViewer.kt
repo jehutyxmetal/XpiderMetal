@@ -100,13 +100,14 @@ fun SyncedLyricsViewer(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    LyricsStatusBadge(status = track.lyricsStatus)
+                    if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
                     Text(
-                        text = stringResource(R.string.no_lyrics_yet),
+                        text = stringResource(if (track.isRemote) R.string.no_lyrics_remote else R.string.no_lyrics_yet),
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (track.isRemote) return@Column
                     Button(onClick = onOpenSearch) {
                         Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

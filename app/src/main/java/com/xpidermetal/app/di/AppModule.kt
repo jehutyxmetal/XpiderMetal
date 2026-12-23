@@ -3,6 +3,7 @@ package com.xpidermetal.app.di
 import android.content.Context
 import androidx.room.Room
 import com.xpidermetal.app.data.db.HistoryDao
+import com.xpidermetal.app.data.db.JellyfinDao
 import com.xpidermetal.app.data.db.PlaylistDao
 import com.xpidermetal.app.data.db.SafFolderDao
 import com.xpidermetal.app.data.db.TrackDao
@@ -40,6 +41,9 @@ object AppModule {
 
     @Provides
     fun provideSafFolderDao(db: XpiderDatabase): SafFolderDao = db.safFolderDao()
+
+    @Provides
+    fun provideJellyfinDao(db: XpiderDatabase): JellyfinDao = db.jellyfinDao()
 
     @Provides
     @Singleton

@@ -165,7 +165,13 @@ object MetalQueryNormalizer {
     fun isSameAlbum(a: String, b: String): Boolean =
         matchKey(cleanAlbumName(a)).let { it.isNotEmpty() && it == matchKey(cleanAlbumName(b)) }
 
-    private fun artistKeys(raw: String): Set<String> {
+    /** Equal for two spellings of the same title, see [isSameSong]. */
+    internal fun titleKey(raw: String): String = matchKey(cleanTrackTitle(raw))
+
+    internal fun albumKey(raw: String): String = matchKey(cleanAlbumName(raw).ifEmpty { raw })
+
+    /** One for each artist named in [raw]; two spellings of an artist share at least one. */
+    internal fun artistKeys(raw: String): Set<String> {
         val clean = cleanArtistName(raw)
         return (listOf(raw, clean) + ARTIST_SEPARATOR_REGEX.split(raw).map(::cleanArtistName))
             .map { matchKey(it).removePrefix("the ") }
