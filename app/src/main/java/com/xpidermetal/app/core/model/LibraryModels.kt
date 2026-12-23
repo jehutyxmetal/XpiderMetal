@@ -54,4 +54,7 @@ data class SafFolder(
     val displayName: String,
     val relativePathHint: String,
     val addedAtMs: Long
-)
+) {
+    /** Not chosen by the user: it is there because the app can reach all the files. */
+    val isFullAccess: Boolean get() = treeUri.startsWith("file:")
+}

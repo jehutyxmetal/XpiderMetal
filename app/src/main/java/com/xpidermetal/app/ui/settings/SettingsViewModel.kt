@@ -30,7 +30,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.xpidermetal.app.data.scanner.ManualScan
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,7 +44,8 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val libraryRepository: LibraryRepository,
     private val localModelManager: LocalModelManager,
-    jellyfinRepository: JellyfinRepository
+    jellyfinRepository: JellyfinRepository,
+    private val manualScan: ManualScan
 ) : ViewModel() {
 
     val themeConfig: StateFlow<ThemeConfig> = settingsRepository.themeConfig.stateIn(
@@ -49,7 +54,10 @@ class SettingsViewModel @Inject constructor(
         initialValue = ThemeConfig()
     )
 
-    val safFolders: StateFlow<List<SafFolder>> = libraryRepository.safFolders.stateIn(
+    val hasFullFileAccess: StateFlow<Boolean> = libraryRepository.hasFullFileAccess
+
+    /** Only those that the user chose, which can be taken back here. */
+    val safFolders: StateFlow<List<SafFolder>> = libraryRepository.safFolders.map { all -> all.filterNot { it.isFullAccess } }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
@@ -139,6 +147,22 @@ class SettingsViewModel @Inject constructor(
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch { settingsRepository.setLanguage(language) }
+    }
+
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private val _scanMessage = MutableStateFlow<String?>(null)
+    val scanMessage: StateFlow<String?> = _scanMessage.asStateFlow()
+
+    fun scanLibrary() {
+        if (_isScanning.value) return
+        _isScanning.value = true
+        _scanMessage.value = null
+        viewModelScope.launch {
+            _scanMessage.value = manualScan.run()
+            _isScanning.value = false
+        }
     }
 
     fun addSafFolder(treeUri: Uri) {

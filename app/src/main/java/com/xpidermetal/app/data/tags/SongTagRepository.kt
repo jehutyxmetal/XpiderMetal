@@ -7,6 +7,7 @@ import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.TagText
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.MediaFileIndex
+import com.xpidermetal.app.player.CarCovers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +120,10 @@ class SongTagRepository @Inject constructor(
             mediaIndex.filesChanged(mediaIndex.paths(saved.map { it.id }).values.toList())
             libraryRepository.scanLibrary()
             // The address of a cover stays the same when the image changes
-            if (cover != null) context.imageLoader.memoryCache?.clear()
+            if (cover != null) {
+                context.imageLoader.memoryCache?.clear()
+                CarCovers.forgetDrawn(context)
+            }
         }
         TagSaveResult(saved.size, errors.distinct())
     }.await()

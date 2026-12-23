@@ -30,12 +30,18 @@ import com.xpidermetal.app.core.util.FolderVisibility
 import com.xpidermetal.app.core.util.ListeningStats
 import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.scanner.ScanResult
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,8 +58,15 @@ class LibraryRepository @Inject constructor(
     private val jellyfinCatalog: JellyfinCatalogRepository,
     private val strings: AppStrings
 ) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     /** Also what the library doesn't show, which can still play from a playlist or the queue. */
-    val knownTracks: Flow<List<Track>> = combine(
+    val knownTracks: Flow<List<Track>> = readKnownTracks().shared()
+
+    /** The songs of the phone and those that are only in Jellyfin. */
+    val allTracks: Flow<List<Track>> = inLibrary(knownTracks).shared()
+
+    private fun readKnownTracks(): Flow<List<Track>> = combine(
         trackDao.observeAllTracks(),
         jellyfinCatalog.links,
         jellyfinCatalog.canPlay
@@ -65,13 +78,19 @@ class LibraryRepository @Inject constructor(
         tracks.map { track -> links.localIds[track.id]?.let(byId::get)?.let { UnifiedLibrary.playingLocally(track, it) } ?: track }
     }.flowOn(Dispatchers.Default)
 
-    /** The songs of the phone and those that are only in Jellyfin. */
-    val allTracks: Flow<List<Track>> = combine(
-        knownTracks,
+    private fun inLibrary(known: Flow<List<Track>>): Flow<List<Track>> = combine(
+        known,
         jellyfinCatalog.links,
         settingsRepository.removedFolders
     ) { tracks, links, removed -> UnifiedLibrary.merge(tracks, links.copies, removed) }
         .flowOn(Dispatchers.Default)
+
+    /**
+     * Read once for everybody who looks at it. Only the latest matters, so nobody waits for a slow one, and it is
+     * forgotten when nobody looks, so that it doesn't come back out of date.
+     */
+    private fun <T> Flow<T>.shared(): Flow<T> =
+        conflate().shareIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
 
     val hasJellyfin: Flow<Boolean> = jellyfinCatalog.isConnected
 
@@ -104,13 +123,17 @@ class LibraryRepository @Inject constructor(
 
     val safFolders: Flow<List<SafFolder>> = safFolderManager.observeSafFolders()
 
-    val albums: Flow<List<Album>> = allTracks.map(UnifiedLibrary::albums)
+    val hasFullFileAccess: StateFlow<Boolean> get() = safFolderManager.hasFullAccess
 
-    val artists: Flow<List<Artist>> = allTracks.map(UnifiedLibrary::artists)
+    fun refreshFullFileAccess() = safFolderManager.refreshFullAccess()
 
-    val genres: Flow<List<Genre>> = allTracks.map(UnifiedLibrary::genres)
+    val albums: Flow<List<Album>> = allTracks.map(UnifiedLibrary::albums).flowOn(Dispatchers.Default)
 
-    val folders: Flow<List<FolderItem>> = combine(allTracks, safFolders, ::foldersOf)
+    val artists: Flow<List<Artist>> = allTracks.map(UnifiedLibrary::artists).flowOn(Dispatchers.Default)
+
+    val genres: Flow<List<Genre>> = allTracks.map(UnifiedLibrary::genres).flowOn(Dispatchers.Default)
+
+    val folders: Flow<List<FolderItem>> = combine(allTracks, safFolders, ::foldersOf).flowOn(Dispatchers.Default)
 
     fun foldersOf(tracks: List<Track>, granted: List<SafFolder>): List<FolderItem> =
         tracks.filterNot { it.isRemote }.groupBy { it.folderPath }
@@ -127,7 +150,7 @@ class LibraryRepository @Inject constructor(
         val counts = tracks.filterNot { it.isRemote }.groupingBy { it.folderPath }.eachCount()
         removed.map { path -> folderItem(path, counts[path] ?: 0, granted) }
             .sortedBy { it.path.lowercase() }
-    }
+    }.flowOn(Dispatchers.Default)
 
     private fun folderItem(path: String, trackCount: Int, granted: List<SafFolder>) = FolderItem(
         path = path,
@@ -144,35 +167,39 @@ class LibraryRepository @Inject constructor(
         combine(knownTracks) { rows, known ->
             val byId = known.associateBy { it.id }
             rows.mapNotNull { byId[it.id] }
-        }
+        }.flowOn(Dispatchers.Default)
 
     private fun Flow<List<Track>>.withoutRemovedFolders(): Flow<List<Track>> =
         combine(settingsRepository.removedFolders) { tracks, removed ->
             if (removed.isEmpty()) tracks else tracks.filterNot { !it.isRemote && it.folderPath in removed }
-        }
+        }.flowOn(Dispatchers.Default)
 
     fun observeTracksByAlbum(albumId: Long): Flow<List<Track>> = allTracks.map { tracks ->
         tracks.filter { it.albumId == albumId }.sortedWith(UnifiedLibrary.byAlbumOrder)
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeTracksByArtist(artist: String): Flow<List<Track>> = allTracks.map { tracks ->
         tracks.filter { it.artist == artist }.sortedWith(UnifiedLibrary.byArtistOrder)
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeTracksByGenre(genre: String): Flow<List<Track>> = allTracks.map { tracks ->
         tracks.filter { it.genre == genre }
             .sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNumber }))
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeTracksByFolder(folderPath: String): Flow<List<Track>> = allTracks.map { tracks ->
         tracks.filter { !it.isRemote && it.folderPath == folderPath }.sortedBy { it.fileName.lowercase() }
-    }
+    }.flowOn(Dispatchers.Default)
 
     fun observeTracksInPlaylist(playlistId: Long): Flow<List<Track>> =
         playlistDao.observeTracksInPlaylist(playlistId).fromKnownTracks()
 
     suspend fun getAllTracksOnce(): List<Track> =
         allTracks.first()
+
+    /** Right after a change, when [allTracks] may not have it yet. */
+    suspend fun readAllTracks(): List<Track> =
+        inLibrary(readKnownTracks()).first()
 
     /** The files of the phone, also those of folders that were taken out of the library. */
     suspend fun getLocalTracksOnce(): List<Track> = trackDao.getLocalTracksOnce().map { it.toDomain() }
@@ -195,7 +222,14 @@ class LibraryRepository @Inject constructor(
     suspend fun getTracksInPlaylistOnce(playlistId: Long): List<Track> =
         observeTracksInPlaylist(playlistId).first()
 
-    suspend fun scanLibrary(): ScanResult = scanner.scanLibrary()
+    /** With [isThorough] it also looks for songs that Android has not noticed. */
+    suspend fun scanLibrary(isThorough: Boolean = false): ScanResult = scanner.scanLibrary(isThorough)
+
+    suspend fun <T> whileMovingFiles(block: suspend () -> T): T = scanner.whileMovingFiles(block)
+
+    suspend fun scanIfChanged() {
+        scanner.scanIfChanged()
+    }
 
     suspend fun toggleFavorite(trackId: Long, currentlyFavorite: Boolean) {
         trackDao.setFavorite(trackId, !currentlyFavorite)

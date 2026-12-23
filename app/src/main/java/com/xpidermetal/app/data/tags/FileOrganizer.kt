@@ -177,7 +177,7 @@ class FileOrganizer @Inject constructor(
         _state.value = current.copy(step = OrganizeStep.RUNNING, finished = 0)
         job = scope.launch {
             current.pattern?.let { settingsRepository.setFileNamePattern(it) }
-            run(current)
+            libraryRepository.whileMovingFiles { run(current) }
         }
     }
 

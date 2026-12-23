@@ -32,6 +32,8 @@ import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
+import com.xpidermetal.app.core.model.BackgroundEffect
+import com.xpidermetal.app.core.model.BackgroundSettings
 import com.xpidermetal.app.core.model.FrameStyle
 import com.xpidermetal.app.core.model.VisualizerSettings
 import com.xpidermetal.app.core.model.VisualizerStyle
@@ -67,6 +69,7 @@ class AppSettingsRepository @Inject constructor(
         /** The first one, from when the favorites were at the end. */
         val OLD_LIBRARY_TABS = stringPreferencesKey("library_tabs")
         val LIBRARY_TABS = stringPreferencesKey("library_tabs_order")
+        val FILE_ACCESS_ASKED = booleanPreferencesKey("file_access_asked")
         val FILE_NAME_PATTERN = stringPreferencesKey("file_name_pattern")
         val GRID_TABS = stringSetPreferencesKey("library_grid_tabs")
         val PROGRESS_EFFECT = stringPreferencesKey("progress_effect")
@@ -77,6 +80,8 @@ class AppSettingsRepository @Inject constructor(
         val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
         val VISUALIZER_OPACITY = floatPreferencesKey("visualizer_opacity")
         val VISUALIZER_SIZE = floatPreferencesKey("visualizer_size")
+        val BACKGROUND_EFFECT = stringPreferencesKey("player_background_effect")
+        val BACKGROUND_VISIBILITY = floatPreferencesKey("player_background_visibility")
         val AUTO_TRANSLATE = booleanPreferencesKey("lyrics_auto_translate")
         val LYRICS_FONT = stringPreferencesKey("lyrics_font")
 
@@ -212,6 +217,24 @@ class AppSettingsRepository @Inject constructor(
             )
         }
         .distinctUntilChanged()
+
+    /** Behind Now Playing. */
+    val playerBackground: Flow<BackgroundSettings> = context.settingsDataStore.data
+        .map { prefs ->
+            val default = BackgroundSettings()
+            BackgroundSettings(
+                effect = BackgroundEffect.entries.find { it.name == prefs[Keys.BACKGROUND_EFFECT] } ?: default.effect,
+                visibility = (prefs[Keys.BACKGROUND_VISIBILITY] ?: default.visibility).coerceIn(BackgroundSettings.VISIBILITIES)
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setPlayerBackground(settings: BackgroundSettings) {
+        context.settingsDataStore.edit {
+            it[Keys.BACKGROUND_EFFECT] = settings.effect.name
+            it[Keys.BACKGROUND_VISIBILITY] = settings.visibility
+        }
+    }
 
     suspend fun setVisualizer(settings: VisualizerSettings) {
         context.settingsDataStore.edit {
@@ -460,5 +483,12 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setFileNamePattern(pattern: String) {
         context.settingsDataStore.edit { it[Keys.FILE_NAME_PATTERN] = pattern }
+    }
+
+    /** Whether the access to all the files was already asked for, to not insist each time that the app opens. */
+    val wasFileAccessAsked: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.FILE_ACCESS_ASKED] ?: false }
+
+    suspend fun setFileAccessAsked() {
+        context.settingsDataStore.edit { it[Keys.FILE_ACCESS_ASKED] = true }
     }
 }

@@ -95,7 +95,7 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(onClick = onAuthorizeFolder, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.settings_saf_add).uppercase())
+                Text(stringResource(R.string.file_access_allow).uppercase())
             }
         }
         val canEdit = !needsPermission && state.working == null

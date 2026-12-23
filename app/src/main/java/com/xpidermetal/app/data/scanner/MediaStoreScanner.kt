@@ -11,6 +11,7 @@ import com.xpidermetal.app.data.db.TrackEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.LyricsKind
+import com.xpidermetal.app.core.util.AppLocale
 import com.xpidermetal.app.core.util.AppStrings
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,15 +32,62 @@ class MediaStoreScanner @Inject constructor(
     private val trackDao: TrackDao,
     private val safFolderManager: SafFolderManager,
     private val tagIndexer: EmbeddedTagIndexer,
+    private val unreadFiles: UnreadFiles,
     private val strings: AppStrings
 ) {
     private val scanMutex = Mutex()
+
+    /** Only while the app is alive: a new start always scans. */
+    private var scannedState: Any? = null
+    private val movingMutex = Mutex()
 
     /**
      * Updates the library from MediaStore. Tags inside the files are slower to read, so they are
      * left to [EmbeddedTagIndexer], which carries on in the background.
      */
-    suspend fun scanLibrary(): ScanResult = scanMutex.withLock { scan() }.also { tagIndexer.start() }
+    suspend fun scanLibrary(isThorough: Boolean = false): ScanResult =
+        scanMutex.withLock {
+            unreadFiles.read(isThorough)
+            scanAndRemember()
+        }.also { tagIndexer.start() }
+
+    /**
+     * For what can happen at any moment: nothing is read again if Android knows of no other file since the last time.
+     * @return false if some songs are still being copied, and it has to be called again later.
+     */
+    suspend fun scanIfChanged(): Boolean = movingMutex.withLock {
+        scanMutex.withLock {
+            // First, because Android doesn't count those as a change
+            val areAllRead = unreadFiles.read(isThorough = false)
+            val state = mediaState()
+            if (state == null || state != scannedState) {
+                scanAndRemember()
+                tagIndexer.start()
+            }
+            areAllRead
+        }
+    }
+
+    /** While [block] moves files, no scan begins by itself: it would take them for deleted songs, and forget their favorites. */
+    suspend fun <T> whileMovingFiles(block: suspend () -> T): T = movingMutex.withLock { block() }
+
+    /** The state is read before the scan, so that a change in the middle of it isn't missed. */
+    private suspend fun scanAndRemember(): ScanResult {
+        val state = mediaState()
+        val result = scan()
+        // MediaStore also gives nothing while it is not ready
+        scannedState = state.takeIf { result.totalTracks > 0 }
+        return result
+    }
+
+    /** Null before Android 11, which doesn't tell. The language counts because unknown names are written in it. */
+    private fun mediaState(): Any? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) null else runCatching {
+        Triple(
+            MediaStore.getVersion(context, MediaStore.VOLUME_EXTERNAL),
+            MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL),
+            AppLocale.tag(context)
+        )
+    }.getOrNull()
 
     private suspend fun scan(): ScanResult = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()

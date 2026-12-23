@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -23,16 +24,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -69,6 +74,12 @@ class PlayerController @Inject constructor(
     /** Follows the database, so favorites and lyrics badges stay current in the queue. */
     private var tracksById: Map<Long, Track> = emptyMap()
 
+    /** The queue as it was read from the player, and for which [Timeline] and shuffle mode. */
+    private class LoadedQueue(val timeline: Timeline, val isShuffled: Boolean, val songs: QueueSongs, val playOrder: List<Int>)
+
+    private var loadedQueue: LoadedQueue? = null
+    private var queueJob: Job? = null
+
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
@@ -92,14 +103,11 @@ class PlayerController @Inject constructor(
     init {
         connect()
         scope.launch {
-            libraryRepository.knownTracks.collect { tracks ->
-                tracksById = tracks.associateBy { it.id }
-                _state.update { state ->
-                    state.copy(
-                        currentTrack = state.currentTrack?.let { tracksById[it.id] ?: it },
-                        queue = state.queue.map { tracksById[it.id] ?: it }
-                    )
-                }
+            libraryRepository.knownTracks.map { tracks -> tracks.associateBy { it.id } }.flowOn(Dispatchers.Default).collect { byId ->
+                tracksById = byId
+                val loaded = loadedQueue ?: return@collect
+                loadedQueue = LoadedQueue(loaded.timeline, loaded.isShuffled, loaded.songs.updatedWith(byId), loaded.playOrder)
+                syncStateFromController()
             }
         }
     }
@@ -141,48 +149,66 @@ class PlayerController @Inject constructor(
         }
     }
 
+    /** Only while it moves and somebody looks at it: otherwise it would keep the phone busy with the screen off. */
     private fun startPositionTicker() {
         positionTickerJob?.cancel()
         positionTickerJob = scope.launch {
-            while (isActive) {
-                val mc = controller
-                if (mc != null && mc.isPlaying) _positionMs.value = currentPositionMs()
-                delay(100L)
+            combine(
+                state.map { it.isPlaying }.distinctUntilChanged(),
+                _positionMs.subscriptionCount.map { it > 0 }.distinctUntilChanged(),
+                ::Pair
+            ).collectLatest { (isPlaying, isWatched) ->
+                if (!isWatched) return@collectLatest
+                _positionMs.value = currentPositionMs()
+                while (isPlaying && currentCoroutineContext().isActive) {
+                    delay(100L)
+                    _positionMs.value = currentPositionMs()
+                }
             }
         }
     }
 
+    /** The queue is only read again when it is another one, since it can have thousands of songs. */
     private fun syncStateFromController() {
         val mc = controller ?: return
-        scope.launch {
-            val count = mc.mediaItemCount
-            val queueTracks = mutableListOf<Track>()
-            for (i in 0 until count) {
-                val item = mc.getMediaItemAt(i)
-                val id = AutoMediaTree.extractTrackId(item.mediaId) ?: continue
-                val track = tracksById[id] ?: libraryRepository.getTrackById(id)
-                if (track != null) queueTracks.add(track)
-            }
+        val timeline = mc.currentTimeline
+        val isShuffled = mc.shuffleModeEnabled
+        loadedQueue?.takeIf { it.timeline === timeline && it.isShuffled == isShuffled }?.let { return showState(mc, it) }
 
-            val currentIndex = mc.currentMediaItemIndex.takeIf { it in queueTracks.indices } ?: -1
-            val currentTrack = if (currentIndex >= 0) queueTracks[currentIndex] else null
-
-            _positionMs.value = currentPositionMs()
-            _state.value = PlaybackUiState(
-                currentTrack = currentTrack,
-                queue = queueTracks,
-                currentIndex = currentIndex,
-                isPlaying = mc.isPlaying,
-                durationMs = mc.duration.takeIf { it > 0L } ?: (currentTrack?.durationMs ?: 0L),
-                shuffleEnabled = mc.shuffleModeEnabled,
-                repeatMode = mc.repeatMode,
-                playOrder = playOrder(mc).filter { it in queueTracks.indices },
-                // Repeating a queue of one song would only lead to itself
-                hasNext = mc.mediaItemCount > 1 && mc.hasNextMediaItem(),
-                hasPrevious = mc.mediaItemCount > 1 && mc.hasPreviousMediaItem()
-            )
+        queueJob?.cancel()
+        queueJob = scope.launch {
+            val ids = (0 until mc.mediaItemCount).map { AutoMediaTree.extractTrackId(mc.getMediaItemAt(it).mediaId) }
+            val order = playOrder(mc)
+            val unknown = ids.filterNotNull().filter { it !in tracksById }.distinct()
+            val found = if (unknown.isEmpty()) emptyMap() else libraryRepository.getTracksByIds(unknown).associateBy { it.id }
+            val loaded = LoadedQueue(timeline, isShuffled, QueueSongs.of(ids) { tracksById[it] ?: found[it] }, order)
+            loadedQueue = loaded
+            showState(mc, loaded)
         }
     }
+
+    private fun showState(mc: MediaController, loaded: LoadedQueue) {
+        val songs = loaded.songs
+        val currentIndex = songs.indexOf(mc.currentMediaItemIndex)
+        val currentTrack = songs.tracks.getOrNull(currentIndex)
+        _positionMs.value = currentPositionMs()
+        _state.value = PlaybackUiState(
+            currentTrack = currentTrack,
+            queue = songs.tracks,
+            currentIndex = currentIndex,
+            isPlaying = mc.isPlaying,
+            durationMs = mc.duration.takeIf { it > 0L } ?: (currentTrack?.durationMs ?: 0L),
+            shuffleEnabled = mc.shuffleModeEnabled,
+            repeatMode = mc.repeatMode,
+            playOrder = songs.orderOf(loaded.playOrder),
+            // Repeating a queue of one song would only lead to itself
+            hasNext = mc.mediaItemCount > 1 && mc.hasNextMediaItem(),
+            hasPrevious = mc.mediaItemCount > 1 && mc.hasPreviousMediaItem()
+        )
+    }
+
+    /** Where the song at [index] of the queue on screen is in the player. */
+    private fun playerIndexOf(index: Int): Int? = loadedQueue?.songs?.playerIndexOf(index)
 
     private fun playOrder(player: Player): List<Int> {
         val timeline = player.currentTimeline
@@ -334,8 +360,9 @@ class PlayerController @Inject constructor(
 
     fun playQueueIndex(index: Int) {
         val mc = controller ?: return
-        if (index in 0 until mc.mediaItemCount) {
-            mc.seekToDefaultPosition(index)
+        val playerIndex = playerIndexOf(index) ?: return
+        if (playerIndex in 0 until mc.mediaItemCount) {
+            mc.seekToDefaultPosition(playerIndex)
             if (mc.playbackState != Player.STATE_IDLE) return mc.play()
             val first = state.value.queue.getOrNull(index) ?: return
             whenReady(state.value.queue, first) {
@@ -347,8 +374,10 @@ class PlayerController @Inject constructor(
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val mc = controller ?: return
-        if (fromIndex in 0 until mc.mediaItemCount && toIndex in 0 until mc.mediaItemCount && fromIndex != toIndex) {
-            mc.moveMediaItem(fromIndex, toIndex)
+        val from = playerIndexOf(fromIndex) ?: return
+        val to = playerIndexOf(toIndex) ?: return
+        if (from in 0 until mc.mediaItemCount && to in 0 until mc.mediaItemCount && from != to) {
+            mc.moveMediaItem(from, to)
             syncStateFromController()
         }
     }
@@ -364,8 +393,9 @@ class PlayerController @Inject constructor(
 
     fun removeQueueItem(index: Int) {
         val mc = controller ?: return
-        if (index in 0 until mc.mediaItemCount) {
-            mc.removeMediaItem(index)
+        val playerIndex = playerIndexOf(index) ?: return
+        if (playerIndex in 0 until mc.mediaItemCount) {
+            mc.removeMediaItem(playerIndex)
             syncStateFromController()
         }
     }

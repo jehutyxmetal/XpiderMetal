@@ -18,6 +18,9 @@ import kotlin.math.roundToInt
  * The spectrum of what is heard at this moment. It comes from the player's own samples, so it needs no
  * permission to record. They reach the sink up to a second before they sound: each spectrum is kept with
  * its time until then.
+ *
+ * Nothing is analyzed while nobody is looking, but the last samples are kept: the ones that have not sounded yet are
+ * analyzed as soon as somebody looks, instead of waiting for new ones to sound.
  */
 @Singleton
 class AudioSpectrum @Inject constructor() {
@@ -84,10 +87,14 @@ class AudioSpectrum @Inject constructor() {
 @OptIn(UnstableApi::class)
 class SpectrumAudioSink(sink: AudioSink, private val spectrum: AudioSpectrum) : ForwardingAudioSink(sink) {
     private val analyzer = SpectrumAnalyzer(AudioSpectrum.BANDS)
+    private val recent = FloatArray(RECENT)
     private val window = FloatArray(SpectrumAnalyzer.WINDOW)
     private val levels = FloatArray(AudioSpectrum.BANDS)
-    private var position = 0
-    private var untilNext = HOP
+
+    /** How many samples came since the last interruption, and how many of them are analyzed. */
+    private var written = 0L
+    private var analyzed = 0L
+    private var recentRate = 0f
 
     private var encoding = C.ENCODING_INVALID
     private var channels = 0
@@ -107,7 +114,7 @@ class SpectrumAudioSink(sink: AudioSink, private val spectrum: AudioSpectrum) : 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         if (presentationTimeUs != lastTimeUs) {
             lastTimeUs = presentationTimeUs
-            if (spectrum.isWatched) analyze(buffer.duplicate().order(buffer.order()), presentationTimeUs)
+            keep(buffer.duplicate().order(buffer.order()), presentationTimeUs)
         }
         return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
@@ -129,11 +136,17 @@ class SpectrumAudioSink(sink: AudioSink, private val spectrum: AudioSpectrum) : 
 
     private fun forget() {
         lastTimeUs = C.TIME_UNSET
-        window.fill(0f)
+        restart()
         spectrum.clear()
     }
 
-    private fun analyze(buffer: ByteBuffer, timeUs: Long) {
+    private fun restart() {
+        recent.fill(0f)
+        written = 0L
+        analyzed = 0L
+    }
+
+    private fun keep(buffer: ByteBuffer, timeUs: Long) {
         val sampleBytes = when (encoding) {
             C.ENCODING_PCM_16BIT -> 2
             C.ENCODING_PCM_24BIT -> 3
@@ -144,19 +157,29 @@ class SpectrumAudioSink(sink: AudioSink, private val spectrum: AudioSpectrum) : 
         // High resolution files are brought near 48 kHz, so that every window lasts about the same
         val joined = (sampleRate / 48_000f).roundToInt().coerceAtLeast(1)
         val rate = sampleRate.toFloat() / joined
+        if (rate != recentRate) {
+            restart()
+            recentRate = rate
+        }
         val values = joined * channels
-        var read = 0
+        val before = written
         while (buffer.remaining() >= values * sampleBytes) {
             var sum = 0f
             repeat(values) { sum += sample(buffer) }
-            window[position] = sum / values
-            position = (position + 1) and (SpectrumAnalyzer.WINDOW - 1)
-            read++
-            if (--untilNext == 0) {
-                untilNext = HOP
-                analyzer.analyze(window, position, rate, levels)
-                spectrum.add(timeUs + (read * 1_000_000f / rate).toLong(), levels)
-            }
+            recent[(written++ and (RECENT - 1L)).toInt()] = sum / values
+        }
+        if (spectrum.isWatched) analyze(rate, endUs = timeUs + ((written - before) * 1_000_000.0 / rate).toLong())
+    }
+
+    /** All that is pending and still kept. [endUs] is the time of the last sample. */
+    private fun analyze(rate: Float, endUs: Long) {
+        analyzed = maxOf(analyzed, (written - (RECENT - SpectrumAnalyzer.WINDOW)) / HOP * HOP)
+        while (written - analyzed >= HOP) {
+            analyzed += HOP
+            val start = analyzed - SpectrumAnalyzer.WINDOW
+            for (index in window.indices) window[index] = recent[((start + index) and (RECENT - 1L)).toInt()]
+            analyzer.analyze(window, 0, rate, levels)
+            spectrum.add(endUs - ((written - analyzed) * 1_000_000.0 / rate).toLong(), levels)
         }
     }
 
@@ -173,5 +196,8 @@ class SpectrumAudioSink(sink: AudioSink, private val spectrum: AudioSpectrum) : 
 
     private companion object {
         const val HOP = 1024
+
+        /** A power of two. More than a second, which is as early as they come. */
+        const val RECENT = 1 shl 17
     }
 }

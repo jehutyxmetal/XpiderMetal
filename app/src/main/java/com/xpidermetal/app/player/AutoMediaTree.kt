@@ -4,11 +4,17 @@ import com.xpidermetal.app.R
 import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.SongSearch
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaConstants
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.data.repository.LibraryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,7 +55,7 @@ class AutoMediaTree @Inject constructor(
                 .setAlbumTitle(track.album)
                 .setGenre(track.genre)
                 .setTrackNumber(track.trackNumber)
-                .setArtworkUri(track.albumArtUri?.let(Uri::parse))
+                .setArtworkUri(CarCovers.uriOf(track.albumArtUri))
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
@@ -78,11 +84,13 @@ class AutoMediaTree @Inject constructor(
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
     )
 
-    suspend fun getChildren(parentId: String): List<MediaItem> = when {
+    suspend fun getChildren(parentId: String): List<MediaItem> = withContext(Dispatchers.Default) { childrenOf(parentId) }
+
+    private suspend fun childrenOf(parentId: String): List<MediaItem> = when {
         // The car shows four tabs at most, and drops the rest
         parentId == ROOT_ID -> listOf(
-            browsableItem(ALBUMS_ID, strings.get(R.string.tab_albums), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS),
-            browsableItem(ARTISTS_ID, strings.get(R.string.tab_artists), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS),
+            browsableItem(ALBUMS_ID, strings.get(R.string.tab_albums), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS, isGrid = true),
+            browsableItem(ARTISTS_ID, strings.get(R.string.tab_artists), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS, isGrid = true),
             browsableItem(PLAYLISTS_ID, strings.get(R.string.tab_playlists), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
             browsableItem(MORE_ID, strings.get(R.string.auto_tab_more), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
         )
@@ -96,7 +104,7 @@ class AutoMediaTree @Inject constructor(
                 id = "$PREFIX_ALBUM${album.id}",
                 title = album.name,
                 subtitle = album.artist,
-                artworkUri = album.albumArtUri,
+                artworkUri = CarCovers.uriOf(album.albumArtUri),
                 mediaType = MediaMetadata.MEDIA_TYPE_ALBUM
             )
         }
@@ -105,7 +113,7 @@ class AutoMediaTree @Inject constructor(
                 id = "$PREFIX_ARTIST${artist.name}",
                 title = artist.name,
                 subtitle = strings.plural(R.plurals.songs, artist.trackCount),
-                artworkUri = artist.sampleArtUri,
+                artworkUri = CarCovers.uriOf(artist.sampleArtUri),
                 mediaType = MediaMetadata.MEDIA_TYPE_ARTIST
             )
         }
@@ -165,7 +173,9 @@ class AutoMediaTree @Inject constructor(
      * The whole list of the song that was touched in the car, or what was asked for by voice.
      * Null when it is neither, like the queues that the app itself sends.
      */
-    suspend fun queueFor(requested: MediaItem): Queue? {
+    suspend fun queueFor(requested: MediaItem): Queue? = withContext(Dispatchers.Default) { findQueue(requested) }
+
+    private suspend fun findQueue(requested: MediaItem): Queue? {
         val spoken = requested.requestMetadata.searchQuery
         if (spoken != null) {
             // "Play music", without saying which
@@ -191,8 +201,9 @@ class AutoMediaTree @Inject constructor(
     private fun trackIdOf(item: MediaItem): Long? =
         item.mediaId.takeIf { it.startsWith(PREFIX_TRACK) }?.let(::extractTrackId)
 
-    suspend fun search(query: String): List<MediaItem> =
+    suspend fun search(query: String): List<MediaItem> = withContext(Dispatchers.Default) {
         searchTracks(query).map { listedTrack(it, "$PREFIX_SEARCH$query") }
+    }
 
     private suspend fun searchTracks(query: String): List<Track> {
         val text = query.trim()
@@ -203,20 +214,25 @@ class AutoMediaTree @Inject constructor(
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun browsableItem(
         id: String,
         title: String,
         mediaType: Int,
         subtitle: String? = null,
-        artworkUri: String? = null
+        artworkUri: Uri? = null,
+        /** Whether what is inside is shown as big covers. */
+        isGrid: Boolean = false
     ): MediaItem {
+        val style = if (isGrid) MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM else MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setArtworkUri(artworkUri?.let(Uri::parse))
+            .setArtworkUri(artworkUri)
             .setIsBrowsable(true)
             .setIsPlayable(false)
             .setMediaType(mediaType)
+            .setExtras(bundleOf(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE to style))
             .build()
         return MediaItem.Builder()
             .setMediaId(id)

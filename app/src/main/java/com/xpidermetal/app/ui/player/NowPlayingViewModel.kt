@@ -10,6 +10,7 @@ import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.ParsedLyrics
 import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.core.model.BackgroundSettings
 import com.xpidermetal.app.core.model.VisualizerSettings
 import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.data.jellyfin.JellyfinCatalogRepository
@@ -109,6 +110,14 @@ class NowPlayingViewModel @Inject constructor(
 
     fun setVisualizer(settings: VisualizerSettings) {
         viewModelScope.launch { settingsRepository.setVisualizer(settings) }
+    }
+
+    /** Null until it is read, so that the picture doesn't show up for a moment when it isn't wanted. */
+    val background: StateFlow<BackgroundSettings?> = settingsRepository.playerBackground
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setBackground(settings: BackgroundSettings) {
+        viewModelScope.launch { settingsRepository.setPlayerBackground(settings) }
     }
 
     private val _deletion = MutableStateFlow<SongDeletion?>(null)

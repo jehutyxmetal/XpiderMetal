@@ -1,6 +1,10 @@
 package com.xpidermetal.app
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import com.xpidermetal.app.ui.components.FileAccessDialog
+import android.provider.Settings
+import android.net.Uri
 import android.content.Intent
 import com.xpidermetal.app.core.util.AppLocale
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,9 +91,6 @@ class MainActivity : ComponentActivity() {
         if (intent.action == SongDownloadService.ACTION_SHOW) songDownloads.show()
 
         hasAudioPermissionState = hasAudioPermission()
-        if (hasAudioPermissionState) {
-            lifecycleScope.launch { libraryRepository.scanLibrary() }
-        }
 
         lifecycleScope.launch {
             settingsRepository.themeConfig.map { it.language.tag }.distinctUntilChanged().collect { tag ->
@@ -124,8 +125,22 @@ class MainActivity : ComponentActivity() {
                     playerController = playerController,
                     hasAudioPermission = hasAudioPermissionState,
                     onRequestAudioPermission = { requestRequiredPermissions() },
-                    onRequestAddSafFolder = { safTreeLauncher.launch(null) }
+                    onRequestFileAccess = ::requestFileAccess,
+                    onChooseFolder = { safTreeLauncher.launch(null) }
                 )
+
+                val hasFileAccess by libraryRepository.hasFullFileAccess.collectAsStateWithLifecycle()
+                val wasAsked by settingsRepository.wasFileAccessAsked.collectAsStateWithLifecycle(initialValue = true)
+                if (canAskForFileAccess && hasAudioPermissionState && !hasFileAccess && !wasAsked) {
+                    val onAnswer = { lifecycleScope.launch { settingsRepository.setFileAccessAsked() } }
+                    FileAccessDialog(
+                        onAllow = {
+                            onAnswer()
+                            requestFileAccess()
+                        },
+                        onDismiss = { onAnswer() }
+                    )
+                }
             }
         }
     }
@@ -139,6 +154,30 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         jellyfinCatalog.syncIfStale()
+        val couldWrite = libraryRepository.hasFullFileAccess.value
+        libraryRepository.refreshFullFileAccess()
+        // Now the .lrc files next to the songs can be seen too
+        val isFirstTime = !couldWrite && libraryRepository.hasFullFileAccess.value
+        if (hasAudioPermission()) {
+            lifecycleScope.launch { if (isFirstTime) libraryRepository.scanLibrary() else libraryRepository.scanIfChanged() }
+        }
+    }
+
+    private val canAskForFileAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+    /** It is a screen of the settings of Android. Before Android 11 there isn't one, and a folder is chosen instead. */
+    private fun requestFileAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return safTreeLauncher.launch(null)
+        val ofThisApp = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null))
+        try {
+            startActivity(ofThisApp)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            } catch (_: ActivityNotFoundException) {
+                safTreeLauncher.launch(null)
+            }
+        }
     }
 
     private fun requiredAudioPermission(): String =

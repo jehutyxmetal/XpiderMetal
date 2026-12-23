@@ -3,6 +3,8 @@ package com.xpidermetal.app.ui.lyrics
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,8 @@ import com.xpidermetal.app.ui.player.ServerLyricsState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
+internal val LyricsCorner = 16.dp
+
 /**
  * Interactive karaoke lyrics viewer for NowPlayingScreen:
  * - Auto-scroll centering the active line (pauses briefly when user manually scrolls)
@@ -85,6 +90,8 @@ fun SyncedLyricsViewer(
     serverLyrics: ServerLyricsState,
     onRetry: () -> Unit,
     positionMs: StateFlow<Long>,
+    /** Not limited to how often [positionMs] changes. */
+    exactPositionMs: () -> Long,
     onSeekTo: (Long) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenEditor: () -> Unit,
@@ -101,7 +108,7 @@ fun SyncedLyricsViewer(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(LyricsCorner),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         modifier = modifier.fillMaxSize()
     ) {
@@ -164,7 +171,10 @@ fun SyncedLyricsViewer(
         }
 
         // Derived, so that a position tick only recomposes when the line actually changes
-        val position = positionMs.collectAsStateWithLifecycle()
+        val currentExactPosition by rememberUpdatedState(exactPositionMs)
+        val position = remember(positionMs, effectiveLines) {
+            lyricsPosition(positionMs, effectiveLines) { currentExactPosition() }
+        }.collectAsStateWithLifecycle(positionMs.value)
         val activeIndex by remember(effectiveLines, parsedLyrics.isSynced) {
             derivedStateOf {
                 if (parsedLyrics.isSynced) LrcParser.findActiveLineIndex(effectiveLines, position.value) else -1
@@ -303,6 +313,8 @@ private fun KaraokeLineItem(
             isPast -> pastColor
             else -> upcomingColor
         },
+        // It lights up at once, so as not to be seen after it is heard, and only fades when it is over
+        animationSpec = if (isCurrent) snap() else spring(),
         label = "karaokeLineColor"
     )
 

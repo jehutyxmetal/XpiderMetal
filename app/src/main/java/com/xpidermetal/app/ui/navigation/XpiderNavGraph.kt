@@ -132,7 +132,8 @@ fun XpiderNavGraph(
     playerController: PlayerController,
     hasAudioPermission: Boolean,
     onRequestAudioPermission: () -> Unit,
-    onRequestAddSafFolder: () -> Unit
+    onRequestFileAccess: () -> Unit,
+    onChooseFolder: () -> Unit
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -284,7 +285,8 @@ fun XpiderNavGraph(
                     SettingsSectionScreen(
                         section = section,
                         viewModel = vm,
-                        onRequestAddSafFolder = onRequestAddSafFolder,
+                        onRequestFileAccess = onRequestFileAccess,
+                        onRequestAddSafFolder = onChooseFolder,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -303,7 +305,7 @@ fun XpiderNavGraph(
                         onOpenSleep = openSleep,
                         onUploadLyrics = { track -> uploadVm.open(listOf(track)) },
                         onDownloadSong = { track -> songDownloads.download(listOf(track)) },
-                        onRequestAddSafFolder = onRequestAddSafFolder,
+                        onRequestAddSafFolder = onRequestFileAccess,
                         savedLyricsMessage = savedLyrics,
                         onSavedLyricsShown = { entry.savedStateHandle[SAVED_LYRICS] = null }
                     )
@@ -372,7 +374,7 @@ fun XpiderNavGraph(
                     TagEditorScreen(
                         viewModel = vm,
                         onBack = { navController.popBackStack() },
-                        onAuthorizeFolder = onRequestAddSafFolder
+                        onAuthorizeFolder = onRequestFileAccess
                     )
                 }
                 composable(Routes.STATS) {
@@ -401,7 +403,7 @@ fun XpiderNavGraph(
                         viewModel = lyricsVm,
                         onBack = { navController.popBackStack() },
                         onOpenWebBrowser = { id -> navController.navigate(Routes.lyricsBrowser(id)) },
-                        onRequestAddSafFolder = onRequestAddSafFolder
+                        onRequestAddSafFolder = onRequestFileAccess
                     )
                 }
                 composable(
@@ -413,7 +415,7 @@ fun XpiderNavGraph(
                         trackId = trackId,
                         viewModel = lyricsVm,
                         onBack = { navController.popBackStack() },
-                        onRequestAddSafFolder = onRequestAddSafFolder
+                        onRequestAddSafFolder = onRequestFileAccess
                     )
                 }
                 composable(
@@ -427,7 +429,7 @@ fun XpiderNavGraph(
                         trackId = trackId,
                         viewModel = editorVm,
                         onBack = { navController.popBackStack() },
-                        onRequestAddSafFolder = onRequestAddSafFolder,
+                        onRequestAddSafFolder = onRequestFileAccess,
                         onOpenAiSettings = {
                             navController.navigate(Routes.settingsSection(SettingsSection.AI_SYNC)) { launchSingleTop = true }
                         }
@@ -464,7 +466,7 @@ fun XpiderNavGraph(
 
     songDownloadState?.takeIf { !it.isHidden }?.let { SongDownloadDialog(it, songDownloads) }
 
-    organizeState?.let { OrganizeDialog(it, organizer, authorizedFolders, onAuthorizeFolder = onRequestAddSafFolder) }
+    organizeState?.let { OrganizeDialog(it, organizer, authorizedFolders, onAuthorizeFolder = onRequestFileAccess) }
 
     uploadState?.let { st ->
         LyricsUploadDialog(
@@ -486,7 +488,7 @@ fun XpiderNavGraph(
                 lyricsVm.dismissAlbumDownload()
                 navController.navigate(Routes.lyricsSearch(trackId))
             },
-            onRequestAddSafFolder = onRequestAddSafFolder
+            onRequestAddSafFolder = onRequestFileAccess
         )
     }
 }

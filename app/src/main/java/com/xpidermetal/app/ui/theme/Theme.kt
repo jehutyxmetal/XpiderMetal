@@ -32,7 +32,7 @@ import com.xpidermetal.app.core.model.ThemeMode
 private val NothingRed = Color(0xFFD71921)
 
 /** OLED black with white data: an instrument panel in a dark room. */
-private val NothingDarkScheme = darkColorScheme(
+internal val NothingDarkScheme = darkColorScheme(
     primary = Color.White,
     onPrimary = Color.Black,
     primaryContainer = Color(0xFF1A1A1A),

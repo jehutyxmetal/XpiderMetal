@@ -116,6 +116,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenSection: (SettingsSection
 fun SettingsSectionScreen(
     section: SettingsSection,
     viewModel: SettingsViewModel,
+    onRequestFileAccess: () -> Unit,
     onRequestAddSafFolder: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -167,7 +168,7 @@ fun SettingsSectionScreen(
                     val font by viewModel.lyricsFont.collectAsStateWithLifecycle()
                     LyricsFontPicker(selected = font, sample = stringResource(R.string.lyrics_font_sample), onSelect = viewModel::setLyricsFont)
                 }
-                SettingsSection.FOLDERS -> FolderSettings(viewModel, onRequestAddSafFolder)
+                SettingsSection.FOLDERS -> FolderSettings(viewModel, onRequestFileAccess, onRequestAddSafFolder)
                 SettingsSection.JELLYFIN -> JellyfinSettings()
                 SettingsSection.LYRICS -> LyricsSettingsContent(viewModel)
                 SettingsSection.AI_SYNC -> {
@@ -220,7 +221,8 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
         }
         SettingsSection.FOLDERS -> {
             val folders by viewModel.safFolders.collectAsStateWithLifecycle()
-            pluralStringResource(R.plurals.folders, folders.size, folders.size)
+            val hasFullAccess by viewModel.hasFullFileAccess.collectAsStateWithLifecycle()
+            if (hasFullAccess) stringResource(R.string.file_access_on) else pluralStringResource(R.plurals.folders, folders.size, folders.size)
         }
         SettingsSection.JELLYFIN -> {
             val account by viewModel.jellyfinAccount.collectAsStateWithLifecycle()

@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -21,6 +22,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+
+        // Shown in the list of components of the About screen
+        mapOf(
+            "KOTLIN" to libs.versions.kotlin,
+            "COROUTINES" to libs.versions.coroutines,
+            "SERIALIZATION" to libs.versions.serialization,
+            "COMPOSE_BOM" to libs.versions.composeBom,
+            "MEDIA3" to libs.versions.media3,
+            "ROOM" to libs.versions.room,
+            "HILT" to libs.versions.hilt,
+            "COIL" to libs.versions.coil,
+            "OKHTTP" to libs.versions.okhttp,
+            "JSOUP" to libs.versions.jsoup,
+            "JAUDIOTAGGER" to libs.versions.jaudiotagger,
+            "ONNXRUNTIME" to libs.versions.onnxruntime,
+            "JSCH" to libs.versions.jsch,
+            "BOUNCYCASTLE" to libs.versions.bouncycastle
+        ).forEach { (name, version) ->
+            buildConfigField("String", "VERSION_$name", "\"${version.get()}\"")
         }
     }
 
@@ -45,7 +66,8 @@ android {
         abi {
             isEnable = gradle.startParameter.taskNames.any { it.contains("assembleRelease", ignoreCase = true) }
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            // No phone has x86, and an emulator can use the debug APK
+            include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = true
         }
     }
@@ -69,6 +91,13 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/versions/*/OSGI-INF/MANIFEST.MF"
         }
+    }
+}
+
+// The splits don't take them out of the universal APK
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
     }
 }
 
@@ -135,4 +164,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
 
     debugImplementation(libs.androidx.ui.tooling)
+
+    // What to compile when it is installed, see the baselineprofile module
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 }

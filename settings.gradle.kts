@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "XpiderMetal"
-include(":app")
+include(":app", ":baselineprofile")

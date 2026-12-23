@@ -129,6 +129,14 @@ object LrcParser {
         return active
     }
 
+    /** When the next line or word begins after [positionMs], or null if there are no more. */
+    fun nextChangeAfter(lines: List<LrcLine>, positionMs: Long): Long? {
+        val active = findActiveLineIndex(lines, positionMs)
+        val nextWord = lines.getOrNull(active)?.words?.firstOrNull { it.timestampMs > positionMs }?.timestampMs
+        val nextLine = lines.getOrNull(active + 1)?.timestampMs?.takeIf { it > positionMs }
+        return listOfNotNull(nextWord, nextLine).minOrNull()
+    }
+
     /**
      * Returns the index of the currently active word inside an Enhanced LRC line, or -1 if none.
      */

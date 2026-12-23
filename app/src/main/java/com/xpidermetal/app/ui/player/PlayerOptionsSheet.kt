@@ -59,6 +59,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.BackgroundEffect
+import com.xpidermetal.app.core.model.BackgroundSettings
 import com.xpidermetal.app.core.model.FrameStyle
 import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.VisualizerSettings
@@ -76,6 +78,9 @@ internal fun PlayerOptionsSheet(
     onSelectEffect: (ProgressEffect) -> Unit,
     visualizer: VisualizerSettings,
     onChangeVisualizer: (VisualizerSettings) -> Unit,
+    albumArtUri: String?,
+    background: BackgroundSettings,
+    onChangeBackground: (BackgroundSettings) -> Unit,
     /** Null for a song that is not on this phone. */
     onDeleteSong: (() -> Unit)?,
     onDismiss: () -> Unit
@@ -90,6 +95,20 @@ internal fun PlayerOptionsSheet(
                 .navigationBarsPadding()
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
         ) {
+            SectionTitle(R.string.player_background)
+            StylePicker(BackgroundEffect.entries, background.effect, BackgroundEffect::label, {
+                onChangeBackground(background.copy(effect = it))
+            }) { option ->
+                // Clearer than behind the text, to tell them apart in such a small place
+                PlayerBackground(albumArtUri, background.copy(effect = option, visibility = 0.6f))
+            }
+            if (background.effect.showsPicture) {
+                Spacer(Modifier.height(8.dp))
+                PercentSlider(R.string.background_visibility, background.visibility, BackgroundSettings.VISIBILITIES) {
+                    onChangeBackground(background.copy(visibility = it))
+                }
+            }
+            Spacer(Modifier.height(24.dp))
             SectionTitle(R.string.cover_frame)
             FramePicker(visualizer.frame) { onChangeVisualizer(visualizer.copy(frame = it)) }
             Spacer(Modifier.height(24.dp))

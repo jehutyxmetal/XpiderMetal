@@ -25,7 +25,7 @@
 
     <!-- Permissions & Scanning -->
     <string name="permission_title">Access your local library</string>
-    <string name="permission_desc">Jehuty XpiderMetal Player needs permission to read your local music (MP3, FLAC, M4A, OGG/Opus). To save .lrc files or embed lyrics you can also authorize your folders via SAF.</string>
+    <string name="permission_desc">Jehuty XpiderMetal Player needs permission to read your local music (MP3, FLAC, M4A, OGG/Opus). To save lyrics and tags it asks for access to the files afterwards.</string>
     <string name="permission_grant">Grant audio permission</string>
     <string name="scan_library">Scan library</string>
     <string name="scanning">Scanning…</string>
@@ -57,7 +57,7 @@
     <string name="theme_metal_dark">Fixed Metal Dark</string>
     <string name="theme_custom">Custom Theme</string>
     <string name="settings_saf_add">Authorize music folder</string>
-    <string name="settings_saf_desc">Required on Android 10+ (Play Store) to write .lrc files and embed lyrics into your tracks without repeated confirmation prompts.</string>
+    <string name="settings_saf_desc">Without access to all the files, the app can only save lyrics and tags in the folders that you choose here.</string>
     <string name="settings_language">Language</string>
     <string name="create_playlist">New playlist</string>
 
@@ -108,7 +108,7 @@
     <string name="end_of_track_short">End of track</string>
     <string name="timer_remaining">Timer %1$s</string>
     <string name="nothing_playing">Choose a song from your library</string>
-    <string name="saf_missing_for_folder">SAF permission is missing for \'%1$s\'. Authorize it in Settings.</string>
+    <string name="saf_missing_for_folder">There is no permission to save in \'%1$s\'. Allow it in Settings, Folders.</string>
     <string name="no_lyrics_yet">This song has no saved lyrics yet.</string>
     <string name="write_lyrics_manually">Write or paste them</string>
     <string name="source_web_browser">Web browser</string>
@@ -138,7 +138,7 @@
     <string name="album_download_title">Download lyrics: %1$s</string>
     <string name="album_skip_note">Tracks that already have synced lyrics are skipped.</string>
     <string name="album_upgrade_plain">Upgrade plain-text lyrics</string>
-    <string name="album_authorize_saf">Authorize SAF folder to save</string>
+    <string name="album_authorize_saf">Allow access to the files to save</string>
     <string name="album_manual">Manual ›</string>
     <string name="album_start">Start (%1$s)</string>
     <string name="album_pending">Pending</string>
@@ -303,7 +303,7 @@
     <string name="settings_tabs">Library tabs</string>
     <string name="settings_tabs_desc">Drag to reorder them. Switch off the ones you don\'t use.</string>
     <string name="reorder_tab">Reorder %1$s</string>
-    <string name="settings_folders">Folders</string>
+    <string name="settings_folders">Folders and scan</string>
     <string name="settings_lyrics">Search and saving</string>
     <string name="settings_lyrics_summary">Where they are saved, websites, keys</string>
     <string name="settings_lyrics_sites">Lyrics websites</string>
@@ -318,6 +318,13 @@
     <string name="settings_group_app">App</string>
     <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
+    <string name="about_components">Components used</string>
+    <string name="about_components_desc">Tap one to read its license.</string>
+    <string name="component_website">Website</string>
+    <string name="component_terms">Read the terms</string>
+    <string name="component_terms_online">Its terms of use are on the website of its author.</string>
+    <string name="component_androidx">Other AndroidX libraries</string>
+    <string name="component_downloaded">Only if you download it</string>
 
     <!-- Player and band information -->
     <string name="eq_off">Off</string>
@@ -576,7 +583,7 @@
     <string name="lyrics_minimize">Back to the player</string>
     <string name="tags_edit">Edit tags</string>
     <string name="tags_unreadable">The file of this song can\'t be read.</string>
-    <string name="tags_needs_folder">Authorize the folder “%1$s”, or the one it is in, to change its files.</string>
+    <string name="tags_needs_folder">Allow access to the files to change those of “%1$s”.</string>
     <string name="tags_album_artist">Album artist</string>
     <string name="tags_saving">Saving the tags…</string>
     <string name="tags_saved">Tags saved.</string>
@@ -649,6 +656,14 @@
     <string name="frame_gradient">Gradient</string>
     <string name="frame_spikes">Spikes</string>
     <string name="frame_rings">Rings</string>
+    <string name="player_background">Background</string>
+    <string name="background_picture">Picture</string>
+    <string name="background_blur">Blur</string>
+    <string name="background_monochrome">Black and white</string>
+    <string name="background_fade">Fade</string>
+    <string name="background_color">Solid color</string>
+    <string name="background_none">No picture</string>
+    <string name="background_visibility">Visible</string>
     <string name="visualizer">Visualizer</string>
     <string name="visualizer_matrix">Dot matrix</string>
     <string name="visualizer_mirror">Mirror</string>
@@ -737,9 +752,9 @@
     <string name="lyrics_is_plain">Not synced</string>
     <string name="lyrics_other_length">from another version (%1$s)</string>
     <string name="lyrics_saved">Lyrics saved.</string>
-    <string name="lyrics_folder_title">Allow the music folder</string>
-    <string name="lyrics_folder_desc">Android needs you to choose the folder «%1$s» once. The lyrics are saved right after.</string>
-    <string name="lyrics_folder_choose">Choose folder</string>
+    <string name="lyrics_folder_title">Allow access to the files</string>
+    <string name="lyrics_folder_desc">Android needs you to allow it so that the app can save in «%1$s». The lyrics are saved right after.</string>
+    <string name="lyrics_folder_choose">Allow</string>
     <string name="lyrics_options">Lyrics options</string>
     <string name="lyrics_adjust_timing">Adjust timing</string>
     <string name="lyrics_edit_or_sync">Edit or sync</string>
@@ -792,4 +807,12 @@
     <string name="album_type">Type</string>
     <string name="album_released">Released</string>
     <string name="album_songs">Songs</string>
+
+    <string name="file_access_title">Access to all the files</string>
+    <string name="file_access_desc">It lets the app save lyrics and tags in any folder without asking each time. Turn on the switch on the next screen and come back.</string>
+    <string name="file_access_allow">Allow access to the files</string>
+    <string name="file_access_later">Not now</string>
+    <string name="file_access_on">Access to all the files allowed</string>
+    <string name="file_access_change">Change in Android</string>
+    <string name="scan_desc">The library updates itself when there are new songs. If one is missing, scan it here.</string>
 </resources>

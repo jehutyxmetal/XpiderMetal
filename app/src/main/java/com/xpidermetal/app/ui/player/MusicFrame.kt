@@ -16,9 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shader
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.SweepGradientShader
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +86,14 @@ internal fun DrawScope.drawCoverFrame(frame: CoverFrame, style: FrameStyle, widt
     val colors = frame.colors
     val brush = if (colors.size == 1) SolidColor(colors.single()) else turningGradient(colors, frame.degrees)
     drawFrameStyle(style, frame.levels, brush, width, corner)
+}
+
+/** The same around something that is see-through, so nothing is drawn under it. */
+internal fun DrawScope.drawHollowFrame(frame: CoverFrame, style: FrameStyle, width: Float, corner: Float) {
+    val inside = Path().apply {
+        addRoundRect(RoundRect(Rect(Offset.Zero, size).deflate(width), CornerRadius(corner)))
+    }
+    clipPath(inside, ClipOp.Difference) { drawCoverFrame(frame, style, width, corner) }
 }
 
 /** Around the center and closed with the first color, so that the turn has no seam. */
@@ -233,19 +245,25 @@ internal class FrameOutline(private val width: Float, private val height: Float,
 
 /**
  * Unless [style] is the plain one, the colors of the cover turn around it, faster with the bass, and move on with
- * each beat. While paused it comes to rest in the secondary color.
+ * each beat. While paused it comes to rest in the secondary color. Nothing moves unless it [isShown].
  */
 @Composable
-internal fun rememberCoverFrame(albumArtUri: String?, spectrum: AudioSpectrum, isPlaying: Boolean, style: FrameStyle): CoverFrame {
+internal fun rememberCoverFrame(
+    albumArtUri: String?,
+    spectrum: AudioSpectrum,
+    isPlaying: Boolean,
+    style: FrameStyle,
+    isShown: Boolean
+): CoverFrame {
     val context = LocalContext.current.applicationContext
     val fallback = MaterialTheme.colorScheme.outline
-    val colors by produceState<List<Color>>(emptyList(), albumArtUri) {
+    val colors by produceState(AlbumArtPaletteExtractor.lastColorsOf(albumArtUri), albumArtUri) {
         value = AlbumArtPaletteExtractor.extractAll(context, albumArtUri)
     }
     val still = colors.firstOrNull()?.visibleAsFrame(0.4f) ?: fallback
     val steps = remember(colors, still) { musicColors(colors).ifEmpty { listOf(still) } }
     val frame = remember { CoverFrame(still) }
-    val followsMusic = style != FrameStyle.PLAIN
+    val followsMusic = isShown && style != FrameStyle.PLAIN
 
     if (followsMusic) {
         LifecycleStartEffect(spectrum) {

@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.settings
 
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -229,10 +230,40 @@ internal fun LanguageSettings(viewModel: SettingsViewModel) {
 }
 
 @Composable
-internal fun FolderSettings(viewModel: SettingsViewModel, onRequestAddSafFolder: () -> Unit) {
+internal fun FolderSettings(viewModel: SettingsViewModel, onRequestFileAccess: () -> Unit, onRequestAddSafFolder: () -> Unit) {
     val safFolders by viewModel.safFolders.collectAsStateWithLifecycle()
+    val hasFullAccess by viewModel.hasFullFileAccess.collectAsStateWithLifecycle()
+    val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val scanMessage by viewModel.scanMessage.collectAsStateWithLifecycle()
 
     Column {
+        Text(
+            text = stringResource(R.string.scan_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = viewModel::scanLibrary, enabled = !isScanning) {
+            Text(stringResource(if (isScanning) R.string.scanning else R.string.scan_library))
+        }
+        scanMessage?.let {
+            Text(text = it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(24.dp))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Text(
+                text = stringResource(if (hasFullAccess) R.string.file_access_on else R.string.file_access_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            if (hasFullAccess) {
+                OutlinedButton(onClick = onRequestFileAccess) { Text(stringResource(R.string.file_access_change)) }
+            } else {
+                Button(onClick = onRequestFileAccess) { Text(stringResource(R.string.file_access_allow)) }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
         Text(
             text = stringResource(R.string.settings_saf_desc),
             style = MaterialTheme.typography.bodyMedium,
@@ -594,6 +625,8 @@ internal fun AboutContent() {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(Modifier.height(24.dp))
+        ComponentList()
     }
 }
 

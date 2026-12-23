@@ -18,6 +18,7 @@ import com.xpidermetal.app.core.util.FolderVisibility
 import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
+import com.xpidermetal.app.data.scanner.ManualScan
 import com.xpidermetal.app.data.scanner.SafFolderManager
 import com.xpidermetal.app.data.sftp.SftpRepository
 import com.xpidermetal.app.player.PlayerController
@@ -132,7 +133,8 @@ class LibraryViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val strings: AppStrings,
     sftpRepository: SftpRepository,
-    val playerController: PlayerController
+    val playerController: PlayerController,
+    private val manualScan: ManualScan
 ) : ViewModel() {
 
     val canUploadSongs: StateFlow<Boolean> = sftpRepository.canUpload
@@ -352,22 +354,7 @@ class LibraryViewModel @Inject constructor(
         if (isScanning.value) return
         viewModelScope.launch {
             isScanning.value = true
-            runCatching { libraryRepository.scanLibrary() }
-                .onSuccess { res ->
-                    lastScanMessage.value = if (res.totalTracks == 0 && libraryRepository.allTracks.first().isNotEmpty()) {
-                        strings.get(R.string.scan_found_nothing)
-                    } else {
-                        strings.get(
-                            R.string.scan_result,
-                            strings.plural(R.plurals.songs, res.totalTracks),
-                            res.withLrcFiles,
-                            res.durationMs
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    lastScanMessage.value = strings.get(R.string.scan_error, err.localizedMessage.orEmpty())
-                }
+            lastScanMessage.value = manualScan.run()
             isScanning.value = false
         }
     }
@@ -386,7 +373,7 @@ class LibraryViewModel @Inject constructor(
             lastScanMessage.value = scan.fold(
                 onSuccess = {
                     val root = SafFolderManager.normalizePath(folder.relativePathHint)
-                    val count = libraryRepository.allTracks.first()
+                    val count = libraryRepository.readAllTracks()
                         .count { !it.isRemote && FolderVisibility.isInside(it.folderPath, root) }
                     strings.get(R.string.folder_added, folder.displayName, strings.plural(R.plurals.songs, count))
                 },

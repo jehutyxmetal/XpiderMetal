@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Play Store compliant storage permissions: MediaStore read + SAF for write -->
+    <!-- To save lyrics and tags in any folder. The user allows it in the settings of Android, and without it chooses
+         the folders. Google Play only accepts it for some kinds of apps -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <!-- To read the music -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -80,6 +87,12 @@
             android:name=".data.download.SongDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- The covers of the lists in the car. Only Android Auto is let in, see CarCovers -->
+        <provider
+            android:name=".player.CarCoverProvider"
+            android:authorities="${applicationId}.covers"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- The picture of a song that is shared with another app -->
         <provider
             android:name="androidx.core.content.FileProvider"

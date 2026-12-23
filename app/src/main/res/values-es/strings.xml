@@ -25,7 +25,7 @@
 
     <!-- Permissions & Scanning -->
     <string name="permission_title">Acceso a tu biblioteca local</string>
-    <string name="permission_desc">Jehuty XpiderMetal Player necesita permiso para leer tu música local (MP3, FLAC, M4A, OGG/Opus). Para guardar archivos .lrc o incrustar letras también puedes autorizar tus carpetas con SAF.</string>
+    <string name="permission_desc">Jehuty XpiderMetal Player necesita permiso para leer tu música local (MP3, FLAC, M4A, OGG/Opus). Para guardar letras y etiquetas pide después el acceso a los archivos.</string>
     <string name="permission_grant">Conceder permiso de audio</string>
     <string name="scan_library">Escanear biblioteca</string>
     <string name="scanning">Escaneando…</string>
@@ -57,7 +57,7 @@
     <string name="theme_metal_dark">Oscuro Metálico Fijo</string>
     <string name="theme_custom">Tema Personalizado</string>
     <string name="settings_saf_add">Autorizar carpeta de música</string>
-    <string name="settings_saf_desc">Necesario en Android 10+ (Play Store) para escribir archivos .lrc e incrustar letras en tus pistas sin pedir permiso en cada archivo.</string>
+    <string name="settings_saf_desc">Sin acceso a todos los archivos, la app solo puede guardar letras y etiquetas en las carpetas que elijas aquí.</string>
     <string name="settings_language">Idioma</string>
     <string name="create_playlist">Nueva playlist</string>
 
@@ -108,7 +108,7 @@
     <string name="end_of_track_short">Fin de pista</string>
     <string name="timer_remaining">Timer %1$s</string>
     <string name="nothing_playing">Selecciona una canción de tu biblioteca</string>
-    <string name="saf_missing_for_folder">Falta permiso SAF para \'%1$s\'. Autorízalo en Ajustes.</string>
+    <string name="saf_missing_for_folder">No hay permiso para guardar en \'%1$s\'. Permítelo en Ajustes, Carpetas.</string>
     <string name="no_lyrics_yet">Esta canción aún no tiene letra guardada.</string>
     <string name="write_lyrics_manually">Escribirla o pegarla</string>
     <string name="source_web_browser">Navegador web</string>
@@ -138,7 +138,7 @@
     <string name="album_download_title">Descargar letras: %1$s</string>
     <string name="album_skip_note">Las pistas que ya tienen letra sincronizada se omitirán automáticamente.</string>
     <string name="album_upgrade_plain">Actualizar las de solo texto plano</string>
-    <string name="album_authorize_saf">Autorizar carpeta SAF para guardar</string>
+    <string name="album_authorize_saf">Permitir el acceso a los archivos para guardar</string>
     <string name="album_manual">Manual ›</string>
     <string name="album_start">Iniciar (%1$s)</string>
     <string name="album_pending">Pendiente</string>
@@ -303,7 +303,7 @@
     <string name="settings_tabs">Pestañas de la biblioteca</string>
     <string name="settings_tabs_desc">Arrástralas para cambiar el orden. Apaga las que no uses.</string>
     <string name="reorder_tab">Reordenar %1$s</string>
-    <string name="settings_folders">Carpetas</string>
+    <string name="settings_folders">Carpetas y escaneo</string>
     <string name="settings_lyrics">Búsqueda y guardado</string>
     <string name="settings_lyrics_summary">Dónde se guarda, sitios web, claves</string>
     <string name="settings_lyrics_sites">Sitios web de letras</string>
@@ -318,6 +318,13 @@
     <string name="settings_group_app">Aplicación</string>
     <string name="settings_about">Acerca de</string>
     <string name="about_version">Versión %1$s</string>
+    <string name="about_components">Componentes utilizados</string>
+    <string name="about_components_desc">Toca uno para leer su licencia.</string>
+    <string name="component_website">Sitio web</string>
+    <string name="component_terms">Leer los términos</string>
+    <string name="component_terms_online">Sus términos de uso están en la web de su autor.</string>
+    <string name="component_androidx">Otras bibliotecas AndroidX</string>
+    <string name="component_downloaded">Solo si lo descargas</string>
 
     <!-- Player and band information -->
     <string name="eq_off">Desactivado</string>
@@ -575,7 +582,7 @@
     <string name="lyrics_minimize">Volver al reproductor</string>
     <string name="tags_edit">Editar tags</string>
     <string name="tags_unreadable">No se puede leer el archivo de esta canción.</string>
-    <string name="tags_needs_folder">Autoriza la carpeta «%1$s», o la que la contiene, para cambiar sus archivos.</string>
+    <string name="tags_needs_folder">Permite el acceso a los archivos para cambiar los de «%1$s».</string>
     <string name="tags_album_artist">Artista del álbum</string>
     <string name="tags_saving">Guardando las etiquetas…</string>
     <string name="tags_saved">Tags guardados.</string>
@@ -648,6 +655,14 @@
     <string name="frame_gradient">Gradiente</string>
     <string name="frame_spikes">Picos</string>
     <string name="frame_rings">Anillos</string>
+    <string name="player_background">Fondo</string>
+    <string name="background_picture">Imagen</string>
+    <string name="background_blur">Desenfoque</string>
+    <string name="background_monochrome">Blanco y negro</string>
+    <string name="background_fade">Degradado</string>
+    <string name="background_color">Color liso</string>
+    <string name="background_none">Sin imagen</string>
+    <string name="background_visibility">Visible</string>
     <string name="visualizer">Visualizador</string>
     <string name="visualizer_matrix">Matriz</string>
     <string name="visualizer_mirror">Espejo</string>
@@ -736,9 +751,9 @@
     <string name="lyrics_is_plain">Sin sincronizar</string>
     <string name="lyrics_other_length">de otra versión (%1$s)</string>
     <string name="lyrics_saved">Letra guardada.</string>
-    <string name="lyrics_folder_title">Permite la carpeta de música</string>
-    <string name="lyrics_folder_desc">Android necesita que elijas la carpeta «%1$s» una sola vez. La letra se guarda justo después.</string>
-    <string name="lyrics_folder_choose">Elegir carpeta</string>
+    <string name="lyrics_folder_title">Permite el acceso a los archivos</string>
+    <string name="lyrics_folder_desc">Android necesita que lo permitas para que la app pueda guardar en «%1$s». La letra se guarda justo después.</string>
+    <string name="lyrics_folder_choose">Permitir</string>
     <string name="lyrics_options">Opciones de la letra</string>
     <string name="lyrics_adjust_timing">Ajustar el tiempo</string>
     <string name="lyrics_edit_or_sync">Editar o sincronizar</string>
@@ -791,4 +806,12 @@
     <string name="album_type">Tipo</string>
     <string name="album_released">Publicado</string>
     <string name="album_songs">Canciones</string>
+
+    <string name="file_access_title">Acceso a todos los archivos</string>
+    <string name="file_access_desc">Permite que la app guarde letras y etiquetas en cualquier carpeta sin preguntar cada vez. Activa el interruptor en la pantalla siguiente y vuelve.</string>
+    <string name="file_access_allow">Permitir el acceso a los archivos</string>
+    <string name="file_access_later">Ahora no</string>
+    <string name="file_access_on">Acceso a todos los archivos permitido</string>
+    <string name="file_access_change">Cambiar en Android</string>
+    <string name="scan_desc">La biblioteca se actualiza sola cuando hay canciones nuevas. Si falta alguna, escanéala aquí.</string>
 </resources>

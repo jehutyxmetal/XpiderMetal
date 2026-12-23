@@ -99,7 +99,7 @@ fun OrganizeDialog(state: OrganizeState, organizer: FileOrganizer, authorizedFol
                 state.step == OrganizeStep.DONE -> TextButton(onClick = organizer::close) { Text(stringResource(R.string.close)) }
                 state.step != OrganizeStep.REVIEW -> Unit
                 state.missingPermission != null ->
-                    Button(onClick = onAuthorizeFolder) { Text(stringResource(R.string.settings_saf_add)) }
+                    Button(onClick = onAuthorizeFolder) { Text(stringResource(R.string.file_access_allow)) }
                 else -> Button(onClick = organizer::start, enabled = state.pending.isNotEmpty()) {
                     Text(stringResource(if (state.isRename) R.string.rename_start else R.string.restructure_start, state.pending.size))
                 }

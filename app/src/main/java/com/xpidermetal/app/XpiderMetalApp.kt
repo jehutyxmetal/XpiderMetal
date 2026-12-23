@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.xpidermetal.app.data.jellyfin.JellyfinHttp
+import com.xpidermetal.app.data.scanner.LibraryWatcher
 import com.xpidermetal.app.data.tags.AudioFileWriter
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -17,6 +18,7 @@ import javax.inject.Inject
 class XpiderMetalApp : Application(), ImageLoaderFactory {
 
     @Inject lateinit var audioFileWriter: AudioFileWriter
+    @Inject lateinit var libraryWatcher: Lazy<LibraryWatcher>
     @Inject lateinit var jellyfinHttp: Lazy<JellyfinHttp>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -28,5 +30,6 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         appScope.launch { runCatching { audioFileWriter.recoverInterrupted() } }
+        appScope.launch { libraryWatcher.get().watch() }
     }
 }
