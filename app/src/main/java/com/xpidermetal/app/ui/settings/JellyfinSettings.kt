@@ -151,6 +151,13 @@ private fun SignedInAccount(
     PermissionRow(stringResource(R.string.jellyfin_perm_download), permissions.canDownload)
     PermissionRow(stringResource(R.string.jellyfin_perm_lyrics), permissions.canManageLyrics)
     PermissionRow(stringResource(R.string.jellyfin_perm_admin), permissions.isAdministrator)
+    if (!permissions.canManageLyrics) {
+        Text(
+            text = stringResource(R.string.jellyfin_perm_lyrics_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onRefresh, enabled = !isBusy) { Text(stringResource(R.string.jellyfin_refresh)) }

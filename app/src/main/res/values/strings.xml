@@ -474,7 +474,7 @@
     <string name="jellyfin_streaming">Streaming from Jellyfin</string>
     <string name="jellyfin_icon_remote">Only in Jellyfin</string>
     <string name="jellyfin_match_remote">Only there: it plays through the network</string>
-    <string name="no_lyrics_remote">The lyrics of songs that are only in Jellyfin are not available yet.</string>
+    <string name="no_lyrics_remote">This song has no lyrics in Jellyfin.</string>
     <string name="play_error">This song could not be played.</string>
     <string name="play_error_network">Your Jellyfin server does not answer. Check your network.</string>
     <string name="stream_quality_title">Quality away from home</string>
@@ -494,4 +494,39 @@
     <string name="jellyfin_addresses_unchecked">Saved, but one of the addresses does not answer from here.</string>
     <string name="jellyfin_error_other_server">Another Jellyfin server answers at that address.</string>
     <string name="jellyfin_sign_out_desc">The songs that are only in Jellyfin will leave the library, and also your favorites and playlists on this phone. Nothing is deleted on the server.</string>
+    <string name="lyrics_remote_loading">Asking Jellyfin for the lyrics…</string>
+    <string name="lyrics_remote_failed">Jellyfin could not be asked for the lyrics.</string>
+    <string name="jellyfin_perm_lyrics_hint">To upload lyrics, allow this user to manage them in the Jellyfin dashboard, under Users, and then check again here.</string>
+    <string name="select_songs">Select songs</string>
+    <string name="select_all">Select all</string>
+    <string name="lyrics_upload_action">Upload lyrics to Jellyfin</string>
+    <string name="lyrics_upload_title">Upload lyrics to Jellyfin</string>
+    <string name="lyrics_upload_checking">Checking what Jellyfin already has…</string>
+    <string name="lyrics_upload_conflicts">These songs have other lyrics in Jellyfin. Check the ones to replace: what Jellyfin has now is deleted.</string>
+    <string name="lyrics_upload_replace_all">Replace all</string>
+    <string name="lyrics_upload_keep_all">Replace none</string>
+    <string name="lyrics_upload_there">In Jellyfin: %1$s</string>
+    <string name="lyrics_upload_here">On this phone: %1$s</string>
+    <string name="lyrics_upload_start">Upload (%1$d)</string>
+    <string name="lyrics_upload_stop">Stop</string>
+    <string name="lyrics_upload_new">Not in Jellyfin yet</string>
+    <string name="lyrics_upload_same">Jellyfin already has the same lyrics</string>
+    <string name="lyrics_upload_uploading">Uploading…</string>
+    <string name="lyrics_upload_done">Uploaded</string>
+    <string name="lyrics_upload_kept">Kept the ones in Jellyfin</string>
+    <string name="lyrics_upload_not_sent">Not sent</string>
+    <string name="lyrics_upload_not_allowed">The server does not let this user upload lyrics.</string>
+    <string name="lyrics_upload_lost">The previous lyrics were deleted from Jellyfin, but the new ones could not be uploaded. Try again.</string>
+    <plurals name="lyrics_upload_missing">
+        <item quantity="one">%d song is left out: it is not in Jellyfin.</item>
+        <item quantity="other">%d songs are left out: they are not in Jellyfin.</item>
+    </plurals>
+    <plurals name="lyrics_lines">
+        <item quantity="one">%d line</item>
+        <item quantity="other">%d lines</item>
+    </plurals>
+    <plurals name="selected_songs">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
 </resources>

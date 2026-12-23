@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +92,40 @@ internal fun LibraryToolbar(
                 actions()
             }
         }
+    }
+}
+
+/** In place of the toolbar while several songs are being chosen. */
+@Composable
+internal fun SelectionToolbar(
+    count: Int,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    actions: @Composable RowScope.() -> Unit
+) {
+    BackHandler(onBack = onClose)
+    Row(
+        modifier = Modifier
+            .statusBarsPadding()
+            .fillMaxWidth()
+            .height(TOOLBAR_HEIGHT)
+            .padding(horizontal = LocalXpiderTokens.current.spaceXs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cancel))
+        }
+        Text(
+            text = pluralStringResource(R.plurals.selected_songs, count, count),
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onSelectAll) {
+            Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.select_all))
+        }
+        actions()
     }
 }
 

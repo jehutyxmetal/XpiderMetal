@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
@@ -80,6 +81,7 @@ fun LibraryScreen(
     onSearchLyrics: (Long) -> Unit,
     onEditLyrics: (Long) -> Unit,
     onDownloadAlbumLyrics: (String, List<Track>) -> Unit,
+    onUploadLyrics: (List<Track>) -> Unit,
     onEditTabs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -90,6 +92,15 @@ fun LibraryScreen(
         viewModel.playList(tracks, index)
         onOpenNowPlaying()
     }
+
+    val canUploadLyrics by viewModel.canUploadLyrics.collectAsStateWithLifecycle()
+    var selectedIds by remember(state.selectedTab, state.drillDown) { mutableStateOf(emptySet<Long>()) }
+    // For now this is all that can be done with several at once
+    val selection = TrackSelection(
+        ids = selectedIds,
+        onToggle = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
+        onUploadLyrics = { track -> onUploadLyrics(listOf(track)) }
+    ).takeIf { canUploadLyrics }
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var trackPendingPlaylist by remember { mutableStateOf<Track?>(null) }
@@ -111,7 +122,31 @@ fun LibraryScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             val activeDrill = state.drillDown
-            if (activeDrill != null) {
+            if (selection != null && selectedIds.isNotEmpty()) {
+                val shown = if (activeDrill != null) state.drillDownTracks else when (state.selectedTab) {
+                    LibraryTab.FAVORITES -> state.favorites
+                    LibraryTab.HISTORY -> state.recentHistory
+                    else -> state.tracks
+                }
+                // Without those that a filter hides
+                val chosen = shown.filter { it.id in selectedIds }
+                SelectionToolbar(
+                    count = chosen.size,
+                    onClose = { selectedIds = emptySet() },
+                    onSelectAll = { selectedIds = shown.mapTo(HashSet()) { it.id } },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                onUploadLyrics(chosen)
+                                selectedIds = emptySet()
+                            },
+                            enabled = chosen.isNotEmpty()
+                        ) {
+                            Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(R.string.lyrics_upload_action))
+                        }
+                    }
+                )
+            } else if (activeDrill != null) {
                 val drillTitle = when (activeDrill) {
                     is LibraryDrillDown.AlbumDetail -> activeDrill.album.name
                     is LibraryDrillDown.ArtistDetail -> activeDrill.artist.name
@@ -137,6 +172,11 @@ fun LibraryScreen(
                             if (onPhone.isNotEmpty()) {
                                 IconButton(onClick = { onDownloadAlbumLyrics(drillTitle, onPhone) }) {
                                     Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.download_album_lyrics))
+                                }
+                            }
+                            if (canUploadLyrics && onPhone.any { it.isInJellyfin }) {
+                                IconButton(onClick = { onUploadLyrics(onPhone) }) {
+                                    Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(R.string.lyrics_upload_action))
                                 }
                             }
                             IconButton(
@@ -254,6 +294,7 @@ fun LibraryScreen(
 
             if (activeDrill != null) {
                 TrackListSection(
+                    selection = selection,
                     tracks = state.drillDownTracks,
                     activeTrackId = playback.currentTrack?.id,
                     onPlay = { idx -> playAndOpen(state.drillDownTracks, idx) },
@@ -270,6 +311,7 @@ fun LibraryScreen(
             } else {
                 when (state.selectedTab) {
                     LibraryTab.SONGS -> TrackListSection(
+                        selection = selection,
                         tracks = state.tracks,
                         activeTrackId = playback.currentTrack?.id,
                         onPlay = { idx -> playAndOpen(state.tracks, idx) },
@@ -396,6 +438,7 @@ fun LibraryScreen(
                     }
 
                     LibraryTab.FAVORITES -> TrackListSection(
+                        selection = selection,
                         tracks = state.favorites,
                         activeTrackId = playback.currentTrack?.id,
                         onPlay = { idx -> playAndOpen(state.favorites, idx) },
@@ -421,6 +464,7 @@ fun LibraryScreen(
                             }
                         }
                         TrackListSection(
+                            selection = selection,
                             tracks = state.recentHistory,
                             activeTrackId = playback.currentTrack?.id,
                             onPlay = { idx -> playAndOpen(state.recentHistory, idx) },
@@ -479,8 +523,16 @@ fun LibraryScreen(
     }
 }
 
+/** Choosing several songs. Not offered when there is nothing to do with them. */
+private class TrackSelection(
+    val ids: Set<Long>,
+    val onToggle: (Long) -> Unit,
+    val onUploadLyrics: (Track) -> Unit
+)
+
 @Composable
 private fun TrackListSection(
+    selection: TrackSelection?,
     tracks: List<Track>,
     activeTrackId: Long?,
     onPlay: (Int) -> Unit,
@@ -522,7 +574,12 @@ private fun TrackListSection(
             TrackRow(
                 track = track,
                 isActive = track.id == activeTrackId,
-                onClick = { onPlay(index) },
+                onClick = { if (selection?.ids.isNullOrEmpty()) onPlay(index) else selection?.onToggle?.invoke(track.id) },
+                onLongClick = selection?.let { { it.onToggle(track.id) } },
+                isSelected = selection?.ids?.takeIf { it.isNotEmpty() }?.contains(track.id),
+                onUploadLyrics = selection
+                    ?.takeIf { !track.isRemote && track.isInJellyfin && track.lyricsStatus.hasAnyLyrics }
+                    ?.let { { it.onUploadLyrics(track) } },
                 onToggleFavorite = { onToggleFavorite(track) },
                 onPlayNext = { onPlayNext(track) },
                 onAddToQueue = { onAddToQueue(track) },

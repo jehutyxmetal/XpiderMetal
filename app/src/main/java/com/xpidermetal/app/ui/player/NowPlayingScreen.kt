@@ -99,6 +99,7 @@ fun NowPlayingScreen(
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimerManager.state.collectAsStateWithLifecycle()
     val activeLyrics by viewModel.activeLyrics.collectAsStateWithLifecycle()
+    val serverLyrics by viewModel.serverLyrics.collectAsStateWithLifecycle()
     val pendingOffsetSave by viewModel.pendingOffsetSaveContent.collectAsStateWithLifecycle()
     val offsetSaveMessage by viewModel.offsetSaveMessage.collectAsStateWithLifecycle()
 
@@ -226,6 +227,8 @@ fun NowPlayingScreen(
                         SyncedLyricsViewer(
                             track = track,
                             parsedLyrics = activeLyrics,
+                            serverLyrics = serverLyrics,
+                            onRetry = viewModel::reloadCurrentLyrics,
                             positionMs = viewModel.playerController.positionMs,
                             onSeekTo = viewModel.playerController::seekTo,
                             onOpenSearch = { onOpenLyricsSearch(track.id) },

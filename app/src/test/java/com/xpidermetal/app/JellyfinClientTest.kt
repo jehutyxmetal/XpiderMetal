@@ -176,4 +176,23 @@ class JellyfinClientTest {
         assertFalse("secret-token" in error.stackTraceToString())
         assertNull(error.cause)
     }
+
+    @Test
+    fun lyricsAreReadSentAndDeleted() = runBlocking {
+        val session = JellyfinSession(server, device, "u1", "tok")
+        val answer = """{"Metadata":{},"Lyrics":[{"Text":"One","Start":15000000,"Cues":[]},{"Text":"Two","Start":42500000}]}"""
+        assertEquals("[00:01.50]One\n[00:04.25]Two", client(body = answer).lyrics(session, "i1")!!.rawText)
+        assertNull(client(code = 404).lyrics(session, "i1"))
+        assertEquals(JellyfinFailure.SERVER_ERROR, failureOf { client(code = 500).lyrics(session, "i1") }.failure)
+
+        requests.clear()
+        client(body = answer).uploadLyrics(session, "i1", "[00:01.50]Oído\n", "lrc")
+        client(code = 204).deleteLyrics(session, "i1")
+        val (upload, delete) = requests
+        assertEquals("POST http://192.168.1.10:8096/music/Audio/i1/Lyrics?fileName=lyrics.lrc", "${upload.method} ${upload.url}")
+        assertEquals("[00:01.50]Oído\n", Buffer().also { upload.body!!.writeTo(it) }.readUtf8())
+        assertEquals("DELETE http://192.168.1.10:8096/music/Audio/i1/Lyrics", "${delete.method} ${delete.url}")
+        assertTrue(requests.all { it.header("Authorization")!!.contains("Token=\"tok\"") })
+        assertEquals(JellyfinFailure.NOT_ALLOWED, failureOf { client(code = 403).deleteLyrics(session, "i1") }.failure)
+    }
 }

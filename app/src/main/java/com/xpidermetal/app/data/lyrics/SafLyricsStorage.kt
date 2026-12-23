@@ -190,7 +190,8 @@ class SafLyricsStorage @Inject constructor(
 
     private fun readEmbeddedLyricsViaTemp(track: Track): String? {
         val workDir = File(context.cacheDir, "tag_read").apply { mkdirs() }
-        val tempFile = File(workDir, "${track.id}_${track.fileName}")
+        // Its own name each time: the player and an upload can read the same song at once
+        val tempFile = File.createTempFile("lyrics", "." + track.fileName.substringAfterLast('.', "tmp"), workDir)
         return try {
             context.contentResolver.openInputStream(Uri.parse(track.contentUri))?.use { input ->
                 tempFile.outputStream().use { output -> input.copyTo(output) }

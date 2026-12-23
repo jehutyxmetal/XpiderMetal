@@ -1,6 +1,8 @@
 package com.xpidermetal.app.data.jellyfin
 
 import com.xpidermetal.app.core.model.JellyfinPermissions
+import com.xpidermetal.app.core.model.ParsedLyrics
+import com.xpidermetal.app.core.util.JellyfinLyrics
 import com.xpidermetal.app.core.util.JellyfinUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -123,6 +125,38 @@ data class JellyfinSongPage(
     @SerialName("TotalRecordCount") val total: Int = 0
 )
 
+private const val TICKS_PER_MS = 10_000L
+
+@Serializable
+private data class JellyfinLyricsAnswer(
+    @SerialName("Lyrics") val lines: List<Line>? = null
+) {
+    @Serializable
+    data class Line(
+        @SerialName("Text") val text: String? = null,
+        /** In units of 100 nanoseconds. Null for text without times. */
+        @SerialName("Start") val start: Long? = null,
+        @SerialName("Cues") val cues: List<Cue>? = null
+    )
+
+    @Serializable
+    data class Cue(
+        @SerialName("Position") val position: Int = 0,
+        @SerialName("EndPosition") val endPosition: Int = 0,
+        @SerialName("Start") val start: Long = 0L
+    )
+
+    fun toLyrics(): ParsedLyrics? = JellyfinLyrics.parse(
+        lines.orEmpty().map { line ->
+            JellyfinLyrics.Line(
+                text = line.text.orEmpty(),
+                startMs = line.start?.let { it / TICKS_PER_MS },
+                cues = line.cues.orEmpty().map { JellyfinLyrics.Cue(it.position, it.endPosition, it.start / TICKS_PER_MS) }
+            )
+        }
+    )
+}
+
 /** What a call on behalf of the user needs. */
 class JellyfinSession(
     val server: HttpUrl,
@@ -204,6 +238,28 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
         return decode(send(request(session.server, "Items", session.device, session.token, query = query), slowHttp))
     }
 
+    /** Null if the song has none, or is no longer there: the server answers the same to both. */
+    suspend fun lyrics(session: JellyfinSession, itemId: String): ParsedLyrics? {
+        val request = request(session.server, "Audio/$itemId/Lyrics", session.device, session.token)
+        val body = sendOrNull(request, isMissing = { it == 404 }) ?: return null
+        return decode<JellyfinLyricsAnswer>(body).toLyrics()
+    }
+
+    /** [format] is the extension of the file that the server will write. */
+    suspend fun uploadLyrics(session: JellyfinSession, itemId: String, content: String, format: String) {
+        val request = request(
+            session.server, "Audio/$itemId/Lyrics", session.device, session.token,
+            body = content.toByteArray().toRequestBody(TEXT),
+            query = mapOf("fileName" to "lyrics.$format")
+        )
+        send(request, slowHttp)
+    }
+
+    suspend fun deleteLyrics(session: JellyfinSession, itemId: String) {
+        val request = request(session.server, "Audio/$itemId/Lyrics", session.device, session.token)
+        send(request.newBuilder().delete().build(), slowHttp)
+    }
+
     private fun request(
         server: HttpUrl,
         path: String,
@@ -232,7 +288,15 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
         request: Request,
         client: OkHttpClient = http,
         failureOf: (Int) -> JellyfinFailure? = { null }
-    ): String =
+    ): String = checkNotNull(sendOrNull(request, client, failureOf, isMissing = { false }))
+
+    /** Null when [isMissing] says that the HTTP code means that there is nothing. */
+    private suspend fun sendOrNull(
+        request: Request,
+        client: OkHttpClient = http,
+        failureOf: (Int) -> JellyfinFailure? = { null },
+        isMissing: (Int) -> Boolean
+    ): String? =
         try {
             runInterruptible(Dispatchers.IO) {
                 client.newCall(request).execute().use { response ->
@@ -244,6 +308,7 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
                                 ?.removeSuffix("/System/Info/Public").orEmpty()
                         )
                     }
+                    if (isMissing(response.code)) return@use null
                     if (!response.isSuccessful) {
                         val failure = failureOf(response.code) ?: when (response.code) {
                             401 -> JellyfinFailure.SIGNED_OUT
@@ -272,6 +337,7 @@ class JellyfinClient @Inject constructor(client: OkHttpClient) {
 
     companion object {
         private val JSON = "application/json".toMediaType()
+        private val TEXT = "text/plain; charset=utf-8".toMediaType()
 
         /** The server decodes each value, which also allows device names that are not ASCII. */
         internal fun authorization(device: JellyfinDevice, token: String?): String = buildList {

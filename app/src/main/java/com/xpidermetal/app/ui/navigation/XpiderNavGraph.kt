@@ -58,6 +58,8 @@ import com.xpidermetal.app.ui.lyrics.LyricsEditorScreen
 import com.xpidermetal.app.ui.lyrics.LyricsEditorViewModel
 import com.xpidermetal.app.ui.lyrics.LyricsSearchScreen
 import com.xpidermetal.app.ui.lyrics.LyricsSearchViewModel
+import com.xpidermetal.app.ui.lyrics.LyricsUploadDialog
+import com.xpidermetal.app.ui.lyrics.LyricsUploadViewModel
 import com.xpidermetal.app.ui.lyrics.LyricsWebBrowserScreen
 import com.xpidermetal.app.ui.player.NowPlayingScreen
 import com.xpidermetal.app.ui.player.NowPlayingViewModel
@@ -103,6 +105,8 @@ fun XpiderNavGraph(
     val playbackState by playerController.state.collectAsStateWithLifecycle()
 
     val lyricsVm: LyricsSearchViewModel = hiltViewModel()
+    val uploadVm: LyricsUploadViewModel = hiltViewModel()
+    val uploadState by uploadVm.state.collectAsStateWithLifecycle()
     val albumDownloadState by lyricsVm.albumState.collectAsStateWithLifecycle()
 
     val showChrome = currentRoute in setOf(Routes.HOME, Routes.LIBRARY, Routes.SETTINGS)
@@ -175,6 +179,7 @@ fun XpiderNavGraph(
                         onDownloadAlbumLyrics = { albumName, tracks ->
                             lyricsVm.openAlbumDownload(albumName, tracks)
                         },
+                        onUploadLyrics = uploadVm::open,
                         onEditTabs = { navController.navigate(Routes.settingsSection(SettingsSection.TABS)) }
                     )
                 }
@@ -306,6 +311,16 @@ fun XpiderNavGraph(
     val mustChooseQuality by playerController.mustChooseQuality.collectAsStateWithLifecycle()
     if (mustChooseQuality) {
         StreamingQualityDialog(onChoose = playerController::chooseQuality, onDismiss = playerController::dismissQuality)
+    }
+
+    uploadState?.let { st ->
+        LyricsUploadDialog(
+            state = st,
+            onSetReplace = uploadVm::setReplace,
+            onSetReplaceAll = uploadVm::setReplaceAll,
+            onStart = uploadVm::start,
+            onDismiss = uploadVm::dismiss
+        )
     }
 
     albumDownloadState?.let { st ->

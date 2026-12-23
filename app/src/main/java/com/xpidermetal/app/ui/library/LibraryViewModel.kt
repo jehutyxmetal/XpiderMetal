@@ -16,6 +16,7 @@ import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.FolderVisibility
 import com.xpidermetal.app.core.util.UnifiedLibrary
+import com.xpidermetal.app.data.jellyfin.JellyfinLyricsRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.SafFolderManager
@@ -70,8 +71,12 @@ class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: AppSettingsRepository,
     private val strings: AppStrings,
+    jellyfinLyricsRepository: JellyfinLyricsRepository,
     val playerController: PlayerController
 ) : ViewModel() {
+
+    val canUploadLyrics: StateFlow<Boolean> = jellyfinLyricsRepository.canUpload
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Null until one is chosen: the first one is shown. */
     private val selectedTab = MutableStateFlow<LibraryTab?>(null)

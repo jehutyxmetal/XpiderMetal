@@ -1,7 +1,8 @@
 package com.xpidermetal.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
@@ -43,6 +47,7 @@ import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.DurationFormatter
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(
     track: Track,
@@ -55,6 +60,10 @@ fun TrackRow(
     onSearchLyrics: (() -> Unit)? = null,
     onEditLyrics: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
+    onUploadLyrics: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    /** Null unless several songs are being chosen. */
+    isSelected: Boolean? = null,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalXpiderTokens.current
@@ -63,7 +72,12 @@ fun TrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onLongClickLabel = onLongClick?.let { stringResource(R.string.select_songs) },
+                onLongClick = onLongClick,
+                onClick = onClick
+            )
+            .then(if (isSelected == null) Modifier else Modifier.semantics { selected = isSelected })
             .background(
                 if (isActive) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background
             )
@@ -115,6 +129,11 @@ fun TrackRow(
             }
         }
 
+        if (isSelected != null) {
+            Checkbox(checked = isSelected, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+            return@Row
+        }
+
         IconButton(onClick = onToggleFavorite) {
             Icon(
                 imageVector = if (track.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -150,6 +169,15 @@ fun TrackRow(
                         onClick = {
                             menuExpanded = false
                             onEditLyrics()
+                        }
+                    )
+                }
+                if (onUploadLyrics != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.lyrics_upload_action)) },
+                        onClick = {
+                            menuExpanded = false
+                            onUploadLyrics()
                         }
                     )
                 }

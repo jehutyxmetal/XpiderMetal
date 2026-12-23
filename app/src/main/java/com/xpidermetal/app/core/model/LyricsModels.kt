@@ -18,7 +18,8 @@ enum class LyricsSourceType(val displayName: String, @StringRes val nameRes: Int
     CUSTOM_WEB("Web"),
     WEB_BROWSER("Web browser", R.string.source_web_browser),
     LOCAL_LRC(".lrc file", R.string.source_local_lrc),
-    EMBEDDED_TAG("Embedded tag", R.string.source_embedded)
+    EMBEDDED_TAG("Embedded tag", R.string.source_embedded),
+    JELLYFIN("Jellyfin")
 }
 
 enum class LyricsSaveTarget {

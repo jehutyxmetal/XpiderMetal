@@ -61,6 +61,7 @@ import com.xpidermetal.app.core.model.LrcLine
 import com.xpidermetal.app.core.model.ParsedLyrics
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.LrcParser
+import com.xpidermetal.app.ui.player.ServerLyricsState
 import com.xpidermetal.app.ui.components.LyricsStatusBadge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +77,8 @@ import kotlinx.coroutines.flow.StateFlow
 fun SyncedLyricsViewer(
     track: Track,
     parsedLyrics: ParsedLyrics?,
+    serverLyrics: ServerLyricsState,
+    onRetry: () -> Unit,
     positionMs: StateFlow<Long>,
     onSeekTo: (Long) -> Unit,
     onOpenSearch: () -> Unit,
@@ -102,11 +105,22 @@ fun SyncedLyricsViewer(
                 ) {
                     if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
                     Text(
-                        text = stringResource(if (track.isRemote) R.string.no_lyrics_remote else R.string.no_lyrics_yet),
+                        text = stringResource(
+                            when {
+                                serverLyrics == ServerLyricsState.LOADING -> R.string.lyrics_remote_loading
+                                serverLyrics == ServerLyricsState.FAILED -> R.string.lyrics_remote_failed
+                                track.isRemote -> R.string.no_lyrics_remote
+                                else -> R.string.no_lyrics_yet
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (serverLyrics == ServerLyricsState.FAILED) {
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                    }
+                    // What these do is saved next to the file
                     if (track.isRemote) return@Column
                     Button(onClick = onOpenSearch) {
                         Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -195,6 +209,7 @@ fun SyncedLyricsViewer(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (track.isRemote) return@Row
                     if (parsedLyrics.isSynced) {
                         IconButton(onClick = { showOffsetBar = !showOffsetBar }) {
                             Icon(
@@ -214,7 +229,7 @@ fun SyncedLyricsViewer(
             }
 
             // Collapsible Live Offset Controls (±100ms, ±500ms, ±1s)
-            if (showOffsetBar && parsedLyrics.isSynced) {
+            if (showOffsetBar && parsedLyrics.isSynced && !track.isRemote) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
