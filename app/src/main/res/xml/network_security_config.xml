@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Plain HTTP is needed for DarkLyrics (it has no HTTPS), user-added sites and a WhisperX server on
-    the local network, whose address can't be known here. AiLyricsSyncService refuses plain HTTP to a
-    WhisperX server outside the local network.
+    Plain HTTP is needed for DarkLyrics (it has no HTTPS), user-added sites and a WhisperX or
+    Jellyfin server on the local network, whose address can't be known here. AiLyricsSyncService refuses plain HTTP to a
+    WhisperX server outside the local network, and JellyfinUrl to a Jellyfin server.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />

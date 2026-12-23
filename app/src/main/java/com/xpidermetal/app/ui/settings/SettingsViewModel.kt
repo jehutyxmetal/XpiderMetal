@@ -8,6 +8,7 @@ import com.xpidermetal.app.core.model.AiSyncSettings
 import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
+import com.xpidermetal.app.core.model.JellyfinAccount
 import com.xpidermetal.app.core.model.LibraryTabs
 import com.xpidermetal.app.core.model.LyricsSettings
 import com.xpidermetal.app.core.model.ProgressEffect
@@ -17,6 +18,7 @@ import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
 import com.xpidermetal.app.data.ai.LocalModelManager
 import com.xpidermetal.app.data.ai.LocalModelStatus
+import com.xpidermetal.app.data.jellyfin.JellyfinRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,7 +33,8 @@ import kotlinx.coroutines.launch
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val libraryRepository: LibraryRepository,
-    private val localModelManager: LocalModelManager
+    private val localModelManager: LocalModelManager,
+    jellyfinRepository: JellyfinRepository
 ) : ViewModel() {
 
     val themeConfig: StateFlow<ThemeConfig> = settingsRepository.themeConfig.stateIn(
@@ -69,6 +72,12 @@ class SettingsViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AiSyncSettings()
+    )
+
+    val jellyfinAccount: StateFlow<JellyfinAccount?> = jellyfinRepository.account.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
     )
 
     val localModels: StateFlow<List<LocalModelStatus>> = localModelManager.statuses

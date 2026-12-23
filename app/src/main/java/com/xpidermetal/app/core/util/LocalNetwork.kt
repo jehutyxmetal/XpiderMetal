@@ -1,7 +1,10 @@
 package com.xpidermetal.app.core.util
 
 object LocalNetwork {
-    private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home", ".internal", ".home.arpa")
+    private val LOCAL_SUFFIXES = listOf(
+        ".local", ".lan", ".home", ".internal", ".home.arpa",
+        ".ts.net" // Tailscale names: the tunnel encrypts them, and it only publishes them over HTTPS
+    )
 
     /** True for hosts reached without crossing the internet, the only ones where plain HTTP is acceptable. */
     fun isLocalHost(host: String): Boolean {

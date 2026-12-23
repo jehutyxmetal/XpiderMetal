@@ -424,4 +424,39 @@
     <string name="band_lineup">Lineup</string>
     <string name="band_discography">Discography</string>
     <string name="band_same_name">Not this band? Others with the same name:</string>
+
+    <!-- Jellyfin -->
+    <string name="settings_jellyfin" translatable="false">Jellyfin</string>
+    <string name="jellyfin_not_connected">Not connected</string>
+    <string name="jellyfin_session_ended">Session ended, sign in again</string>
+    <string name="jellyfin_summary">%1$s on %2$s</string>
+    <string name="jellyfin_desc">Connect your own server. Your password is only used to sign in and is never stored.</string>
+    <string name="jellyfin_url">Server address</string>
+    <string name="jellyfin_url_hint">For example 192.168.1.10:8096 or https://music.example.com. Outside your home network or Tailscale it must be https://.</string>
+    <string name="jellyfin_user">User</string>
+    <string name="jellyfin_password">Password</string>
+    <string name="jellyfin_test">Test connection</string>
+    <string name="jellyfin_sign_in">Sign in</string>
+    <string name="jellyfin_sign_out">Sign out</string>
+    <string name="jellyfin_refresh">Check again</string>
+    <string name="jellyfin_found">Found %1$s (Jellyfin %2$s)</string>
+    <string name="jellyfin_server_version">Jellyfin %1$s</string>
+    <string name="jellyfin_permissions">What this user can do</string>
+    <string name="jellyfin_perm_admin">Administer the server</string>
+    <string name="jellyfin_perm_play">Play music</string>
+    <string name="jellyfin_perm_download">Download music</string>
+    <string name="jellyfin_perm_lyrics">Upload and edit lyrics</string>
+    <string name="jellyfin_perm_yes">Allowed</string>
+    <string name="jellyfin_perm_no">Not allowed</string>
+    <string name="jellyfin_logout_offline">Signed out on this device, but the server could not be reached to end the session there.</string>
+    <string name="jellyfin_error_url">That address is not valid.</string>
+    <string name="jellyfin_error_insecure">Outside your home network or Tailscale use https://, so your password is not sent unencrypted.</string>
+    <string name="jellyfin_error_unreachable">The server does not answer. Check the address, your network and, away from home, Tailscale.</string>
+    <string name="jellyfin_error_certificate">A secure connection could not be made. Check that the address uses https:// correctly and that the certificate is valid.</string>
+    <string name="jellyfin_error_not_jellyfin">There is no Jellyfin server at that address.</string>
+    <string name="jellyfin_error_redirected">The server redirects to another address. If you recognize it, use it instead: %1$s</string>
+    <string name="jellyfin_error_credentials">Wrong user or password.</string>
+    <string name="jellyfin_error_signed_out">The server ended this session. Sign in again.</string>
+    <string name="jellyfin_error_not_allowed">The server does not let this user in. The account may be disabled, have no remote access or have too many open sessions.</string>
+    <string name="jellyfin_error_server">The server answered with an error (%1$s).</string>
 </resources>

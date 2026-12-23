@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
@@ -63,6 +64,7 @@ enum class SettingsSection(
     LANGUAGE(SettingsGroup.INTERFACE, R.string.settings_language, Icons.Outlined.Translate),
     PLAYBACK(SettingsGroup.MUSIC, R.string.progress_effect, Icons.Outlined.GraphicEq),
     FOLDERS(SettingsGroup.MUSIC, R.string.settings_folders, Icons.Outlined.FolderOpen),
+    JELLYFIN(SettingsGroup.MUSIC, R.string.settings_jellyfin, Icons.Outlined.Dns),
     LYRICS(SettingsGroup.LYRICS, R.string.settings_lyrics, Icons.Outlined.Lyrics),
     LYRICS_SITES(SettingsGroup.LYRICS, R.string.settings_lyrics_sites, Icons.Outlined.Language),
     AI_SYNC(SettingsGroup.LYRICS, R.string.settings_ai, Icons.Outlined.AutoAwesome),
@@ -147,6 +149,7 @@ fun SettingsSectionScreen(
                     ProgressEffectPicker(selected = effect, animate = true, onSelect = viewModel::setProgressEffect)
                 }
                 SettingsSection.FOLDERS -> FolderSettings(viewModel, onRequestAddSafFolder)
+                SettingsSection.JELLYFIN -> JellyfinSettings()
                 SettingsSection.LYRICS -> LyricsSettingsContent(viewModel)
                 SettingsSection.LYRICS_SITES -> LyricsSitesSettings(viewModel)
                 SettingsSection.AI_SYNC -> AiSyncSettingsContent(viewModel)
@@ -189,6 +192,16 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
         SettingsSection.FOLDERS -> {
             val folders by viewModel.safFolders.collectAsStateWithLifecycle()
             pluralStringResource(R.plurals.folders, folders.size, folders.size)
+        }
+        SettingsSection.JELLYFIN -> {
+            val account by viewModel.jellyfinAccount.collectAsStateWithLifecycle()
+            account.let {
+                when {
+                    it == null -> stringResource(R.string.jellyfin_not_connected)
+                    !it.isSignedIn -> stringResource(R.string.jellyfin_session_ended)
+                    else -> stringResource(R.string.jellyfin_summary, it.userName, it.serverName)
+                }
+            }
         }
         SettingsSection.LYRICS -> stringResource(R.string.settings_lyrics_summary)
         SettingsSection.LYRICS_SITES -> {

@@ -31,7 +31,9 @@ enum class Secret(keyName: String) {
     GENIUS_ACCESS_TOKEN("genius_access_token"),
     GEMINI_API_KEY("gemini_api_key"),
     OPENAI_API_KEY("openai_api_key"),
-    WHISPERX_AUTH_TOKEN("whisperx_auth_token");
+    WHISPERX_AUTH_TOKEN("whisperx_auth_token"),
+    JELLYFIN_ACCOUNT("jellyfin_account"),
+    JELLYFIN_DEVICE_ID("jellyfin_device_id");
 
     internal val key = stringPreferencesKey(keyName)
 }
@@ -42,7 +44,7 @@ private val Context.secretsDataStore: DataStore<Preferences> by preferencesDataS
     produceMigrations = { context -> listOf(PlainTextKeysMigration(context)) }
 )
 
-/** API keys, encrypted with a key that never leaves this device and left out of backups. */
+/** API keys and the Jellyfin session, encrypted with a key that never leaves this device and left out of backups. */
 @Singleton
 class SecretStore @Inject constructor(@ApplicationContext private val context: Context) {
 

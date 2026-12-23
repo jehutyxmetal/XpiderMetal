@@ -591,7 +591,7 @@ internal fun GroupLabel(text: String, modifier: Modifier = Modifier) {
  * the cursor or lose letters.
  */
 @Composable
-private fun SettingTextField(
+internal fun SettingTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -616,7 +616,7 @@ private fun SettingTextField(
 }
 
 @Composable
-private fun SecretTextField(
+internal fun SecretTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String
