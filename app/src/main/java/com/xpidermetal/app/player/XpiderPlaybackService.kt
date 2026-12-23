@@ -20,13 +20,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.session.CacheBitmapLoader
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import com.xpidermetal.app.MainActivity
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.util.FairShuffle
@@ -178,13 +179,15 @@ class XpiderPlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_notification) }
+        )
+        val coverExecutor = DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get()
+
         mediaLibrarySession = MediaLibrarySession.Builder(this, exoPlayer, LibraryCallback())
             .setSessionActivity(sessionActivityPendingIntent)
-            // The covers of the notification
             .setBitmapLoader(
-                CacheBitmapLoader(
-                    DataSourceBitmapLoader(DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get(), dataSources)
-                )
+                DotMatrixBitmapLoader(DataSourceBitmapLoader(coverExecutor, dataSources), coverExecutor)
             )
             .build()
 
