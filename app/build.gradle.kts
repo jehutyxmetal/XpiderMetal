@@ -39,6 +39,17 @@ android {
         }
     }
 
+    // One release APK per ABI: the native ONNX Runtime is most of the download.
+    // App bundles already split by ABI and don't support this block.
+    splits {
+        abi {
+            isEnable = gradle.startParameter.taskNames.any { it.contains("assembleRelease", ignoreCase = true) }
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -59,6 +70,8 @@ android {
         }
     }
 }
+
+android.sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -108,6 +121,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

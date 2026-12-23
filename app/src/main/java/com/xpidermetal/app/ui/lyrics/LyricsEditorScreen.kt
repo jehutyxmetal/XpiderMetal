@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,16 +65,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.LrcLine
 import com.xpidermetal.app.core.model.LrcWord
 import com.xpidermetal.app.core.util.DurationFormatter
 import com.xpidermetal.app.core.util.LrcParser
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +98,6 @@ fun LyricsEditorScreen(
     }
 
     val isThisTrackLoaded = playback.currentTrack?.id == state.track?.id
-    val currentPosMs = if (isThisTrackLoaded) playback.positionMs else 0L
     val totalDurMs = (if (isThisTrackLoaded) playback.durationMs else state.track?.durationMs ?: 0L).coerceAtLeast(1L)
 
     Scaffold(
@@ -102,7 +105,7 @@ fun LyricsEditorScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Editor y Sincronizador", maxLines = 1)
+                        Text(stringResource(R.string.editor_title), maxLines = 1)
                         state.track?.let { t ->
                             Text(
                                 text = "${t.artist} — ${t.title}",
@@ -116,13 +119,13 @@ fun LyricsEditorScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
                     if (state.canUndo) {
                         IconButton(onClick = { viewModel.undoLastAction() }) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Deshacer")
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = stringResource(R.string.undo))
                         }
                     }
                     IconButton(
@@ -131,12 +134,12 @@ fun LyricsEditorScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = "Autosincronizar con IA",
+                            contentDescription = stringResource(R.string.ai_sync),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     IconButton(onClick = viewModel::requestSave, enabled = !state.isSaving && !state.isAiSyncing) {
-                        Icon(Icons.Default.Save, contentDescription = "Guardar letra")
+                        Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save_lyrics))
                     }
                 }
             )
@@ -147,35 +150,15 @@ fun LyricsEditorScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = LrcParser.formatTimestampMs(currentPosMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Slider(
-                            value = currentPosMs.toFloat().coerceIn(0f, totalDurMs.toFloat()),
-                            onValueChange = { pos ->
-                                if (isThisTrackLoaded) {
-                                    viewModel.playerController.seekTo(pos.toLong())
-                                }
-                            },
-                            valueRange = 0f..totalDurMs.toFloat(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp)
-                        )
-                        Text(
-                            text = DurationFormatter.formatMs(totalDurMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
+                    EditorSeekBar(
+                        positionMs = viewModel.playerController.positionMs,
+                        isTrackLoaded = isThisTrackLoaded,
+                        durationMs = totalDurMs,
+                        onSeekTo = viewModel.playerController::seekTo
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -188,7 +171,7 @@ fun LyricsEditorScreen(
                         Button(onClick = viewModel::ensurePlayingThisTrack) {
                             Icon(
                                 imageVector = if (isThisTrackLoaded && playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = "Reproducir / Pausar"
+                                contentDescription = stringResource(R.string.play_pause)
                             )
                         }
                         IconButton(onClick = { viewModel.seekDelta(2000L) }) {
@@ -239,8 +222,8 @@ fun LyricsEditorScreen(
             // 3 Editing Modes Tab Bar
             val tabs = listOf(
                 LyricsEditorTab.TAP_TO_SYNC to "Tap-to-Sync",
-                LyricsEditorTab.LINES to "Líneas / ELRC",
-                LyricsEditorTab.RAW_TEXT to "Texto / LRC"
+                LyricsEditorTab.LINES to stringResource(R.string.editor_tab_lines),
+                LyricsEditorTab.RAW_TEXT to stringResource(R.string.editor_tab_text)
             )
             TabRow(selectedTabIndex = tabs.indexOfFirst { it.first == state.selectedTab }.coerceAtLeast(0)) {
                 tabs.forEach { (tab, label) ->
@@ -264,7 +247,8 @@ fun LyricsEditorScreen(
                 LyricsEditorTab.TAP_TO_SYNC -> TapToSyncPane(
                     lines = state.lines,
                     cursorIndex = state.tapCursorIndex,
-                    currentPosMs = currentPosMs,
+                    positionMs = viewModel.playerController.positionMs,
+                    isTrackLoaded = isThisTrackLoaded,
                     canUndo = state.canUndo,
                     onSelectCursor = viewModel::setTapCursor,
                     onStampCurrent = viewModel::stampCurrentTapLine,
@@ -304,21 +288,21 @@ fun LyricsEditorScreen(
     if (state.showAiSyncDialog) {
         AlertDialog(
             onDismissRequest = viewModel::dismissAiSyncDialog,
-            title = { Text("Autosincronizar con IA") },
+            title = { Text(stringResource(R.string.ai_sync)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Elige el motor de alineación forzada (si ya tienes la letra plana, se usará para guiar al modelo en voces guturales):",
+                        text = stringResource(R.string.ai_choose_engine),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     AiSyncEngine.entries.forEach { engine ->
                         val isPreferred = aiSettings.preferredEngine == engine
                         val readyHint = when (engine) {
-                            AiSyncEngine.GEMINI_AUDIO -> if (aiSettings.geminiApiKey.isNotBlank()) "Listo (${aiSettings.geminiModel})" else "Falta API key en Ajustes"
-                            AiSyncEngine.OPENAI_WHISPER -> if (aiSettings.openAiApiKey.isNotBlank()) "Listo" else "Falta API key en Ajustes"
-                            AiSyncEngine.WHISPERX_SERVER -> if (aiSettings.whisperXServerUrl.isNotBlank()) "Listo" else "Falta URL en Ajustes"
-                            AiSyncEngine.LOCAL_ON_DEVICE -> "Offline listo en este dispositivo"
+                            AiSyncEngine.GEMINI_AUDIO -> if (aiSettings.geminiApiKey.isNotBlank()) stringResource(R.string.ai_ready_model, aiSettings.geminiModel) else stringResource(R.string.ai_missing_key)
+                            AiSyncEngine.OPENAI_WHISPER -> if (aiSettings.openAiApiKey.isNotBlank()) stringResource(R.string.ai_ready) else stringResource(R.string.ai_missing_key)
+                            AiSyncEngine.WHISPERX_SERVER -> if (aiSettings.whisperXServerUrl.isNotBlank()) stringResource(R.string.ai_ready) else stringResource(R.string.ai_missing_url)
+                            AiSyncEngine.LOCAL_ON_DEVICE -> stringResource(R.string.ai_ready_offline)
                         }
                         Card(
                             modifier = Modifier
@@ -327,11 +311,11 @@ fun LyricsEditorScreen(
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = if (isPreferred) "${engine.displayName} ★" else engine.displayName,
+                                    text = stringResource(engine.nameRes) + if (isPreferred) " ★" else "",
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = engine.subtitle,
+                                    text = stringResource(engine.subtitleRes),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -347,7 +331,7 @@ fun LyricsEditorScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = viewModel::dismissAiSyncDialog) { Text("Cancelar") }
+                TextButton(onClick = viewModel::dismissAiSyncDialog) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -358,7 +342,7 @@ fun LyricsEditorScreen(
         if (line != null) {
             EnhancedWordsDialog(
                 line = line,
-                currentPlaybackMs = currentPosMs,
+                currentPlaybackMs = { if (isThisTrackLoaded) viewModel.playerController.currentPositionMs() else 0L },
                 onDismiss = viewModel::closeEnhancedWordEditor,
                 onSaveWords = { words -> viewModel.updateEnhancedWords(lineIdx, words) }
             )
@@ -373,6 +357,57 @@ fun LyricsEditorScreen(
             onSelectTarget = viewModel::confirmSave
         )
     }
+}
+
+// These two collect the position themselves, so that its ticks don't recompose the whole editor
+
+@Composable
+private fun EditorSeekBar(
+    positionMs: StateFlow<Long>,
+    isTrackLoaded: Boolean,
+    durationMs: Long,
+    onSeekTo: (Long) -> Unit
+) {
+    val playerPosition by positionMs.collectAsStateWithLifecycle()
+    val position = if (isTrackLoaded) playerPosition else 0L
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = LrcParser.formatTimestampMs(position),
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace
+        )
+        Slider(
+            value = position.toFloat().coerceIn(0f, durationMs.toFloat()),
+            onValueChange = { if (isTrackLoaded) onSeekTo(it.toLong()) },
+            valueRange = 0f..durationMs.toFloat(),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp)
+        )
+        Text(
+            text = DurationFormatter.formatMs(durationMs),
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+@Composable
+private fun StampButtonLabel(
+    line: Int,
+    lineCount: Int,
+    positionMs: StateFlow<Long>,
+    isTrackLoaded: Boolean
+) {
+    val playerPosition by positionMs.collectAsStateWithLifecycle()
+    val time = LrcParser.formatTimestampMs(if (isTrackLoaded) playerPosition else 0L)
+    Text(
+        text = stringResource(R.string.editor_stamp_line, line, lineCount, time),
+        style = MaterialTheme.typography.titleMedium
+    )
 }
 
 @Composable
@@ -390,7 +425,7 @@ private fun GlobalOffsetStrip(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Offset global en vivo", style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(R.string.global_offset), style = MaterialTheme.typography.labelSmall)
             if (totalOffsetMs != 0L) {
                 Text(
                     text = "${if (totalOffsetMs > 0) "+" else ""}${totalOffsetMs} ms",
@@ -420,7 +455,8 @@ private fun GlobalOffsetStrip(
 private fun TapToSyncPane(
     lines: List<LrcLine>,
     cursorIndex: Int,
-    currentPosMs: Long,
+    positionMs: StateFlow<Long>,
+    isTrackLoaded: Boolean,
     canUndo: Boolean,
     onSelectCursor: (Int) -> Unit,
     onStampCurrent: () -> Unit,
@@ -433,9 +469,9 @@ private fun TapToSyncPane(
     if (lines.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("No hay líneas para sincronizar todavía.")
+                Text(stringResource(R.string.editor_no_lines))
                 Button(onClick = onGoToRawTab) {
-                    Text("Pegar letra en pestaña Texto / LRC")
+                    Text(stringResource(R.string.editor_paste_in_text_tab))
                 }
             }
         }
@@ -506,9 +542,11 @@ private fun TapToSyncPane(
         ) {
             Icon(Icons.Default.TouchApp, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text(
-                text = "MARCAR LÍNEA ${cursorIndex + 1}/${lines.size}  [${LrcParser.formatTimestampMs(currentPosMs)}]",
-                style = MaterialTheme.typography.titleMedium
+            StampButtonLabel(
+                line = cursorIndex + 1,
+                lineCount = lines.size,
+                positionMs = positionMs,
+                isTrackLoaded = isTrackLoaded
             )
         }
 
@@ -525,7 +563,7 @@ private fun TapToSyncPane(
                 enabled = canUndo,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Deshacer (-2s)", maxLines = 1)
+                Text(stringResource(R.string.editor_undo_rewind), maxLines = 1)
             }
             FilledTonalButton(
                 onClick = onInsertBreak,
@@ -533,10 +571,10 @@ private fun TapToSyncPane(
             ) {
                 Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Pausa ♪", maxLines = 1)
+                Text(stringResource(R.string.editor_break), maxLines = 1)
             }
             TextButton(onClick = onClearTimestamps) {
-                Text("Limpiar")
+                Text(stringResource(R.string.clear))
             }
         }
     }
@@ -583,10 +621,10 @@ private fun LinesEditorPane(
                             }
                         )
                         IconButton(onClick = { onSeekToLine(index) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Ir a esta línea", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.editor_go_to_line), modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = { onStampNow(index) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Schedule, contentDescription = "Usar tiempo actual", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Schedule, contentDescription = stringResource(R.string.editor_use_current_time), modifier = Modifier.size(18.dp))
                         }
                         TextButton(onClick = { onNudgeTimestamp(index, -100L) }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                             Text("-0.1s", style = MaterialTheme.typography.labelSmall)
@@ -617,10 +655,10 @@ private fun LinesEditorPane(
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = { onInsertAfter(index) }) {
-                            Icon(Icons.Default.Add, contentDescription = "Insertar línea debajo")
+                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.editor_insert_below))
                         }
                         IconButton(onClick = { onDelete(index) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Eliminar línea")
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.editor_delete_line))
                         }
                     }
                 }
@@ -633,7 +671,7 @@ private fun LinesEditorPane(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Agregar nueva línea")
+                Text(stringResource(R.string.editor_add_line))
             }
         }
     }
@@ -649,7 +687,7 @@ private fun LinesEditorPane(
             val parsedMs = LrcParser.parseTimestampInput(tsText)
             AlertDialog(
                 onDismissRequest = { editingTsIndex = null },
-                title = { Text("Editar timestamp (mm:ss.xx)") },
+                title = { Text(stringResource(R.string.editor_edit_timestamp)) },
                 text = {
                     OutlinedTextField(
                         value = tsText,
@@ -657,7 +695,7 @@ private fun LinesEditorPane(
                         singleLine = true,
                         isError = parsedMs == null,
                         supportingText = {
-                            if (parsedMs == null) Text("Formato válido: 01:23.45")
+                            if (parsedMs == null) Text(stringResource(R.string.editor_timestamp_format))
                         }
                     )
                 },
@@ -670,10 +708,10 @@ private fun LinesEditorPane(
                             }
                         },
                         enabled = parsedMs != null
-                    ) { Text("Aplicar") }
+                    ) { Text(stringResource(R.string.apply)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingTsIndex = null }) { Text("Cancelar") }
+                    TextButton(onClick = { editingTsIndex = null }) { Text(stringResource(R.string.cancel)) }
                 }
             )
         }
@@ -700,10 +738,10 @@ private fun RawTextEditorPane(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilledTonalButton(onClick = onApplyToLines, modifier = Modifier.weight(1f)) {
-                Text("Aplicar a líneas", maxLines = 1)
+                Text(stringResource(R.string.editor_apply_to_lines), maxLines = 1)
             }
             OutlinedButton(onClick = onStripTimestamps, modifier = Modifier.weight(1f)) {
-                Text("Quitar tiempos", maxLines = 1)
+                Text(stringResource(R.string.editor_strip_times), maxLines = 1)
             }
         }
 
@@ -713,13 +751,13 @@ private fun RawTextEditorPane(
         ) {
             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Autosincronizar esta letra con IA")
+            Text(stringResource(R.string.editor_ai_sync_this))
         }
 
         OutlinedTextField(
             value = rawText,
             onValueChange = onTextChange,
-            placeholder = { Text("Pega aquí la letra plana o formato LRC / Enhanced LRC…") },
+            placeholder = { Text(stringResource(R.string.editor_text_hint)) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             modifier = Modifier
                 .fillMaxWidth()
@@ -731,7 +769,7 @@ private fun RawTextEditorPane(
 @Composable
 private fun EnhancedWordsDialog(
     line: LrcLine,
-    currentPlaybackMs: Long,
+    currentPlaybackMs: () -> Long,
     onDismiss: () -> Unit,
     onSaveWords: (List<LrcWord>) -> Unit
 ) {
@@ -739,7 +777,7 @@ private fun EnhancedWordsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Enhanced LRC (Palabra por palabra)") },
+        title = { Text(stringResource(R.string.editor_words_title)) },
         text = {
             Column(
                 modifier = Modifier
@@ -748,7 +786,7 @@ private fun EnhancedWordsDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Ajusta el tiempo de inicio (<mm:ss.xx>) de cada palabra:",
+                    text = stringResource(R.string.editor_words_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -791,22 +829,22 @@ private fun EnhancedWordsDialog(
                         IconButton(
                             onClick = {
                                 words = words.toMutableList().also {
-                                    it[idx] = w.copy(timestampMs = currentPlaybackMs)
+                                    it[idx] = w.copy(timestampMs = currentPlaybackMs())
                                 }
                             },
                             modifier = Modifier.size(28.dp)
                         ) {
-                            Icon(Icons.Default.Schedule, contentDescription = "Tiempo actual", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Schedule, contentDescription = stringResource(R.string.editor_current_time), modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { onSaveWords(words) }) { Text("Aplicar ELRC") }
+            Button(onClick = { onSaveWords(words) }) { Text(stringResource(R.string.editor_apply_elrc)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
 }

@@ -1,101 +1,157 @@
 package com.xpidermetal.app.ui.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.xpidermetal.app.R
 import com.xpidermetal.app.player.PlaybackUiState
+import com.xpidermetal.app.ui.theme.LocalXpiderTokens
+import kotlinx.coroutines.flow.StateFlow
 
+/** The current song, floating over the content with its cover as the background. */
 @Composable
 fun MiniPlayerBar(
     playbackState: PlaybackUiState,
+    positionMs: StateFlow<Long>,
     onOpenNowPlaying: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val track = playbackState.currentTrack ?: return
-    val progress = if (playbackState.durationMs > 0L) {
-        (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val tokens = LocalXpiderTokens.current
+    val openLabel = stringResource(R.string.open_player)
 
+    // White on a dark scrim in both modes: what is behind the text is the cover, not the theme
     Surface(
-        tonalElevation = 4.dp,
-        color = MaterialTheme.colorScheme.surface,
+        onClick = onOpenNowPlaying,
+        shape = RoundedCornerShape(tokens.radiusCard),
+        color = Color(0xFF1A1A1A),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenNowPlaying)
+            .semantics { onClick(label = openLabel, action = null) }
     ) {
-        Column {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+        Box {
+            AsyncImage(
+                model = track.albumArtUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TrackArtwork(
-                    uri = track.albumArtUri,
-                    size = 44.dp,
-                    cornerRadius = 8.dp
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = 0.6f))
+            )
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = tokens.spaceMd, end = tokens.spaceXs, top = tokens.spaceSm, bottom = tokens.spaceXs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onPlayPause) {
+                        Icon(
+                            imageVector = if (playbackState.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            contentDescription = stringResource(if (playbackState.isPlaying) R.string.pause else R.string.play),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    IconButton(onClick = onSkipNext) {
+                        Icon(
+                            imageVector = Icons.Outlined.SkipNext,
+                            contentDescription = stringResource(R.string.next),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.close_player),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                SegmentedProgress(
+                    positionMs = positionMs,
+                    durationMs = playbackState.durationMs,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = tokens.spaceMd, end = tokens.spaceMd, bottom = 10.dp)
+                        .height(4.dp)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = track.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                IconButton(onClick = onPlayPause) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir"
-                    )
-                }
-                IconButton(onClick = onSkipNext) {
-                    Icon(
-                        imageVector = Icons.Default.SkipNext,
-                        contentDescription = "Siguiente"
-                    )
-                }
             }
         }
     }
 }
+
+/** Discrete blocks, like a level meter. */
+@Composable
+private fun SegmentedProgress(positionMs: StateFlow<Long>, durationMs: Long, modifier: Modifier) {
+    // Only read while drawing, so the ticks don't recompose anything
+    val position = positionMs.collectAsStateWithLifecycle()
+    Canvas(modifier) {
+        val fraction = if (durationMs > 0L) (position.value.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        val gap = 2.dp.toPx()
+        val width = (size.width - gap * (SEGMENTS - 1)) / SEGMENTS
+        val filled = fraction * SEGMENTS
+        repeat(SEGMENTS) { index ->
+            drawRect(
+                color = if (index < filled) Color.White else Color.White.copy(alpha = 0.28f),
+                topLeft = Offset(index * (width + gap), 0f),
+                size = Size(width, size.height)
+            )
+        }
+    }
+}
+
+private const val SEGMENTS = 48

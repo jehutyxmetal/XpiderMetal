@@ -1,8 +1,11 @@
 package com.xpidermetal.app.core.model
 
+import androidx.annotation.StringRes
+import com.xpidermetal.app.R
 import kotlinx.serialization.Serializable
 
-enum class LyricsSourceType(val displayName: String) {
+/** [nameRes] is only set where the name is not a brand and has to be translated. */
+enum class LyricsSourceType(val displayName: String, @StringRes val nameRes: Int? = null) {
     LRCLIB("LRCLIB"),
     NETEASE("NetEase"),
     KUGOU("Kugou"),
@@ -13,9 +16,9 @@ enum class LyricsSourceType(val displayName: String) {
     DARK_LYRICS("DarkLyrics"),
     AZ_LYRICS("AZLyrics"),
     CUSTOM_WEB("Web"),
-    WEB_BROWSER("Navegador Web"),
-    LOCAL_LRC("Archivo .lrc"),
-    EMBEDDED_TAG("Tag incrustado")
+    WEB_BROWSER("Web browser", R.string.source_web_browser),
+    LOCAL_LRC(".lrc file", R.string.source_local_lrc),
+    EMBEDDED_TAG("Embedded tag", R.string.source_embedded)
 }
 
 enum class LyricsSaveTarget {
@@ -35,7 +38,9 @@ data class LyricsCandidate(
     val syncedLyrics: String? = null,
     val plainLyrics: String? = null,
     val sourceUrl: String? = null,
-    val matchScore: Int = 0
+    val matchScore: Int = 0,
+    /** False when [title] and [artist] just echo the search, so they prove nothing about the match. */
+    val isMatchVerifiable: Boolean = true
 ) {
     val isSynced: Boolean
         get() = !syncedLyrics.isNullOrBlank()

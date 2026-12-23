@@ -8,7 +8,9 @@ import com.xpidermetal.app.core.model.AiSyncSettings
 import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
+import com.xpidermetal.app.core.model.LibraryTabs
 import com.xpidermetal.app.core.model.LyricsSettings
+import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.SafFolder
 import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.ThemeConfig
@@ -18,12 +20,12 @@ import com.xpidermetal.app.data.ai.LocalModelStatus
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
-import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -44,6 +46,19 @@ class SettingsViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
+    /** Null until it is read, so the editor doesn't begin with the default order. */
+    val libraryTabs: StateFlow<LibraryTabs?> = settingsRepository.libraryTabs.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
+    )
+
+    val progressEffect: StateFlow<ProgressEffect> = settingsRepository.progressEffect.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ProgressEffect.SEGMENTS
+    )
+
     val lyricsSettings: StateFlow<LyricsSettings> = settingsRepository.lyricsSettings.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -57,6 +72,14 @@ class SettingsViewModel @Inject constructor(
     )
 
     val localModels: StateFlow<List<LocalModelStatus>> = localModelManager.statuses
+
+    fun setLibraryTabs(tabs: LibraryTabs) {
+        viewModelScope.launch { settingsRepository.setLibraryTabs(tabs) }
+    }
+
+    fun setProgressEffect(effect: ProgressEffect) {
+        viewModelScope.launch { settingsRepository.setProgressEffect(effect) }
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
@@ -158,10 +181,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setWhisperXAuthToken(token: String) {
         viewModelScope.launch { settingsRepository.setWhisperXAuthToken(token) }
-    }
-
-    fun setSelectedLocalModelId(modelId: String) {
-        viewModelScope.launch { settingsRepository.setSelectedLocalModelId(modelId) }
     }
 
     fun setAiEnhancedWords(enabled: Boolean) {

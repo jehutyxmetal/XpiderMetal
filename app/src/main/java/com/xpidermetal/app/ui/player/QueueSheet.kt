@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -33,6 +33,9 @@ import com.xpidermetal.app.core.model.Track
 @Composable
 fun QueueSheet(
     queue: List<Track>,
+    /** Indices of [queue] in the order they will play. */
+    playOrder: List<Int>,
+    isShuffled: Boolean,
     currentIndex: Int,
     onDismiss: () -> Unit,
     onSelectIndex: (Int) -> Unit,
@@ -56,7 +59,8 @@ fun QueueSheet(
                     .height(420.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                itemsIndexed(queue) { index, track ->
+                items(playOrder) { index ->
+                    val track = queue.getOrNull(index) ?: return@items
                     val isCurrent = index == currentIndex
                     Row(
                         modifier = Modifier
@@ -81,20 +85,22 @@ fun QueueSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = { onMoveItem(index, index - 1) },
-                            enabled = index > 0
-                        ) {
-                            Icon(Icons.Default.ArrowUpward, contentDescription = "Subir")
-                        }
-                        IconButton(
-                            onClick = { onMoveItem(index, index + 1) },
-                            enabled = index < queue.lastIndex
-                        ) {
-                            Icon(Icons.Default.ArrowDownward, contentDescription = "Bajar")
+                        if (!isShuffled) {
+                            IconButton(
+                                onClick = { onMoveItem(index, index - 1) },
+                                enabled = index > 0
+                            ) {
+                                Icon(Icons.Default.ArrowUpward, contentDescription = stringResource(R.string.move_up))
+                            }
+                            IconButton(
+                                onClick = { onMoveItem(index, index + 1) },
+                                enabled = index < queue.lastIndex
+                            ) {
+                                Icon(Icons.Default.ArrowDownward, contentDescription = stringResource(R.string.move_down))
+                            }
                         }
                         IconButton(onClick = { onRemoveItem(index) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Quitar")
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.remove))
                         }
                     }
                 }

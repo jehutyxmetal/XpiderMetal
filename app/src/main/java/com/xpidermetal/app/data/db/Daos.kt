@@ -5,6 +5,10 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.Upsert
+import com.xpidermetal.app.core.model.LyricsKind
+import com.xpidermetal.app.core.model.LyricsStatus
 import kotlinx.coroutines.flow.Flow
 
 data class PlaylistWithCountRow(
@@ -12,6 +16,15 @@ data class PlaylistWithCountRow(
     val name: String,
     val createdAtMs: Long,
     val trackCount: Int
+)
+
+/** Result of reading the tags inside one audio file. */
+data class TagRead(
+    val trackId: Long,
+    val fileModifiedSec: Long,
+    val embeddedLyrics: LyricsKind,
+    val replayGainTrackDb: Float?,
+    val replayGainAlbumDb: Float?
 )
 
 @Dao
@@ -40,20 +53,77 @@ interface TrackDao {
     @Query("SELECT * FROM tracks")
     suspend fun getAllTracksOnce(): List<TrackEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT id FROM tracks")
+    suspend fun getAllTrackIds(): List<Long>
+
+    /**
+     * Must stay a real upsert: `INSERT OR REPLACE` deletes the old row first, and that delete
+     * cascades into `playlist_tracks`, emptying every playlist.
+     */
+    @Upsert
     suspend fun upsertTracks(tracks: List<TrackEntity>)
 
-    @Query("DELETE FROM tracks WHERE id NOT IN (:activeIds)")
-    suspend fun deleteTracksNotIn(activeIds: List<Long>)
+    @Query("DELETE FROM tracks WHERE id IN (:ids)")
+    suspend fun deleteTracksByIds(ids: List<Long>)
 
-    @Query("DELETE FROM tracks")
-    suspend fun clearAllTracks()
+    /**
+     * Makes the table match [scanned], only deleting the rows of files that no longer exist.
+     *
+     * An empty scan is ignored: MediaStore also returns nothing while it is being rebuilt or
+     * the storage is not mounted, and deleting everything would take favorites and playlists along.
+     */
+    @Transaction
+    suspend fun syncWithScan(scanned: List<TrackEntity>) {
+        if (scanned.isEmpty()) return
+        val stored = getAllTracksOnce().associateBy { it.id }
+        val changed = scanned
+            .map { it.keepingLocalDataOf(stored[it.id]) }
+            .filter { it != stored[it.id] }
+        if (changed.isNotEmpty()) upsertTracks(changed)
+
+        val activeIds = scanned.mapTo(HashSet()) { it.id }
+        stored.keys
+            .filter { it !in activeIds }
+            .chunked(900) // below the SQLite bind variable limit
+            .forEach { deleteTracksByIds(it) }
+    }
+
+    @Query("SELECT * FROM tracks WHERE tagsReadModifiedSec != dateModifiedSec")
+    suspend fun getTracksWithUnreadTags(): List<TrackEntity>
+
+    @Update
+    suspend fun updateTrack(track: TrackEntity)
+
+    @Transaction
+    suspend fun applyTagReads(reads: List<TagRead>) {
+        for (read in reads) {
+            val row = getTrackById(read.trackId) ?: continue
+            updateTrack(
+                row.copy(
+                    embeddedLyrics = read.embeddedLyrics,
+                    replayGainTrackDb = read.replayGainTrackDb,
+                    replayGainAlbumDb = read.replayGainAlbumDb,
+                    tagsReadModifiedSec = read.fileModifiedSec
+                ).withDerivedStatus()
+            )
+        }
+    }
+
+    /** Null arguments leave that half as it was. */
+    @Transaction
+    suspend fun updateLyrics(trackId: Long, lrc: LyricsKind?, lrcUri: String?, embedded: LyricsKind?): LyricsStatus? {
+        val row = getTrackById(trackId) ?: return null
+        val updated = row.copy(
+            lrcLyrics = lrc ?: row.lrcLyrics,
+            lrcFileUri = lrcUri ?: row.lrcFileUri,
+            embeddedLyrics = embedded ?: row.embeddedLyrics
+        ).withDerivedStatus()
+        updateTrack(updated)
+        return LyricsStatus.valueOf(updated.lyricsStatus)
+    }
 
     @Query("UPDATE tracks SET isFavorite = :favorite WHERE id = :trackId")
     suspend fun setFavorite(trackId: Long, favorite: Boolean)
-
-    @Query("UPDATE tracks SET lyricsStatus = :status, lrcFileUri = :lrcUri WHERE id = :trackId")
-    suspend fun updateLyricsStatus(trackId: Long, status: String, lrcUri: String?)
 }
 
 @Dao
@@ -126,6 +196,9 @@ interface HistoryDao {
         """
     )
     fun observeRecentTracks(limit: Int = 100): Flow<List<TrackEntity>>
+
+    @Query("SELECT DISTINCT trackId FROM playback_history WHERE playedAtMs >= :sinceMs")
+    suspend fun getTrackIdsPlayedSince(sinceMs: Long): List<Long>
 
     @Insert
     suspend fun recordPlay(entry: HistoryEntity)

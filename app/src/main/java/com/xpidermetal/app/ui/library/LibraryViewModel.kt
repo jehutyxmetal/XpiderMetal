@@ -1,35 +1,33 @@
 package com.xpidermetal.app.ui.library
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
 import com.xpidermetal.app.core.model.FolderItem
 import com.xpidermetal.app.core.model.Genre
+import com.xpidermetal.app.core.model.LibraryTab
 import com.xpidermetal.app.core.model.LyricsFilter
 import com.xpidermetal.app.core.model.Playlist
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.core.util.AppStrings
+import com.xpidermetal.app.core.util.FolderVisibility
+import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
+import com.xpidermetal.app.data.scanner.SafFolderManager
 import com.xpidermetal.app.player.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-
-enum class LibraryTab {
-    SONGS,
-    ALBUMS,
-    ARTISTS,
-    GENRES,
-    FOLDERS,
-    PLAYLISTS,
-    FAVORITES,
-    HISTORY
-}
 
 sealed interface LibraryDrillDown {
     data class AlbumDetail(val album: Album) : LibraryDrillDown
@@ -41,6 +39,7 @@ sealed interface LibraryDrillDown {
 
 data class LibraryUiState(
     val selectedTab: LibraryTab = LibraryTab.SONGS,
+    val tabs: List<LibraryTab> = LibraryTab.entries,
     val searchQuery: String = "",
     val lyricsFilter: LyricsFilter = LyricsFilter.ALL,
     val isScanning: Boolean = false,
@@ -50,7 +49,10 @@ data class LibraryUiState(
     val artists: List<Artist> = emptyList(),
     val genres: List<Genre> = emptyList(),
     val folders: List<FolderItem> = emptyList(),
+    val removedFolders: List<FolderItem> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    /** Not filtered by the search, for choosing where to add a track. */
+    val allPlaylists: List<Playlist> = emptyList(),
     val favorites: List<Track> = emptyList(),
     val recentHistory: List<Track> = emptyList(),
     val drillDown: LibraryDrillDown? = null,
@@ -60,25 +62,29 @@ data class LibraryUiState(
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    settingsRepository: AppSettingsRepository,
+    private val strings: AppStrings,
     val playerController: PlayerController
 ) : ViewModel() {
 
-    private val selectedTab = MutableStateFlow(LibraryTab.SONGS)
+    /** Null until one is chosen: the first one is shown. */
+    private val selectedTab = MutableStateFlow<LibraryTab?>(null)
     private val searchQuery = MutableStateFlow("")
     private val lyricsFilter = MutableStateFlow(LyricsFilter.ALL)
     private val isScanning = MutableStateFlow(false)
     private val lastScanMessage = MutableStateFlow<String?>(null)
     private val drillDown = MutableStateFlow<LibraryDrillDown?>(null)
     private val playlistDetailTracks = MutableStateFlow<List<Track>>(emptyList())
+    private var playlistDetailJob: Job? = null
 
     private val baseDataFlow = combine(
         libraryRepository.allTracks,
         libraryRepository.albums,
         libraryRepository.artists,
         libraryRepository.genres,
-        libraryRepository.folders
-    ) { tracks, albums, artists, genres, folders ->
-        BaseLibraryData(tracks, albums, artists, genres, folders)
+        combine(libraryRepository.folders, libraryRepository.removedFolders, ::Pair)
+    ) { tracks, albums, artists, genres, (folders, removedFolders) ->
+        BaseLibraryData(tracks, albums, artists, genres, folders, removedFolders)
     }
 
     private val extraDataFlow = combine(
@@ -92,13 +98,13 @@ class LibraryViewModel @Inject constructor(
     }
 
     private val filterStateFlow = combine(
-        selectedTab,
+        combine(selectedTab, settingsRepository.libraryTabs) { selected, tabs -> selected to tabs.visible },
         searchQuery,
         lyricsFilter,
         isScanning,
         lastScanMessage
-    ) { tab, query, filter, scanning, scanMsg ->
-        FilterState(tab, query, filter, scanning, scanMsg)
+    ) { (selected, tabs), query, filter, scanning, scanMsg ->
+        FilterState(selected?.takeIf { it in tabs } ?: tabs.first(), tabs, query, filter, scanning, scanMsg)
     }
 
     val uiState: StateFlow<LibraryUiState> = combine(
@@ -130,6 +136,7 @@ class LibraryViewModel @Inject constructor(
 
         LibraryUiState(
             selectedTab = filter.tab,
+            tabs = filter.tabs,
             searchQuery = filter.query,
             lyricsFilter = filter.lyricsFilter,
             isScanning = filter.isScanning,
@@ -147,9 +154,11 @@ class LibraryViewModel @Inject constructor(
             folders = if (q.isEmpty()) base.folders else base.folders.filter {
                 it.path.lowercase().contains(q) || it.displayName.lowercase().contains(q)
             },
+            removedFolders = if (q.isEmpty()) base.removedFolders else emptyList(),
             playlists = if (q.isEmpty()) extra.playlists else extra.playlists.filter {
                 it.name.lowercase().contains(q)
             },
+            allPlaylists = extra.playlists,
             favorites = extra.favorites.filter { matchesQuery(it, q) && matchesLyricsFilter(it, filter.lyricsFilter) },
             recentHistory = extra.recentHistory.filter { matchesQuery(it, q) && matchesLyricsFilter(it, filter.lyricsFilter) },
             drillDown = extra.drillDown,
@@ -162,6 +171,7 @@ class LibraryViewModel @Inject constructor(
     )
 
     fun selectTab(tab: LibraryTab) {
+        lastScanMessage.value = null
         selectedTab.value = tab
         drillDown.value = null
     }
@@ -175,14 +185,13 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun openDrillDown(target: LibraryDrillDown) {
+        lastScanMessage.value = null
+        playlistDetailJob?.cancel()
+        playlistDetailTracks.value = emptyList()
         drillDown.value = target
         if (target is LibraryDrillDown.PlaylistDetail) {
-            viewModelScope.launch {
-                libraryRepository.observeTracksInPlaylist(target.playlist.id).collect { tracks ->
-                    if (drillDown.value == target) {
-                        playlistDetailTracks.value = tracks
-                    }
-                }
+            playlistDetailJob = viewModelScope.launch {
+                libraryRepository.observeTracksInPlaylist(target.playlist.id).collect { playlistDetailTracks.value = it }
             }
         }
     }
@@ -197,13 +206,53 @@ class LibraryViewModel @Inject constructor(
             isScanning.value = true
             runCatching { libraryRepository.scanLibrary() }
                 .onSuccess { res ->
-                    lastScanMessage.value = "${res.totalTracks} canciones (${res.withLrcFiles} .lrc) en ${res.durationMs} ms"
+                    lastScanMessage.value = if (res.totalTracks == 0 && libraryRepository.allTracks.first().isNotEmpty()) {
+                        strings.get(R.string.scan_found_nothing)
+                    } else {
+                        strings.get(
+                            R.string.scan_result,
+                            strings.plural(R.plurals.songs, res.totalTracks),
+                            res.withLrcFiles,
+                            res.durationMs
+                        )
+                    }
                 }
                 .onFailure { err ->
-                    lastScanMessage.value = "Error al escanear: ${err.localizedMessage}"
+                    lastScanMessage.value = strings.get(R.string.scan_error, err.localizedMessage.orEmpty())
                 }
             isScanning.value = false
         }
+    }
+
+    /** Adds the picked folder, with everything inside it, and says how many songs it brought. */
+    fun addFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            val folder = libraryRepository.addSafFolder(treeUri)
+            if (folder == null) {
+                lastScanMessage.value = strings.get(R.string.folder_add_error)
+                return@launch
+            }
+            isScanning.value = true
+            val scan = runCatching { libraryRepository.scanLibrary() }
+            isScanning.value = false
+            lastScanMessage.value = scan.fold(
+                onSuccess = {
+                    val root = SafFolderManager.normalizePath(folder.relativePathHint)
+                    val count = libraryRepository.allTracks.first()
+                        .count { FolderVisibility.isInside(it.folderPath, root) }
+                    strings.get(R.string.folder_added, folder.displayName, strings.plural(R.plurals.songs, count))
+                },
+                onFailure = { strings.get(R.string.scan_error, it.localizedMessage.orEmpty()) }
+            )
+        }
+    }
+
+    fun removeFolder(path: String) {
+        viewModelScope.launch { libraryRepository.removeFolder(path) }
+    }
+
+    fun restoreFolder(path: String) {
+        viewModelScope.launch { libraryRepository.restoreFolder(path) }
     }
 
     fun playList(tracks: List<Track>, startIndex: Int) {
@@ -232,6 +281,12 @@ class LibraryViewModel @Inject constructor(
     fun addTrackToPlaylist(playlistId: Long, trackId: Long) {
         viewModelScope.launch {
             libraryRepository.addTrackToPlaylist(playlistId, trackId)
+        }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: Long, trackId: Long) {
+        viewModelScope.launch {
+            libraryRepository.removeTrackFromPlaylist(playlistId, trackId)
         }
     }
 
@@ -264,7 +319,8 @@ class LibraryViewModel @Inject constructor(
         val albums: List<Album>,
         val artists: List<Artist>,
         val genres: List<Genre>,
-        val folders: List<FolderItem>
+        val folders: List<FolderItem>,
+        val removedFolders: List<FolderItem>
     )
 
     private data class ExtraLibraryData(
@@ -277,6 +333,7 @@ class LibraryViewModel @Inject constructor(
 
     private data class FilterState(
         val tab: LibraryTab,
+        val tabs: List<LibraryTab>,
         val query: String,
         val lyricsFilter: LyricsFilter,
         val isScanning: Boolean,

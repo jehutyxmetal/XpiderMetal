@@ -1,5 +1,7 @@
 package com.xpidermetal.app.data.ai
 
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.util.AppStrings
 import android.content.Context
 import com.xpidermetal.app.core.model.LocalAiModelSpec
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,13 +33,20 @@ data class LocalModelStatus(
 @Singleton
 class LocalModelManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val strings: AppStrings
 ) {
     private val modelsDir: File
         get() = File(context.filesDir, "ai_models").apply { mkdirs() }
 
     private val _statuses = MutableStateFlow<List<LocalModelStatus>>(buildCurrentStatuses())
     val statuses: StateFlow<List<LocalModelStatus>> = _statuses.asStateFlow()
+
+    init {
+        // Whisper encoders that older versions offered but never used (42 and 82 MB)
+        listOf("whisper_tiny_encoder.int8.onnx", "whisper_base_encoder.int8.onnx")
+            .forEach { File(modelsDir, it).delete() }
+    }
 
     fun refresh() {
         _statuses.value = buildCurrentStatuses()
@@ -51,7 +60,7 @@ class LocalModelManager @Inject constructor(
 
     suspend fun downloadModel(modelId: String): Result<File> = withContext(Dispatchers.IO) {
         val spec = LocalAiModelSpec.Catalog.firstOrNull { it.id == modelId }
-            ?: return@withContext Result.failure(IllegalArgumentException("Modelo desconocido: $modelId"))
+            ?: return@withContext Result.failure(IllegalArgumentException("Unknown model: $modelId"))
 
         updateStatus(modelId) { it.copy(isDownloading = true, downloadProgress = 0f, error = null) }
 
@@ -66,9 +75,9 @@ class LocalModelManager @Inject constructor(
 
             okHttpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    error("HTTP ${resp.code} al descargar ${spec.displayName}")
+                    error(strings.get(R.string.model_download_http_error, resp.code, spec.displayName))
                 }
-                val body = resp.body ?: error("Respuesta vacía")
+                val body = resp.body ?: error(strings.get(R.string.model_download_error))
                 val totalBytes = body.contentLength()
                 var downloaded = 0L
 
@@ -107,7 +116,7 @@ class LocalModelManager @Inject constructor(
             Result.success(finalFile)
         } catch (e: Exception) {
             partFile.delete()
-            val msg = e.localizedMessage ?: "Error al descargar el modelo"
+            val msg = e.localizedMessage ?: strings.get(R.string.model_download_error)
             updateStatus(modelId) {
                 it.copy(isDownloading = false, downloadProgress = 0f, error = msg)
             }

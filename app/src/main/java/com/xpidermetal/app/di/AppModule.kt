@@ -27,7 +27,7 @@ object AppModule {
             context,
             XpiderDatabase::class.java,
             "xpidermetal.db"
-        ).fallbackToDestructiveMigration().build()
+        ).addMigrations(*XpiderDatabase.MIGRATIONS).build()
 
     @Provides
     fun provideTrackDao(db: XpiderDatabase): TrackDao = db.trackDao()

@@ -5,11 +5,15 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import com.xpidermetal.app.core.model.LyricsStatus
 import com.xpidermetal.app.core.util.AudioFormatDetector
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.db.TrackEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.LyricsKind
+import com.xpidermetal.app.core.util.AppStrings
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -25,9 +29,19 @@ data class ScanResult(
 class MediaStoreScanner @Inject constructor(
     @ApplicationContext private val context: Context,
     private val trackDao: TrackDao,
-    private val safFolderManager: SafFolderManager
+    private val safFolderManager: SafFolderManager,
+    private val tagIndexer: EmbeddedTagIndexer,
+    private val strings: AppStrings
 ) {
-    suspend fun scanLibrary(): ScanResult = withContext(Dispatchers.IO) {
+    private val scanMutex = Mutex()
+
+    /**
+     * Updates the library from MediaStore. Tags inside the files are slower to read, so they are
+     * left to [EmbeddedTagIndexer], which carries on in the background.
+     */
+    suspend fun scanLibrary(): ScanResult = scanMutex.withLock { scan() }.also { tagIndexer.start() }
+
+    private suspend fun scan(): ScanResult = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
         val existingById = trackDao.getAllTracksOnce().associateBy { it.id }
         val genreFallbackMap = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -50,6 +64,7 @@ class MediaStoreScanner @Inject constructor(
             add(MediaStore.Audio.Media.RELATIVE_PATH)
             add(MediaStore.Audio.Media.SIZE)
             add(MediaStore.Audio.Media.DATE_ADDED)
+            add(MediaStore.Audio.Media.DATE_MODIFIED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(MediaStore.Audio.Media.GENRE)
                 add(MediaStore.Audio.Media.BITRATE)
@@ -61,7 +76,7 @@ class MediaStoreScanner @Inject constructor(
         val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
 
         val scanned = mutableListOf<TrackEntity>()
-        val grantedSafFolders = safFolderManager.getSafFoldersOnce()
+        val lrcIndex = safFolderManager.createLrcIndex()
         var lrcFoundCount = 0
 
         context.contentResolver.query(
@@ -84,6 +99,7 @@ class MediaStoreScanner @Inject constructor(
             val relPathCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
             val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val dateModifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
             } else {
@@ -117,15 +133,15 @@ class MediaStoreScanner @Inject constructor(
                     ?: fileName.substringBeforeLast('.')
                 val rawArtist = cursor.getString(artistCol)
                     ?.takeIf { it.isNotBlank() && it != "<unknown>" }
-                    ?: "Artista desconocido"
+                    ?: strings.get(R.string.unknown_artist)
                 val rawAlbum = cursor.getString(albumCol)
                     ?.takeIf { it.isNotBlank() && it != "<unknown>" }
-                    ?: "Álbum desconocido"
+                    ?: strings.get(R.string.unknown_album)
 
                 val genre = when {
                     genreCol >= 0 -> cursor.getString(genreCol)?.takeIf { it.isNotBlank() }
                     else -> genreFallbackMap[id]
-                } ?: "Sin género"
+                } ?: strings.get(R.string.unknown_genre)
 
                 val bitrateKbps = if (bitrateCol >= 0) {
                     (cursor.getInt(bitrateCol) / 1000).coerceAtLeast(0)
@@ -138,13 +154,37 @@ class MediaStoreScanner @Inject constructor(
                 )
                 val existing = existingById[id]
 
-                // Detect sibling .lrc if the track's folder is covered by an authorized SAF tree
-                var lyricsStatus = existing?.lyricsStatus
-                    ?.let { runCatching { LyricsStatus.valueOf(it) }.getOrNull() }
-                    ?: LyricsStatus.NONE
+                // A sibling .lrc, if the folder is authorized; otherwise keep what was known
+                var lrcKind = existing?.lrcLyrics ?: LyricsKind.NONE
                 var lrcUri = existing?.lrcFileUri
+                var lrcModifiedMs = existing?.lrcModifiedMs ?: 0L
+                when (val lookup = lrcIndex.find(folderPath, fileName)) {
+                    SafFolderManager.LrcLookup.Unknown -> Unit
+                    SafFolderManager.LrcLookup.Missing -> {
+                        lrcKind = LyricsKind.NONE
+                        lrcUri = null
+                        lrcModifiedMs = 0L
+                    }
+                    is SafFolderManager.LrcLookup.Found -> {
+                        lrcFoundCount++
+                        val foundUri = lookup.entry.uri.toString()
+                        val unchanged = foundUri == lrcUri && lrcKind != LyricsKind.NONE &&
+                            lookup.entry.modifiedMs > 0L && lookup.entry.modifiedMs == lrcModifiedMs
+                        if (!unchanged) {
+                            val text = safFolderManager.readLrcText(lookup.entry.uri)
+                            lrcKind = if (text != null && SafFolderManager.isSyncedLrcContent(text)) {
+                                LyricsKind.SYNCED
+                            } else {
+                                LyricsKind.PLAIN
+                            }
+                            // Not remembered when it could not be read, so the next scan tries again
+                            lrcModifiedMs = if (text != null) lookup.entry.modifiedMs else 0L
+                        }
+                        lrcUri = foundUri
+                    }
+                }
 
-                val tempTrack = TrackEntity(
+                scanned += TrackEntity(
                     id = id,
                     contentUri = contentUri,
                     title = rawTitle,
@@ -162,65 +202,15 @@ class MediaStoreScanner @Inject constructor(
                     bitrateKbps = bitrateKbps,
                     sizeBytes = cursor.getLong(sizeCol),
                     dateAddedSec = cursor.getLong(dateAddedCol),
-                    lyricsStatus = lyricsStatus.name,
+                    lrcLyrics = lrcKind,
                     lrcFileUri = lrcUri,
-                    replayGainTrackDb = existing?.replayGainTrackDb,
-                    replayGainAlbumDb = existing?.replayGainAlbumDb,
-                    isFavorite = existing?.isFavorite ?: false
-                )
-
-                if (grantedSafFolders.isNotEmpty() &&
-                    safFolderManager.hasWriteAccessForFolder(folderPath, grantedSafFolders)
-                ) {
-                    val siblingLrc = safFolderManager.findSiblingLrcFile(tempTrack.toDomain())
-                    if (siblingLrc != null) {
-                        lrcFoundCount++
-                        lrcUri = siblingLrc.uri.toString()
-                        val lrcText = safFolderManager.readLrcText(siblingLrc.uri).orEmpty()
-                        val isSynced = SafFolderManager.isSyncedLrcContent(lrcText)
-                        lyricsStatus = when {
-                            isSynced && lyricsStatus == LyricsStatus.SYNCED_EMBEDDED -> LyricsStatus.BOTH_SYNCED
-                            isSynced -> LyricsStatus.SYNCED_LRC
-                            lyricsStatus == LyricsStatus.SYNCED_EMBEDDED -> LyricsStatus.SYNCED_EMBEDDED
-                            else -> LyricsStatus.PLAIN_LRC
-                        }
-                    } else if (lrcUri != null) {
-                        lrcUri = null
-                        if (lyricsStatus == LyricsStatus.SYNCED_LRC || lyricsStatus == LyricsStatus.PLAIN_LRC) {
-                            lyricsStatus = LyricsStatus.NONE
-                        } else if (lyricsStatus == LyricsStatus.BOTH_SYNCED) {
-                            lyricsStatus = LyricsStatus.SYNCED_EMBEDDED
-                        }
-                    }
-                }
-
-                scanned.add(
-                    tempTrack.copy(
-                        lyricsStatus = lyricsStatus.name,
-                        lrcFileUri = lrcUri
-                    )
+                    lrcModifiedMs = lrcModifiedMs,
+                    dateModifiedSec = cursor.getLong(dateModifiedCol)
                 )
             }
         }
 
-        if (scanned.isEmpty()) {
-            trackDao.clearAllTracks()
-        } else {
-            trackDao.upsertTracks(scanned)
-            // Keep Room in sync with deleted files in chunks below SQLite variable limit
-            val activeIds = scanned.map { it.id }
-            if (activeIds.size <= 900) {
-                trackDao.deleteTracksNotIn(activeIds)
-            } else {
-                val activeSet = activeIds.toHashSet()
-                val staleIds = existingById.keys.filter { it !in activeSet }
-                if (staleIds.isNotEmpty()) {
-                    // Replace full table safely if massive deletion occurred
-                    trackDao.clearAllTracks()
-                    trackDao.upsertTracks(scanned)
-                }
-            }
-        }
+        trackDao.syncWithScan(scanned)
 
         ScanResult(
             totalTracks = scanned.size,

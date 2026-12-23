@@ -2,6 +2,7 @@ package com.xpidermetal.app.ui.lyrics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
 import com.xpidermetal.app.core.model.LrcLine
@@ -9,6 +10,7 @@ import com.xpidermetal.app.core.model.LrcWord
 import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.LrcParser
 import com.xpidermetal.app.data.ai.AiLyricsSyncService
 import com.xpidermetal.app.data.lyrics.LyricsRepository
@@ -17,6 +19,7 @@ import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.player.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 enum class LyricsEditorTab {
     TAP_TO_SYNC,
@@ -59,7 +61,8 @@ class LyricsEditorViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val aiLyricsSyncService: AiLyricsSyncService,
     settingsRepository: AppSettingsRepository,
-    val playerController: PlayerController
+    val playerController: PlayerController,
+    private val strings: AppStrings
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LyricsEditorUiState())
@@ -78,7 +81,7 @@ class LyricsEditorViewModel @Inject constructor(
             _state.update { it.copy(isLoading = true, statusMessage = null, needsSafFolderPath = null) }
             val track = libraryRepository.getTrackById(trackId)
             if (track == null) {
-                _state.update { it.copy(isLoading = false, statusMessage = "No se encontró la canción.") }
+                _state.update { it.copy(isLoading = false, statusMessage = strings.get(R.string.editor_track_not_found)) }
                 return@launch
             }
             val loaded = lyricsRepository.loadLyricsForTrack(track)
@@ -130,9 +133,12 @@ class LyricsEditorViewModel @Inject constructor(
             playerController.playTracks(listOf(track), 0)
             return
         }
-        val target = (pb.positionMs + deltaMs).coerceIn(0L, pb.durationMs.coerceAtLeast(track.durationMs))
+        val target = (playerController.currentPositionMs() + deltaMs).coerceIn(0L, pb.durationMs.coerceAtLeast(track.durationMs))
         playerController.seekTo(target)
     }
+
+    private fun positionIn(track: Track): Long =
+        if (playerController.state.value.currentTrack?.id == track.id) playerController.currentPositionMs() else 0L
 
     fun seekToLine(index: Int) {
         val line = _state.value.lines.getOrNull(index) ?: return
@@ -158,8 +164,7 @@ class LyricsEditorViewModel @Inject constructor(
         if (lines.isEmpty() || current.tapCursorIndex !in lines.indices) return
 
         val track = current.track ?: return
-        val pb = playerController.state.value
-        val nowMs = if (pb.currentTrack?.id == track.id) pb.positionMs else 0L
+        val nowMs = positionIn(track)
 
         pushUndo(lines, current.tapCursorIndex)
 
@@ -181,8 +186,7 @@ class LyricsEditorViewModel @Inject constructor(
     fun insertInstrumentalBreakAtTap() {
         val current = _state.value
         val track = current.track ?: return
-        val pb = playerController.state.value
-        val nowMs = if (pb.currentTrack?.id == track.id) pb.positionMs else 0L
+        val nowMs = positionIn(track)
 
         pushUndo(current.lines, current.tapCursorIndex)
         val insertIdx = current.tapCursorIndex.coerceIn(0, current.lines.size)
@@ -280,8 +284,7 @@ class LyricsEditorViewModel @Inject constructor(
 
     fun stampLineToCurrentPosition(index: Int) {
         val track = _state.value.track ?: return
-        val pb = playerController.state.value
-        val nowMs = if (pb.currentTrack?.id == track.id) pb.positionMs else 0L
+        val nowMs = positionIn(track)
         updateLineTimestamp(index, nowMs)
     }
 
@@ -316,7 +319,7 @@ class LyricsEditorViewModel @Inject constructor(
         val current = _state.value
         val line = current.lines.getOrNull(lineIndex) ?: return
         if (line.timestampMs < 0L || line.text.isBlank()) {
-            _state.update { it.copy(statusMessage = "Primero asigna un timestamp a esta línea para editar palabras (Enhanced LRC).") }
+            _state.update { it.copy(statusMessage = strings.get(R.string.editor_needs_timestamp)) }
             return
         }
         val updated = current.lines.toMutableList()
@@ -363,13 +366,13 @@ class LyricsEditorViewModel @Inject constructor(
 
     fun applyRawTextToLines() {
         applyRawTextToLinesInternal(_state.value.rawText)
-        _state.update { it.copy(statusMessage = "Líneas actualizadas desde el texto.") }
+        _state.update { it.copy(statusMessage = strings.get(R.string.editor_lines_updated)) }
     }
 
     fun stripTimestampsFromRaw() {
         val stripped = LrcParser.stripTimestamps(_state.value.rawText)
         applyRawTextToLinesInternal(stripped)
-        _state.update { it.copy(rawText = stripped, statusMessage = "Timestamps eliminados.") }
+        _state.update { it.copy(rawText = stripped, statusMessage = strings.get(R.string.editor_times_removed)) }
     }
 
     private fun applyRawTextToLinesInternal(raw: String) {
@@ -394,7 +397,7 @@ class LyricsEditorViewModel @Inject constructor(
             LrcParser.serialize(current.lines, synced = current.hasAnySyncedTimestamps)
         }
         if (content.isBlank()) {
-            _state.update { it.copy(statusMessage = "No hay letra para guardar.") }
+            _state.update { it.copy(statusMessage = strings.get(R.string.editor_nothing_to_save)) }
             return
         }
         _state.update { it.copy(pendingSaveContent = content, statusMessage = null, needsSafFolderPath = null) }
@@ -421,9 +424,9 @@ class LyricsEditorViewModel @Inject constructor(
                             totalOffsetAppliedMs = 0L,
                             needsSafFolderPath = null,
                             statusMessage = when (target) {
-                                LyricsSaveTarget.LRC_FILE -> "Guardado en archivo .lrc"
-                                LyricsSaveTarget.EMBED_AUDIO -> "Incrustado en ${track.format.displayLabel}"
-                                LyricsSaveTarget.BOTH -> "Guardado en .lrc e incrustado en ${track.format.displayLabel}"
+                                LyricsSaveTarget.LRC_FILE -> strings.get(R.string.saved_lrc)
+                                LyricsSaveTarget.EMBED_AUDIO -> strings.get(R.string.saved_embedded, track.format.displayLabel)
+                                LyricsSaveTarget.BOTH -> strings.get(R.string.saved_both, track.format.displayLabel)
                             }
                         )
                     }
@@ -434,7 +437,7 @@ class LyricsEditorViewModel @Inject constructor(
                             isSaving = false,
                             pendingSaveContent = content,
                             needsSafFolderPath = res.folderPath,
-                            statusMessage = "Autoriza la carpeta '${res.folderPath}' con SAF para guardar."
+                            statusMessage = strings.get(R.string.saf_needed_to_save, res.folderPath)
                         )
                     }
                 }
@@ -469,7 +472,7 @@ class LyricsEditorViewModel @Inject constructor(
                 it.copy(
                     showAiSyncDialog = false,
                     isAiSyncing = true,
-                    statusMessage = "Autosincronizando con ${engine.displayName}…"
+                    statusMessage = strings.get(R.string.editor_ai_running, strings.get(engine.nameRes))
                 )
             }
 
@@ -498,7 +501,7 @@ class LyricsEditorViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isAiSyncing = false,
-                        statusMessage = err.localizedMessage ?: "Error durante la autosincronización IA."
+                        statusMessage = err.localizedMessage ?: strings.get(R.string.editor_ai_error)
                     )
                 }
             }

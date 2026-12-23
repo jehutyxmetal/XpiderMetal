@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
@@ -16,27 +18,32 @@ import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
 import com.xpidermetal.app.core.model.EqPreset
-import com.xpidermetal.app.core.model.LocalAiModelSpec
+import com.xpidermetal.app.core.model.LibraryTabs
 import com.xpidermetal.app.core.model.LyricsSettings
+import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import javax.inject.Inject
-import javax.inject.Singleton
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "xpidermetal_settings"
 )
 
 @Singleton
 class AppSettingsRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val secretStore: SecretStore
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -45,6 +52,11 @@ class AppSettingsRepository @Inject constructor(
         val DARK_MODE = stringPreferencesKey("dark_mode")
         val CUSTOM_PALETTE = stringPreferencesKey("custom_palette_json")
         val LANGUAGE = stringPreferencesKey("app_language")
+
+        val LIBRARY_TABS = stringPreferencesKey("library_tabs")
+        val PROGRESS_EFFECT = stringPreferencesKey("progress_effect")
+        val SHUFFLE_ROUND_START = longPreferencesKey("shuffle_round_start_ms")
+        val REMOVED_FOLDERS = stringSetPreferencesKey("removed_folders")
 
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
@@ -55,28 +67,22 @@ class AppSettingsRepository @Inject constructor(
         val REPLAY_GAIN_FALLBACK = floatPreferencesKey("replay_gain_fallback")
         val GAPLESS_ENABLED = booleanPreferencesKey("gapless_enabled")
 
-        // Phase 2: Lyrics sources, API keys, SYLT, and scraper sites
-        val MUSIXMATCH_API_KEY = stringPreferencesKey("musixmatch_api_key")
-        val GENIUS_ACCESS_TOKEN = stringPreferencesKey("genius_access_token")
+        // Phase 2: Lyrics sources, SYLT, and scraper sites (API keys are in SecretStore)
         val WRITE_ID3_SYLT = booleanPreferencesKey("write_id3_sylt")
         val ENABLE_HEADLESS_SCRAPER = booleanPreferencesKey("enable_headless_scraper")
         val SCRAPER_SITES_JSON = stringPreferencesKey("scraper_sites_json")
 
         // Phase 4: AI Auto-Sync (On-device ONNX + Gemini / OpenAI Whisper / WhisperX)
         val AI_ENGINE = stringPreferencesKey("ai_sync_engine")
-        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
-        val OPENAI_API_KEY = stringPreferencesKey("openai_api_key")
         val WHISPERX_URL = stringPreferencesKey("whisperx_server_url")
-        val WHISPERX_TOKEN = stringPreferencesKey("whisperx_auth_token")
-        val LOCAL_MODEL_ID = stringPreferencesKey("local_ai_model_id")
         val AI_ENHANCED_WORDS = booleanPreferencesKey("ai_generate_enhanced_words")
     }
 
     val themeConfig: Flow<ThemeConfig> = context.settingsDataStore.data.map { prefs ->
         val mode = prefs[Keys.THEME_MODE]
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-            ?: ThemeMode.AMOLED_DYNAMIC
+            ?: ThemeMode.NOTHING
 
         val darkMode = prefs[Keys.DARK_MODE]
             ?.let { runCatching { DarkModePreference.valueOf(it) }.getOrNull() }
@@ -96,6 +102,45 @@ class AppSettingsRepository @Inject constructor(
             customPalette = customPalette,
             language = language
         )
+    }
+
+    /** Folders the user took out of the library, see [com.xpidermetal.app.core.util.FolderVisibility]. */
+    val removedFolders: Flow<Set<String>> = context.settingsDataStore.data
+        .map { it[Keys.REMOVED_FOLDERS].orEmpty() }
+        .distinctUntilChanged()
+
+    suspend fun updateRemovedFolders(transform: (Set<String>) -> Set<String>) {
+        context.settingsDataStore.edit {
+            it[Keys.REMOVED_FOLDERS] = transform(it[Keys.REMOVED_FOLDERS].orEmpty())
+        }
+    }
+
+    val libraryTabs: Flow<LibraryTabs> = context.settingsDataStore.data
+        .map { LibraryTabs.decode(it[Keys.LIBRARY_TABS].orEmpty()) }
+        .distinctUntilChanged()
+
+    suspend fun setLibraryTabs(tabs: LibraryTabs) {
+        context.settingsDataStore.edit { it[Keys.LIBRARY_TABS] = tabs.encode() }
+    }
+
+    val progressEffect: Flow<ProgressEffect> = context.settingsDataStore.data
+        .map { prefs ->
+            prefs[Keys.PROGRESS_EFFECT]
+                ?.let { runCatching { ProgressEffect.valueOf(it) }.getOrNull() }
+                ?: ProgressEffect.SEGMENTS
+        }
+        .distinctUntilChanged()
+
+    suspend fun setProgressEffect(effect: ProgressEffect) {
+        context.settingsDataStore.edit { it[Keys.PROGRESS_EFFECT] = effect.name }
+    }
+
+    /** See [com.xpidermetal.app.core.util.FairShuffle]. */
+    suspend fun getShuffleRoundStart(): Long =
+        context.settingsDataStore.data.first()[Keys.SHUFFLE_ROUND_START] ?: 0L
+
+    suspend fun setShuffleRoundStart(timeMs: Long) {
+        context.settingsDataStore.edit { it[Keys.SHUFFLE_ROUND_START] = timeMs }
     }
 
     val audioSettings: Flow<AudioSettings> = context.settingsDataStore.data.map { prefs ->
@@ -125,35 +170,39 @@ class AppSettingsRepository @Inject constructor(
         )
     }
 
-    val lyricsSettings: Flow<LyricsSettings> = context.settingsDataStore.data.map { prefs ->
+    val lyricsSettings: Flow<LyricsSettings> = combine(
+        context.settingsDataStore.data,
+        secretStore.secrets
+    ) { prefs, secrets ->
         val sites = prefs[Keys.SCRAPER_SITES_JSON]
             ?.let { runCatching { json.decodeFromString<List<ScraperSiteConfig>>(it) }.getOrNull() }
             ?.takeIf { it.isNotEmpty() }
             ?: ScraperSiteConfig.Defaults
 
         LyricsSettings(
-            musixmatchApiKey = prefs[Keys.MUSIXMATCH_API_KEY].orEmpty(),
-            geniusAccessToken = prefs[Keys.GENIUS_ACCESS_TOKEN].orEmpty(),
+            musixmatchApiKey = secrets[Secret.MUSIXMATCH_API_KEY].orEmpty(),
+            geniusAccessToken = secrets[Secret.GENIUS_ACCESS_TOKEN].orEmpty(),
             writeId3SyltFrame = prefs[Keys.WRITE_ID3_SYLT] ?: false,
             enableHeadlessScraperByDefault = prefs[Keys.ENABLE_HEADLESS_SCRAPER] ?: true,
             scraperSites = sites
         )
     }
 
-    val aiSyncSettings: Flow<AiSyncSettings> = context.settingsDataStore.data.map { prefs ->
+    val aiSyncSettings: Flow<AiSyncSettings> = combine(
+        context.settingsDataStore.data,
+        secretStore.secrets
+    ) { prefs, secrets ->
         val engine = prefs[Keys.AI_ENGINE]
             ?.let { runCatching { AiSyncEngine.valueOf(it) }.getOrNull() }
             ?: AiSyncEngine.GEMINI_AUDIO
 
         AiSyncSettings(
             preferredEngine = engine,
-            geminiApiKey = prefs[Keys.GEMINI_API_KEY].orEmpty(),
+            geminiApiKey = secrets[Secret.GEMINI_API_KEY].orEmpty(),
             geminiModel = prefs[Keys.GEMINI_MODEL]?.takeIf { it.isNotBlank() } ?: "gemini-2.5-flash",
-            openAiApiKey = prefs[Keys.OPENAI_API_KEY].orEmpty(),
+            openAiApiKey = secrets[Secret.OPENAI_API_KEY].orEmpty(),
             whisperXServerUrl = prefs[Keys.WHISPERX_URL].orEmpty(),
-            whisperXAuthToken = prefs[Keys.WHISPERX_TOKEN].orEmpty(),
-            selectedLocalModelId = prefs[Keys.LOCAL_MODEL_ID]?.takeIf { it.isNotBlank() }
-                ?: LocalAiModelSpec.Catalog.first().id,
+            whisperXAuthToken = secrets[Secret.WHISPERX_AUTH_TOKEN].orEmpty(),
             generateEnhancedWordTimings = prefs[Keys.AI_ENHANCED_WORDS] ?: true
         )
     }
@@ -214,11 +263,11 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setMusixmatchApiKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.MUSIXMATCH_API_KEY] = key.trim() }
+        secretStore.set(Secret.MUSIXMATCH_API_KEY, key)
     }
 
     suspend fun setGeniusAccessToken(token: String) {
-        context.settingsDataStore.edit { it[Keys.GENIUS_ACCESS_TOKEN] = token.trim() }
+        secretStore.set(Secret.GENIUS_ACCESS_TOKEN, token)
     }
 
     suspend fun setWriteId3SyltFrame(enabled: Boolean) {
@@ -240,7 +289,7 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setGeminiApiKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.GEMINI_API_KEY] = key.trim() }
+        secretStore.set(Secret.GEMINI_API_KEY, key)
     }
 
     suspend fun setGeminiModel(model: String) {
@@ -248,7 +297,7 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setOpenAiApiKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.OPENAI_API_KEY] = key.trim() }
+        secretStore.set(Secret.OPENAI_API_KEY, key)
     }
 
     suspend fun setWhisperXServerUrl(url: String) {
@@ -256,11 +305,7 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setWhisperXAuthToken(token: String) {
-        context.settingsDataStore.edit { it[Keys.WHISPERX_TOKEN] = token.trim() }
-    }
-
-    suspend fun setSelectedLocalModelId(modelId: String) {
-        context.settingsDataStore.edit { it[Keys.LOCAL_MODEL_ID] = modelId }
+        secretStore.set(Secret.WHISPERX_AUTH_TOKEN, token)
     }
 
     suspend fun setAiEnhancedWords(enabled: Boolean) {

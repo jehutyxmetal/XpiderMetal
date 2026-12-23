@@ -1,5 +1,7 @@
 package com.xpidermetal.app.player
 
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.util.AppStrings
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -14,7 +16,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class AutoMediaTree @Inject constructor(
-    private val libraryRepository: LibraryRepository
+    private val libraryRepository: LibraryRepository,
+    private val strings: AppStrings
 ) {
     companion object {
         const val ROOT_ID = "xpider_root"
@@ -59,19 +62,19 @@ class AutoMediaTree @Inject constructor(
 
     fun getRootItem(): MediaItem = browsableItem(
         id = ROOT_ID,
-        title = "XpiderMetal",
+        title = strings.get(R.string.app_name),
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
     )
 
     suspend fun getChildren(parentId: String): List<MediaItem> = when {
         parentId == ROOT_ID -> listOf(
-            browsableItem(SONGS_ID, "Canciones", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
-            browsableItem(ALBUMS_ID, "Álbumes", MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS),
-            browsableItem(ARTISTS_ID, "Artistas", MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS),
-            browsableItem(GENRES_ID, "Géneros", MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
-            browsableItem(PLAYLISTS_ID, "Playlists", MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
-            browsableItem(FAVORITES_ID, "Favoritos", MediaMetadata.MEDIA_TYPE_PLAYLIST),
-            browsableItem(FOLDERS_ID, "Carpetas", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+            browsableItem(SONGS_ID, strings.get(R.string.tab_songs), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+            browsableItem(ALBUMS_ID, strings.get(R.string.tab_albums), MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS),
+            browsableItem(ARTISTS_ID, strings.get(R.string.tab_artists), MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS),
+            browsableItem(GENRES_ID, strings.get(R.string.tab_genres), MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
+            browsableItem(PLAYLISTS_ID, strings.get(R.string.tab_playlists), MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS),
+            browsableItem(FAVORITES_ID, strings.get(R.string.tab_favorites), MediaMetadata.MEDIA_TYPE_PLAYLIST),
+            browsableItem(FOLDERS_ID, strings.get(R.string.tab_folders), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
         )
         parentId == SONGS_ID -> libraryRepository.getAllTracksOnce().map(::trackToMediaItem)
         parentId == FAVORITES_ID -> libraryRepository.favorites.first().map(::trackToMediaItem)
@@ -88,7 +91,7 @@ class AutoMediaTree @Inject constructor(
             browsableItem(
                 id = "$PREFIX_ARTIST${artist.name}",
                 title = artist.name,
-                subtitle = "${artist.trackCount} canciones",
+                subtitle = strings.plural(R.plurals.songs, artist.trackCount),
                 artworkUri = artist.sampleArtUri,
                 mediaType = MediaMetadata.MEDIA_TYPE_ARTIST
             )
@@ -97,7 +100,7 @@ class AutoMediaTree @Inject constructor(
             browsableItem(
                 id = "$PREFIX_GENRE${genre.name}",
                 title = genre.name,
-                subtitle = "${genre.trackCount} canciones",
+                subtitle = strings.plural(R.plurals.songs, genre.trackCount),
                 mediaType = MediaMetadata.MEDIA_TYPE_GENRE
             )
         }
@@ -105,7 +108,7 @@ class AutoMediaTree @Inject constructor(
             browsableItem(
                 id = "$PREFIX_FOLDER${folder.path}",
                 title = folder.displayName,
-                subtitle = "${folder.trackCount} canciones",
+                subtitle = strings.plural(R.plurals.songs, folder.trackCount),
                 mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
             )
         }
@@ -113,7 +116,7 @@ class AutoMediaTree @Inject constructor(
             browsableItem(
                 id = "$PREFIX_PLAYLIST${playlist.id}",
                 title = playlist.name,
-                subtitle = "${playlist.trackCount} canciones",
+                subtitle = strings.plural(R.plurals.songs, playlist.trackCount),
                 mediaType = MediaMetadata.MEDIA_TYPE_PLAYLIST
             )
         }

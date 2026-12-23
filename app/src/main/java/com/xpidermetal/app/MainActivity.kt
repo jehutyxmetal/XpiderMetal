@@ -1,5 +1,9 @@
 package com.xpidermetal.app
 
+import android.content.Context
+import com.xpidermetal.app.core.util.AppLocale
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -62,6 +66,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        AppLocale.overrideConfiguration(newBase)?.let(::applyOverrideConfiguration)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -69,6 +78,15 @@ class MainActivity : ComponentActivity() {
         hasAudioPermissionState = hasAudioPermission()
         if (hasAudioPermissionState) {
             lifecycleScope.launch { libraryRepository.scanLibrary() }
+        }
+
+        lifecycleScope.launch {
+            settingsRepository.themeConfig.map { it.language.tag }.distinctUntilChanged().collect { tag ->
+                if (tag != AppLocale.tag(this@MainActivity)) {
+                    AppLocale.setTag(this@MainActivity, tag)
+                    recreate()
+                }
+            }
         }
 
         setContent {

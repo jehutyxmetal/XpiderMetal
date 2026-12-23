@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,9 +52,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.util.MetalQueryNormalizer
 import com.xpidermetal.app.data.lyrics.HeadlessWebScraperProvider
 import java.net.URLEncoder
@@ -102,6 +105,20 @@ fun LyricsWebBrowserScreen(
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    val nothingFoundMsg = stringResource(R.string.browser_nothing_found)
+    val tapHintMsg = stringResource(R.string.browser_tap_hint)
+
+    // The search view model is shared: until the track is loaded, the query is empty or another song's
+    val isTrackReady = state.track?.id == trackId
+    var initialPageLoaded by remember(trackId) { mutableStateOf(false) }
+    LaunchedEffect(webViewRef, isTrackReady) {
+        val webView = webViewRef ?: return@LaunchedEffect
+        if (isTrackReady && !initialPageLoaded) {
+            initialPageLoaded = true
+            webView.loadUrl(initialUrl)
+        }
+    }
+
     val jsBridge = remember {
         object {
             @JavascriptInterface
@@ -113,7 +130,7 @@ fun LyricsWebBrowserScreen(
                     capturedText = cleaned
                     tapPickerActive = false
                 } else {
-                    feedbackMsg = "No se encontró texto de letra en esa selección. Intenta 'Tocar bloque' o selecciona el texto con el dedo."
+                    feedbackMsg = nothingFoundMsg
                 }
             }
         }
@@ -122,21 +139,21 @@ fun LyricsWebBrowserScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Navegador de letras") },
+                title = { Text(stringResource(R.string.browser_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { webViewRef?.goBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.browser_back))
                     }
                     IconButton(onClick = { webViewRef?.goForward() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Adelante")
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.browser_forward))
                     }
                     IconButton(onClick = { webViewRef?.reload() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Recargar")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.browser_reload))
                     }
                 }
             )
@@ -146,6 +163,7 @@ fun LyricsWebBrowserScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     feedbackMsg?.let { msg ->
@@ -196,7 +214,7 @@ fun LyricsWebBrowserScreen(
                             onClick = {
                                 tapPickerActive = !tapPickerActive
                                 feedbackMsg = if (tapPickerActive) {
-                                    "Toca el bloque donde aparece la letra en la página…"
+                                    tapHintMsg
                                 } else {
                                     null
                                 }
@@ -205,7 +223,7 @@ fun LyricsWebBrowserScreen(
                                     null
                                 )
                             },
-                            label = { Text("Tocar bloque", maxLines = 1) },
+                            label = { Text(stringResource(R.string.browser_tap_block), maxLines = 1) },
                             leadingIcon = {
                                 Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
@@ -216,7 +234,7 @@ fun LyricsWebBrowserScreen(
                                 feedbackMsg = null
                                 webViewRef?.evaluateJavascript(JS_IMPORT_SELECTION, null)
                             },
-                            label = { Text("Selección", maxLines = 1) },
+                            label = { Text(stringResource(R.string.browser_selection), maxLines = 1) },
                             leadingIcon = {
                                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             }
@@ -243,7 +261,7 @@ fun LyricsWebBrowserScreen(
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     singleLine = true,
-                    placeholder = { Text("URL o buscar en web…") },
+                    placeholder = { Text(stringResource(R.string.browser_url_hint)) },
                     modifier = Modifier.weight(1f)
                 )
                 Button(
@@ -257,7 +275,7 @@ fun LyricsWebBrowserScreen(
                         webViewRef?.loadUrl(target)
                     }
                 ) {
-                    Text("Ir")
+                    Text(stringResource(R.string.browser_go))
                 }
             }
 
@@ -315,9 +333,12 @@ fun LyricsWebBrowserScreen(
                                 loadProgress = newProgress
                             }
                         }
-                        loadUrl(initialUrl)
                         webViewRef = this
                     }
+                },
+                onRelease = { webView ->
+                    webViewRef = null
+                    webView.destroy()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -331,7 +352,7 @@ fun LyricsWebBrowserScreen(
         var editable by remember(raw) { mutableStateOf(raw) }
         AlertDialog(
             onDismissRequest = { capturedText = null },
-            title = { Text("Letra extraída de la web") },
+            title = { Text(stringResource(R.string.browser_extracted)) },
             text = {
                 Column(
                     modifier = Modifier
@@ -356,11 +377,11 @@ fun LyricsWebBrowserScreen(
                 ) {
                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Guardar")
+                    Text(stringResource(R.string.save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { capturedText = null }) { Text("Descartar") }
+                TextButton(onClick = { capturedText = null }) { Text(stringResource(R.string.discard)) }
             }
         )
     }

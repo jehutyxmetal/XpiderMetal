@@ -29,6 +29,8 @@ object OpusTagCodec {
         }
     }
 
+    private const val HEADER_READ_BYTES = 256 * 1024
+
     private data class OggPage(
         val offset: Int,
         val endOffset: Int,
@@ -39,11 +41,32 @@ object OpusTagCodec {
         val payload: ByteArray
     )
 
-    fun readLyrics(file: File): String? {
-        val bytes = file.readBytes()
+    fun readLyrics(file: File): String? = readComments(file)?.let(::lyricsIn)
+
+    /** The tags are at the start, so the whole file is only read when a big cover art needs it. */
+    fun readComments(file: File): List<Pair<String, String>>? {
+        if (file.length() > HEADER_READ_BYTES) {
+            val start = ByteArray(HEADER_READ_BYTES)
+            file.inputStream().buffered().use { input ->
+                var read = 0
+                while (read < start.size) {
+                    val n = input.read(start, read, start.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+            }
+            runCatching { parseComments(start) }.getOrNull()?.let { return it }
+        }
+        return parseComments(file.readBytes())
+    }
+
+    private fun parseComments(bytes: ByteArray): List<Pair<String, String>>? {
         val pages = parseHeaderPages(bytes) ?: return null
         val (_, commentPacket) = extractOpusTagsPages(pages) ?: return null
-        val (_, comments) = parseOpusTagsPacket(commentPacket) ?: return null
+        return parseOpusTagsPacket(commentPacket)?.second
+    }
+
+    fun lyricsIn(comments: List<Pair<String, String>>): String? {
         return comments.firstOrNull { (k, _) ->
             k.equals("LYRICS", ignoreCase = true) || k.equals("UNSYNCEDLYRICS", ignoreCase = true)
         }?.second?.takeIf { it.isNotBlank() }
@@ -99,7 +122,7 @@ object OpusTagCodec {
         val pages = mutableListOf<OggPage>()
         var pos = 0
         // Read pages until we've captured OpusHead + all OpusTags continuation pages
-        while (pos + 27 <= bytes.size && pages.size < 32) {
+        while (pos + 27 <= bytes.size) {
             if (!matchesMagic(bytes, pos, OGG_MAGIC)) return null
             val headerType = bytes[pos + 5].toInt() and 0xFF
             val buf = ByteBuffer.wrap(bytes, pos + 6, 16).order(ByteOrder.LITTLE_ENDIAN)
@@ -163,9 +186,9 @@ object OpusTagCodec {
         if (count < 0 || count > 10_000) return null
         val comments = mutableListOf<Pair<String, String>>()
         for (i in 0 until count) {
-            if (buf.remaining() < 4) break
+            if (buf.remaining() < 4) return null // truncated: rewriting would drop tags
             val len = buf.int
-            if (len < 0 || buf.remaining() < len) break
+            if (len < 0 || buf.remaining() < len) return null
             val cBytes = ByteArray(len)
             buf.get(cBytes)
             val str = String(cBytes, Charsets.UTF_8)

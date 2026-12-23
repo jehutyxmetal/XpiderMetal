@@ -1,5 +1,7 @@
 package com.xpidermetal.app.player
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -21,6 +23,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.xpidermetal.app.MainActivity
 import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.ReplayGainMode
+import com.xpidermetal.app.core.util.FairShuffle
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -29,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -48,6 +53,10 @@ class XpiderPlaybackService : MediaLibraryService() {
     private var player: ExoPlayer? = null
     private var mediaLibrarySession: MediaLibrarySession? = null
     private var latestAudioSettings: AudioSettings = AudioSettings()
+
+    /** Running while the player is paused between two tracks because gapless playback is off. */
+    private var trackGapJob: Job? = null
+    private var shuffleJob: Job? = null
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -93,11 +102,36 @@ class XpiderPlaybackService : MediaLibraryService() {
                 equalizerController.attachToAudioSession(audioSessionId)
             }
 
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                    if (sleepTimerManager.onTrackTransition()) {
-                        return
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                trackGapJob?.cancel()
+                trackGapJob = null
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    if (sleepTimerManager.onStoppedAtTrackEnd()) return
+                    trackGapJob = serviceScope.launch {
+                        delay(TRACK_GAP_MS)
+                        exoPlayer.play()
                     }
+                }
+            }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                if (shuffleModeEnabled) refreshShuffleOrder(exoPlayer)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) sleepTimerManager.onQueueEnded()
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                ) {
+                    sleepTimerManager.onTrackFinished()
+                }
+                if (exoPlayer.shuffleModeEnabled &&
+                    (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || isLastBeforeRepeating(exoPlayer))
+                ) {
+                    refreshShuffleOrder(exoPlayer)
                 }
                 val trackId = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return
                 serviceScope.launch {
@@ -121,10 +155,16 @@ class XpiderPlaybackService : MediaLibraryService() {
             .build()
 
         serviceScope.launch {
+            sleepTimerManager.state.map { it.stopsAfterThisTrack }.distinctUntilChanged().collect {
+                updatePauseAtTrackEnd(exoPlayer)
+            }
+        }
+
+        serviceScope.launch {
             settingsRepository.audioSettings.collectLatest { settings ->
                 latestAudioSettings = settings
                 equalizerController.applySettings(settings)
-                exoPlayer.pauseAtEndOfMediaItems = !settings.gaplessEnabled
+                updatePauseAtTrackEnd(exoPlayer)
                 val activeTrackId = exoPlayer.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
                 if (activeTrackId != null) {
                     applyReplayGainForTrack(activeTrackId)
@@ -133,6 +173,38 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
             }
         }
+    }
+
+    /** The sleep timer also stops exactly at the end of its last song, not once the next one sounds. */
+    @OptIn(UnstableApi::class)
+    private fun updatePauseAtTrackEnd(player: ExoPlayer) {
+        player.pauseAtEndOfMediaItems =
+            !latestAudioSettings.gaplessEnabled || sleepTimerManager.state.value.stopsAfterThisTrack
+    }
+
+    /** Repeating the queue deals it again, instead of playing the same shuffled order in a loop. */
+    private fun isLastBeforeRepeating(player: Player): Boolean =
+        player.repeatMode == Player.REPEAT_MODE_ALL &&
+            player.mediaItemCount > 1 &&
+            player.currentTimeline.getLastWindowIndex(true) == player.currentMediaItemIndex
+
+    @OptIn(UnstableApi::class)
+    private fun refreshShuffleOrder(player: ExoPlayer) {
+        shuffleJob?.cancel()
+        shuffleJob = serviceScope.launch {
+            val heard = libraryRepository.getHeardInShuffleRound()
+            if (!player.shuffleModeEnabled || player.mediaItemCount == 0) return@launch
+            val ids = (0 until player.mediaItemCount).map { index ->
+                AutoMediaTree.extractTrackId(player.getMediaItemAt(index).mediaId) ?: -1L
+            }
+            player.setShuffleOrder(QueueShuffleOrder(FairShuffle.order(ids, player.currentMediaItemIndex, heard)))
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        // Android may not let the service return to the foreground once the gap has passed
+        super.onUpdateNotification(session, startInForegroundRequired || trackGapJob?.isActive == true)
     }
 
     private suspend fun applyReplayGainForTrack(trackId: Long) {
@@ -163,6 +235,10 @@ class XpiderPlaybackService : MediaLibraryService() {
         player = null
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val TRACK_GAP_MS = 700L
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {

@@ -3,9 +3,11 @@ package com.xpidermetal.app.data.lyrics
 import com.xpidermetal.app.core.model.AudioFormat
 import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.util.LrcParser
+import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.audio.mp3.MP3File
 import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.Tag
 import org.jaudiotagger.tag.TagOptionSingleton
 import org.jaudiotagger.tag.id3.AbstractID3v2Frame
 import org.jaudiotagger.tag.id3.ID3v23Frame
@@ -13,6 +15,9 @@ import org.jaudiotagger.tag.id3.ID3v23Tag
 import org.jaudiotagger.tag.id3.ID3v24Frame
 import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.id3.framebody.FrameBodySYLT
+import org.jaudiotagger.tag.id3.framebody.FrameBodyTXXX
+import org.jaudiotagger.tag.mp4.field.Mp4TagReverseDnsField
+import org.jaudiotagger.tag.vorbiscomment.VorbisCommentTagField
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -46,23 +51,44 @@ class AudioTagLyricsHandler @Inject constructor() {
         }
 
         return runCatching {
-            val audioFile = AudioFileIO.read(file)
-            val tag = audioFile.tag ?: return@runCatching null
-
-            // Prefer standard USLT / LYRICS / ©lyr first (usually carries full LRC timestamps)
-            val standard = tag.getFirst(FieldKey.LYRICS)?.trim()?.takeIf { it.isNotBlank() }
-            if (standard != null && LrcParser.isSynced(standard)) {
-                return@runCatching standard
-            }
-
-            // For MP3, check binary SYLT frame if USLT is missing or unsynced
-            if (format == AudioFormat.MP3 && audioFile is MP3File) {
-                val sylt = extractSyltAsLrc(audioFile)
-                if (!sylt.isNullOrBlank()) return@runCatching sylt
-            }
-
-            standard
+            lyricsOf(AudioFileIO.read(file), format)
         }.getOrNull()
+    }
+
+    private fun lyricsOf(audioFile: AudioFile, format: AudioFormat): String? {
+        val tag = audioFile.tag ?: return null
+
+        // Prefer standard USLT / LYRICS / ©lyr first (usually carries full LRC timestamps)
+        val standard = tag.getFirst(FieldKey.LYRICS)?.trim()?.takeIf { it.isNotBlank() }
+        if (standard != null && LrcParser.isSynced(standard)) return standard
+
+        // For MP3, check binary SYLT frame if USLT is missing or unsynced
+        if (format == AudioFormat.MP3 && audioFile is MP3File) {
+            val sylt = extractSyltAsLrc(audioFile)
+            if (!sylt.isNullOrBlank()) return sylt
+        }
+        return standard
+    }
+
+    /** Everything the library needs from the file's own tags. A file that can't be parsed has none. */
+    fun readTagInfo(file: File, format: AudioFormat): EmbeddedTagInfo = runCatching {
+        if (format == AudioFormat.OPUS) {
+            val comments = OpusTagCodec.readComments(file).orEmpty()
+            return@runCatching EmbeddedTagInfo.of(OpusTagCodec.lyricsIn(comments), comments)
+        }
+        val audioFile = AudioFileIO.read(file)
+        EmbeddedTagInfo.of(lyricsOf(audioFile, format), audioFile.tag?.let(::freeFormFields).orEmpty())
+    }.getOrDefault(EmbeddedTagInfo())
+
+    /** Name/value pairs of the fields that hold ReplayGain in each format. */
+    private fun freeFormFields(tag: Tag): List<Pair<String, String>> = buildList {
+        for (field in tag.fields) {
+            when (field) {
+                is AbstractID3v2Frame -> (field.body as? FrameBodyTXXX)?.let { add(it.description to it.text) }
+                is Mp4TagReverseDnsField -> add(field.descriptor to field.content)
+                is VorbisCommentTagField -> add(field.id to field.content)
+            }
+        }
     }
 
     fun writeLyrics(

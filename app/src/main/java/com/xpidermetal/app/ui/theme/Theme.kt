@@ -1,22 +1,103 @@
 package com.xpidermetal.app.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
+
+private val NothingRed = Color(0xFFD71921)
+
+/** OLED black with white data: an instrument panel in a dark room. */
+private val NothingDarkScheme = darkColorScheme(
+    primary = Color.White,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF1A1A1A),
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFF999999),
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF333333),
+    onSecondaryContainer = Color.White,
+    tertiary = Color(0xFFE8E8E8),
+    onTertiary = Color.Black,
+    background = Color.Black,
+    onBackground = Color(0xFFE8E8E8),
+    surface = Color.Black,
+    onSurface = Color(0xFFE8E8E8),
+    surfaceVariant = Color(0xFF1A1A1A),
+    onSurfaceVariant = Color(0xFF999999),
+    surfaceTint = Color.Transparent,
+    surfaceBright = Color(0xFF1A1A1A),
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF111111),
+    surfaceContainer = Color(0xFF111111),
+    surfaceContainerHigh = Color(0xFF111111),
+    surfaceContainerHighest = Color(0xFF111111),
+    outline = Color(0xFF333333),
+    outlineVariant = Color(0xFF222222),
+    error = NothingRed,
+    onError = Color.White
+)
+
+/** Off-white paper with black ink: a printed manual. */
+private val NothingLightScheme = lightColorScheme(
+    primary = Color.Black,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8E8E8),
+    onPrimaryContainer = Color.Black,
+    secondary = Color(0xFF666666),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCCCCCC),
+    onSecondaryContainer = Color.Black,
+    tertiary = Color(0xFF1A1A1A),
+    onTertiary = Color.White,
+    background = Color(0xFFF5F5F5),
+    onBackground = Color(0xFF1A1A1A),
+    surface = Color(0xFFF5F5F5),
+    onSurface = Color(0xFF1A1A1A),
+    surfaceVariant = Color(0xFFE8E8E8),
+    onSurfaceVariant = Color(0xFF666666),
+    surfaceTint = Color.Transparent,
+    surfaceBright = Color.White,
+    surfaceDim = Color(0xFFF0F0F0),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color.White,
+    outline = Color(0xFFCCCCCC),
+    outlineVariant = Color(0xFFE8E8E8),
+    error = NothingRed,
+    onError = Color.White
+)
+
+private val XpiderShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(50),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(16.dp)
+)
 
 private val MetalFixedDarkScheme = darkColorScheme(
     primary = Color(0xFFDC2626),
@@ -102,6 +183,7 @@ fun XpiderMetalTheme(
     }
 
     val colorScheme: ColorScheme = when (themeConfig.mode) {
+        ThemeMode.NOTHING -> if (useDark) NothingDarkScheme else NothingLightScheme
         ThemeMode.AMOLED_DYNAMIC -> {
             if (!useDark) {
                 val base = CleanLightScheme
@@ -138,10 +220,31 @@ fun XpiderMetalTheme(
         ThemeMode.CUSTOM -> buildCustomColorScheme(themeConfig.customPalette)
     }
 
-    CompositionLocalProvider(LocalXpiderTokens provides XpiderTokens()) {
+    val tokens = if (themeConfig.mode == ThemeMode.NOTHING) {
+        XpiderTokens(
+            badgeMissingColor = colorScheme.onSurfaceVariant,
+            badgeLosslessColor = colorScheme.onSurfaceVariant
+        )
+    } else {
+        XpiderTokens(signal = colorScheme.primary)
+    }
+
+    // The app picks its own mode, so the system bar icons can't follow the system's
+    val view = LocalView.current
+    val lightBars = colorScheme.background.luminance() > 0.5f
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
+    }
+
+    CompositionLocalProvider(LocalXpiderTokens provides tokens) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = XpiderTypography,
+            shapes = XpiderShapes,
             content = content
         )
     }

@@ -12,6 +12,12 @@ enum class AudioFormat(val displayLabel: String) {
         get() = this == FLAC
 }
 
+enum class LyricsKind {
+    NONE,
+    PLAIN,
+    SYNCED
+}
+
 enum class LyricsStatus {
     NONE,
     PLAIN_EMBEDDED,
@@ -34,6 +40,17 @@ enum class LyricsStatus {
 
     val hasEmbeddedLyrics: Boolean
         get() = this == PLAIN_EMBEDDED || this == SYNCED_EMBEDDED || this == BOTH_SYNCED
+
+    companion object {
+        fun of(lrc: LyricsKind, embedded: LyricsKind): LyricsStatus = when {
+            lrc == LyricsKind.SYNCED && embedded == LyricsKind.SYNCED -> BOTH_SYNCED
+            lrc == LyricsKind.SYNCED -> SYNCED_LRC
+            embedded == LyricsKind.SYNCED -> SYNCED_EMBEDDED
+            lrc == LyricsKind.PLAIN -> PLAIN_LRC
+            embedded == LyricsKind.PLAIN -> PLAIN_EMBEDDED
+            else -> NONE
+        }
+    }
 }
 
 enum class LyricsFilter {

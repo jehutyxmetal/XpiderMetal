@@ -1,10 +1,12 @@
 package com.xpidermetal.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.xpidermetal.app.core.model.AudioFormat
+import com.xpidermetal.app.core.model.LyricsKind
 import com.xpidermetal.app.core.model.LyricsStatus
 import com.xpidermetal.app.core.model.SafFolder
 import com.xpidermetal.app.core.model.Track
@@ -41,8 +43,30 @@ data class TrackEntity(
     val lrcFileUri: String? = null,
     val replayGainTrackDb: Float? = null,
     val replayGainAlbumDb: Float? = null,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    /** [lyricsStatus] is always derived from these two, see [withDerivedStatus]. */
+    @ColumnInfo(defaultValue = "NONE") val lrcLyrics: LyricsKind = LyricsKind.NONE,
+    @ColumnInfo(defaultValue = "NONE") val embeddedLyrics: LyricsKind = LyricsKind.NONE,
+    @ColumnInfo(defaultValue = "0") val lrcModifiedMs: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val dateModifiedSec: Long = 0L,
+    /** Value of [dateModifiedSec] when the embedded tags were last read; they differ when a read is due. */
+    @ColumnInfo(defaultValue = "-1") val tagsReadModifiedSec: Long = -1L
 ) {
+    fun withDerivedStatus(): TrackEntity =
+        copy(lyricsStatus = LyricsStatus.of(lrcLyrics, embeddedLyrics).name)
+
+    /** What a scan can't know: user data, and tags that are read separately from the scan. */
+    fun keepingLocalDataOf(stored: TrackEntity?): TrackEntity {
+        if (stored == null) return withDerivedStatus()
+        return copy(
+            isFavorite = stored.isFavorite,
+            embeddedLyrics = stored.embeddedLyrics,
+            replayGainTrackDb = stored.replayGainTrackDb,
+            replayGainAlbumDb = stored.replayGainAlbumDb,
+            tagsReadModifiedSec = stored.tagsReadModifiedSec
+        ).withDerivedStatus()
+    }
+
     fun toDomain(): Track = Track(
         id = id,
         contentUri = contentUri,
@@ -67,33 +91,6 @@ data class TrackEntity(
         replayGainAlbumDb = replayGainAlbumDb,
         isFavorite = isFavorite
     )
-
-    companion object {
-        fun fromDomain(track: Track): TrackEntity = TrackEntity(
-            id = track.id,
-            contentUri = track.contentUri,
-            title = track.title,
-            artist = track.artist,
-            album = track.album,
-            albumId = track.albumId,
-            albumArtUri = track.albumArtUri,
-            genre = track.genre,
-            durationMs = track.durationMs,
-            trackNumber = track.trackNumber,
-            year = track.year,
-            folderPath = track.folderPath,
-            fileName = track.fileName,
-            format = track.format.name,
-            bitrateKbps = track.bitrateKbps,
-            sizeBytes = track.sizeBytes,
-            dateAddedSec = track.dateAddedSec,
-            lyricsStatus = track.lyricsStatus.name,
-            lrcFileUri = track.lrcFileUri,
-            replayGainTrackDb = track.replayGainTrackDb,
-            replayGainAlbumDb = track.replayGainAlbumDb,
-            isFavorite = track.isFavorite
-        )
-    }
 }
 
 @Entity(tableName = "playlists")

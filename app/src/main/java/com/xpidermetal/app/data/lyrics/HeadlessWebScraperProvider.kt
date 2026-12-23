@@ -207,7 +207,8 @@ class HeadlessWebScraperProvider @Inject constructor(
                 artist = query.cleanArtist,
                 plainLyrics = extracted,
                 sourceUrl = pageHref,
-                matchScore = score
+                matchScore = score,
+                isMatchVerifiable = isDarkLyricsPageOfArtist(pageHref, query.asciiArtist)
             )
         )
     }
@@ -289,7 +290,8 @@ class HeadlessWebScraperProvider @Inject constructor(
                 syncedLyrics = if (synced) extracted else null,
                 plainLyrics = if (!synced) extracted else null,
                 sourceUrl = url,
-                matchScore = score
+                matchScore = score,
+                isMatchVerifiable = false
             )
         )
     }
@@ -313,6 +315,13 @@ class HeadlessWebScraperProvider @Inject constructor(
             // Remove contributor / header widgets inside Genius containers
             containers.select("[data-exclude-from-selection='true'], script, style").remove()
             return containers.joinToString("\n") { htmlToCleanLyrics(it.html()) }.trim()
+        }
+
+        /** DarkLyrics URLs look like `/lyrics/<artist>/<album>.html`. */
+        fun isDarkLyricsPageOfArtist(pageUrl: String, asciiArtist: String): Boolean {
+            fun slug(s: String) = s.lowercase().replace(Regex("""[^a-z0-9]"""), "").removePrefix("the")
+            val pageArtist = slug(pageUrl.substringAfter("/lyrics/", "").substringBefore('/'))
+            return pageArtist.isNotEmpty() && pageArtist == slug(asciiArtist)
         }
 
         fun extractDarkLyricsTrack(albumHtml: String, title: String, anchorNumber: String): String? {

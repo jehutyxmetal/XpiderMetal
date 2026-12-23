@@ -23,7 +23,8 @@ object LrcParser {
             return ParsedLyrics(emptyList(), isSynced = false, rawText = "", source = source)
         }
 
-        val globalOffsetMs = OFFSET_META_REGEX.find(cleaned)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+        // By convention a positive [offset:] shows the lyrics earlier
+        val globalOffsetMs = -(OFFSET_META_REGEX.find(cleaned)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L)
         val syncedLines = mutableListOf<LrcLine>()
 
         for (rawLine in cleaned.lines()) {

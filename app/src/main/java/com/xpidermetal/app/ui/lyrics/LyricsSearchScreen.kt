@@ -43,9 +43,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.LyricsCandidate
 import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.util.DurationFormatter
@@ -76,7 +78,7 @@ fun LyricsSearchScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Buscar letras", maxLines = 1)
+                        Text(stringResource(R.string.search_lyrics_title), maxLines = 1)
                         state.track?.let { t ->
                             Text(
                                 text = "${t.artist} — ${t.title}",
@@ -90,12 +92,12 @@ fun LyricsSearchScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
                     IconButton(onClick = { onOpenWebBrowser(trackId) }) {
-                        Icon(Icons.Default.Language, contentDescription = "Navegador web integrado")
+                        Icon(Icons.Default.Language, contentDescription = stringResource(R.string.integrated_browser))
                     }
                 }
             )
@@ -115,14 +117,14 @@ fun LyricsSearchScreen(
                 OutlinedTextField(
                     value = state.artistQuery,
                     onValueChange = viewModel::updateArtistQuery,
-                    label = { Text("Banda / Artista") },
+                    label = { Text(stringResource(R.string.artist_field)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = state.titleQuery,
                     onValueChange = viewModel::updateTitleQuery,
-                    label = { Text("Canción") },
+                    label = { Text(stringResource(R.string.song_field)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -141,7 +143,7 @@ fun LyricsSearchScreen(
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Buscar en fuentes")
+                    Text(stringResource(R.string.search_sources))
                 }
                 OutlinedButton(
                     onClick = { onOpenWebBrowser(trackId) },
@@ -149,7 +151,7 @@ fun LyricsSearchScreen(
                 ) {
                     Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Navegador web")
+                    Text(stringResource(R.string.source_web_browser))
                 }
             }
 
@@ -166,7 +168,7 @@ fun LyricsSearchScreen(
                         if (state.needsSafFolderPath != null) {
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = onRequestAddSafFolder) {
-                                Text("Autorizar carpeta SAF ahora")
+                                Text(stringResource(R.string.authorize_saf_now))
                             }
                         }
                     }
@@ -184,12 +186,12 @@ fun LyricsSearchScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No se encontraron coincidencias automáticas.",
+                            text = stringResource(R.string.no_matches),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = { onOpenWebBrowser(trackId) }) {
-                            Text("Buscar en Genius / Metal-Archives / Web")
+                            Text(stringResource(R.string.search_on_web))
                         }
                     }
                 }
@@ -223,7 +225,7 @@ fun LyricsSearchScreen(
                 Column {
                     Text(cand.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${cand.artist} • ${cand.sourceLabel} (${if (cand.isSynced) "Sincronizada" else "Solo texto"})",
+                        "${cand.artist} • ${cand.sourceLabel} (${stringResource(if (cand.isSynced) R.string.filter_synced else R.string.filter_plain)})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -245,12 +247,12 @@ fun LyricsSearchScreen(
                 Button(onClick = { viewModel.requestSaveContent(cand.bestContent) }) {
                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Guardar")
+                    Text(stringResource(R.string.save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.selectCandidateForPreview(null) }) {
-                    Text("Cerrar")
+                    Text(stringResource(R.string.close))
                 }
             }
         )
@@ -304,7 +306,7 @@ private fun CandidateCard(
                     )
                 }
                 IconButton(onClick = onSaveDirect) {
-                    Icon(Icons.Default.Save, contentDescription = "Guardar letra")
+                    Icon(Icons.Default.Save, contentDescription = stringResource(R.string.save_lyrics))
                 }
             }
 
@@ -319,7 +321,7 @@ private fun CandidateCard(
                     onClick = onPreview,
                     label = {
                         Text(
-                            text = if (candidate.isSynced) "SINCRONIZADA" else "SOLO TEXTO",
+                            text = if (candidate.isSynced) stringResource(R.string.badge_synced) else stringResource(R.string.badge_plain),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (candidate.isSynced) syncedColor else plainColor
                         )
@@ -360,32 +362,32 @@ fun SaveTargetDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("¿Cómo deseas guardar esta letra?") },
+        title = { Text(stringResource(R.string.save_target_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onSelectTarget(LyricsSaveTarget.LRC_FILE) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Guardar archivo .lrc junto a la canción")
+                    Text(stringResource(R.string.save_target_lrc))
                 }
                 Button(
                     onClick = { onSelectTarget(LyricsSaveTarget.EMBED_AUDIO) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Incrustar dentro del archivo $formatLabel")
+                    Text(stringResource(R.string.save_target_embed, formatLabel))
                 }
                 OutlinedButton(
                     onClick = { onSelectTarget(LyricsSaveTarget.BOTH) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Guardar ambos (.lrc + incrustado)")
+                    Text(stringResource(R.string.save_target_both))
                 }
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
 }

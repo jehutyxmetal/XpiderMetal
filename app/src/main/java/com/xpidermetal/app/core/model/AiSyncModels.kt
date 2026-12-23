@@ -1,61 +1,39 @@
 package com.xpidermetal.app.core.model
 
-enum class AiSyncEngine(val displayName: String, val subtitle: String) {
-    GEMINI_AUDIO(
-        "Gemini Audio API (Nube)",
-        "Máxima precisión en black/death metal: alinea audio real con la letra conocida"
-    ),
-    OPENAI_WHISPER(
-        "OpenAI Whisper API (Nube)",
-        "Timestamps por palabra + alineación forzada contra tu letra conocida"
-    ),
-    WHISPERX_SERVER(
-        "Servidor propio WhisperX",
-        "Tu PC/servidor local con WhisperX/Demucs (HTTP multipart)"
-    ),
-    LOCAL_ON_DEVICE(
-        "Local On-Device (Offline)",
-        "Modelo ONNX descargable bajo demanda + detector vocal local sin internet"
-    )
+import androidx.annotation.StringRes
+import com.xpidermetal.app.R
+
+enum class AiSyncEngine(@StringRes val nameRes: Int, @StringRes val subtitleRes: Int) {
+    GEMINI_AUDIO(R.string.engine_gemini, R.string.engine_gemini_desc),
+    OPENAI_WHISPER(R.string.engine_openai, R.string.engine_openai_desc),
+    WHISPERX_SERVER(R.string.engine_whisperx, R.string.engine_whisperx_desc),
+    LOCAL_ON_DEVICE(R.string.engine_local, R.string.engine_local_desc)
 }
 
 data class LocalAiModelSpec(
     val id: String,
     val displayName: String,
     val approxSizeMb: Int,
-    val description: String,
+    @StringRes val descriptionRes: Int,
     val downloadUrl: String,
     val fileName: String
 ) {
     companion object {
+        const val SILERO_VAD_ID = "silero_vad_v5"
+
         /**
          * On-demand downloadable quantized ONNX models stored in app internal storage (`filesDir/ai_models/`)
          * so the Play Store APK stays lightweight.
          */
         val Catalog: List<LocalAiModelSpec> = listOf(
             LocalAiModelSpec(
-                id = "silero_vad_v5",
-                displayName = "Silero VAD v5 (Detector vocal ligero)",
+                id = SILERO_VAD_ID,
+                displayName = "Silero VAD v5",
                 approxSizeMb = 2,
-                description = "Detecta voz/guturales vs intros instrumentales y solos de guitarra con ONNX Runtime (~2 MB).",
-                downloadUrl = "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx",
+                descriptionRes = R.string.model_silero_desc,
+                // Pinned: the inputs the app sends are the ones this version expects
+                downloadUrl = "https://github.com/snakers4/silero-vad/raw/v5.1.2/src/silero_vad/data/silero_vad.onnx",
                 fileName = "silero_vad_v5.onnx"
-            ),
-            LocalAiModelSpec(
-                id = "whisper_tiny_int8",
-                displayName = "Whisper Tiny Int8 (Encoder ONNX)",
-                approxSizeMb = 42,
-                description = "Modelo Whisper cuantizado compacto para alineación offline rápida (~42 MB).",
-                downloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx",
-                fileName = "whisper_tiny_encoder.int8.onnx"
-            ),
-            LocalAiModelSpec(
-                id = "whisper_base_int8",
-                displayName = "Whisper Base Int8 (Multilingüe)",
-                approxSizeMb = 82,
-                description = "Mayor precisión en inglés, español, latín y alemán/nórdico (~82 MB).",
-                downloadUrl = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/main/base-encoder.int8.onnx",
-                fileName = "whisper_base_encoder.int8.onnx"
             )
         )
     }
@@ -68,6 +46,5 @@ data class AiSyncSettings(
     val openAiApiKey: String = "",
     val whisperXServerUrl: String = "",
     val whisperXAuthToken: String = "",
-    val selectedLocalModelId: String = LocalAiModelSpec.Catalog.first().id,
     val generateEnhancedWordTimings: Boolean = true
 )

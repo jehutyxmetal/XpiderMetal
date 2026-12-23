@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Plain HTTP is needed for DarkLyrics (it has no HTTPS), user-added sites and a WhisperX server on
+    the local network, whose address can't be known here. AiLyricsSyncService refuses plain HTTP to a
+    WhisperX server outside the local network.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+
+    <!-- Everything that receives a key or a model download -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">openai.com</domain>
+        <domain includeSubdomains="true">musixmatch.com</domain>
+        <domain includeSubdomains="true">genius.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+    </domain-config>
+</network-security-config>

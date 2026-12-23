@@ -73,35 +73,84 @@ class SafFolderManager @Inject constructor(
      * Used by Phase 1 scanner (for .lrc discovery) and Phase 2 writer (for .lrc & atomic tag writes).
      */
     suspend fun resolveTrackDirectory(track: Track): DocumentFile? = withContext(Dispatchers.IO) {
-        val granted = getSafFoldersOnce()
-        val normalizedTrackFolder = normalizePath(track.folderPath)
-
-        val matchingGrant = granted
-            .filter { folder ->
-                val hint = normalizePath(folder.relativePathHint)
-                hint.isEmpty() || normalizedTrackFolder == hint || normalizedTrackFolder.startsWith("$hint/")
-            }
-            .maxByOrNull { it.relativePathHint.length }
+        val grant = findGrant(track.folderPath, getSafFoldersOnce()) ?: return@withContext null
+        var current: DocumentFile = DocumentFile.fromTreeUri(context, Uri.parse(grant.treeUri))
             ?: return@withContext null
-
-        val rootDir = DocumentFile.fromTreeUri(context, Uri.parse(matchingGrant.treeUri))
-            ?: return@withContext null
-
-        val grantHint = normalizePath(matchingGrant.relativePathHint)
-        val subPath = if (grantHint.isEmpty()) {
-            normalizedTrackFolder
-        } else {
-            normalizedTrackFolder.removePrefix(grantHint).trimStart('/')
-        }
-
-        if (subPath.isEmpty()) return@withContext rootDir
-
-        var current: DocumentFile = rootDir
-        for (segment in subPath.split('/').filter { it.isNotBlank() }) {
+        for (segment in pathInsideGrant(track.folderPath, grant)) {
             current = current.findFile(segment) ?: return@withContext null
         }
         current
     }
+
+    /** Lists each folder once, so scanning a big library doesn't list it again for every track. */
+    suspend fun createLrcIndex(): LrcIndex = LrcIndex(getSafFoldersOnce())
+
+    data class LrcEntry(val uri: Uri, val modifiedMs: Long)
+
+    sealed interface LrcLookup {
+        /** The folder is not authorized or could not be listed: nothing is known about the .lrc. */
+        data object Unknown : LrcLookup
+        data object Missing : LrcLookup
+        data class Found(val entry: LrcEntry) : LrcLookup
+    }
+
+    inner class LrcIndex internal constructor(private val granted: List<SafFolder>) {
+        private inner class Child(val documentId: String, val isDirectory: Boolean, val modifiedMs: Long)
+
+        private val listings = HashMap<Pair<String, String>, Map<String, Child>?>()
+
+        fun find(folderPath: String, audioFileName: String): LrcLookup {
+            val grant = findGrant(folderPath, granted) ?: return LrcLookup.Unknown
+            val treeUri = Uri.parse(grant.treeUri)
+            var documentId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+                ?: return LrcLookup.Unknown
+            for (segment in pathInsideGrant(folderPath, grant)) {
+                val child = (list(treeUri, documentId) ?: return LrcLookup.Unknown)[segment.lowercase()]
+                    ?.takeIf { it.isDirectory } ?: return LrcLookup.Unknown
+                documentId = child.documentId
+            }
+            val files = list(treeUri, documentId) ?: return LrcLookup.Unknown
+            val lrc = files[audioFileName.substringBeforeLast('.').lowercase() + ".lrc"]
+                ?: return LrcLookup.Missing
+            val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, lrc.documentId)
+            return LrcLookup.Found(LrcEntry(uri, lrc.modifiedMs))
+        }
+
+        /** Children by lowercase name (shared storage ignores case), or null if they can't be read. */
+        private fun list(treeUri: Uri, documentId: String): Map<String, Child>? =
+            listings.getOrPut(treeUri.toString() to documentId) {
+                runCatching {
+                    context.contentResolver.query(
+                        DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId),
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE,
+                            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                        ),
+                        null, null, null
+                    )?.use { cursor ->
+                        buildMap {
+                            while (cursor.moveToNext()) {
+                                val name = cursor.getString(1) ?: continue
+                                val isDirectory = cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+                                put(name.lowercase(), Child(cursor.getString(0), isDirectory, cursor.getLong(3)))
+                            }
+                        }
+                    }
+                }.getOrNull()
+            }
+    }
+
+    private fun findGrant(folderPath: String, granted: List<SafFolder>): SafFolder? =
+        granted.filter { hasWriteAccessForFolder(folderPath, listOf(it)) }
+            .maxByOrNull { it.relativePathHint.length }
+
+    private fun pathInsideGrant(folderPath: String, grant: SafFolder): List<String> =
+        normalizePath(folderPath)
+            .removePrefix(normalizePath(grant.relativePathHint))
+            .split('/')
+            .filter { it.isNotBlank() }
 
     /**
      * Finds a sibling `.lrc` file matching the track's base filename within an authorized SAF tree.

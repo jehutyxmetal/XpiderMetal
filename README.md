@@ -1,11 +1,12 @@
-# XpiderMetal
+# Jehuty XpiderMetal Player
 
 Reproductor de música local y descargador/sincronizador avanzado de letras para **Android (Kotlin + Jetpack Compose + Material 3 + Media3)**, pensado especialmente para bibliotecas extensas de **Metal** (Black Metal, Death Metal, Heavy Metal, Thrash Metal y subgéneros), Rock, Hard Rock, Pop y Rap.
 
 ## Características principales
 
 * **Reproductor completo (Media3 / ExoPlayer):** reproducción en segundo plano, controles en notificación y Bluetooth, **Android Auto**, *gapless playback*, cola editable, temporizador de apagado, historial, favoritos y playlists.
-* **Audio profesional:** Ecualizador con presets (*Heavy Metal*, *Thrash / Death*, *Black Metal*, *Rock*, *Bass Boost*, *Vocals*, *Custom*) + **ReplayGain** con limitador suave.
+* **Información de la canción y de la banda:** datos del archivo y ficha del artista desde Wikipedia y Encyclopaedia Metallum (Metal Archives).
+* **Audio profesional:** Ecualizador (desde Inicio) con presets de metal (*Heavy Metal*, *Classic / NWOBHM*, *Thrash / Death*, *Death*, *Black*, *Doom / Stoner*, *Power / Symphonic*, *Progressive*, *Metalcore / Djent*) y *Rock*, *Bass Boost*, *Vocals*, *Custom* + **ReplayGain** con limitador suave.
 * **Biblioteca local compatible con Google Play Store:** `MediaStore` + permisos de carpetas **SAF** (`ACTION_OPEN_DOCUMENT_TREE`) para escribir `.lrc` e incrustar tags en **MP3** (`USLT` + opción `SYLT`), **FLAC** (`LYRICS`), **M4A/AAC/ALAC** (`©lyr`), **OGG** y **Opus** (`OpusTags`).
 * **Motor de letras multi-fuente:**
   * Cascada gratuita: **LRCLIB**, **NetEase**, **Kugou**.

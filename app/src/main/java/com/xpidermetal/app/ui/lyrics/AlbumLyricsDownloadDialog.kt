@@ -21,8 +21,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.data.lyrics.AlbumTrackOutcome
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
@@ -42,11 +45,11 @@ fun AlbumLyricsDownloadDialog(
 
     AlertDialog(
         onDismissRequest = { if (!state.isRunning) onDismiss() },
-        title = { Text("Descargar letras: ${state.albumName}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = { Text(stringResource(R.string.album_download_title, state.albumName), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (!state.hasStarted) {
-                    Text("Destino de guardado para este álbum:", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.album_save_target), style = MaterialTheme.typography.labelSmall)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -61,17 +64,17 @@ fun AlbumLyricsDownloadDialog(
                         FilterChip(
                             selected = state.selectedTarget == LyricsSaveTarget.EMBED_AUDIO,
                             onClick = { onSelectTarget(LyricsSaveTarget.EMBED_AUDIO) },
-                            label = { Text("Incrustar") }
+                            label = { Text(stringResource(R.string.embed)) }
                         )
                         FilterChip(
                             selected = state.selectedTarget == LyricsSaveTarget.BOTH,
                             onClick = { onSelectTarget(LyricsSaveTarget.BOTH) },
-                            label = { Text("Ambos") }
+                            label = { Text(stringResource(R.string.both)) }
                         )
                     }
 
                     Text(
-                        text = "Las pistas que ya tienen letra sincronizada se omitirán automáticamente.",
+                        text = stringResource(R.string.album_skip_note),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -82,7 +85,7 @@ fun AlbumLyricsDownloadDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Actualizar las de solo texto plano",
+                            text = stringResource(R.string.album_upgrade_plain),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
@@ -103,7 +106,7 @@ fun AlbumLyricsDownloadDialog(
                                 .fillMaxWidth()
                                 .padding(bottom = 8.dp)
                         ) {
-                            Text("Autorizar carpeta SAF para guardar")
+                            Text(stringResource(R.string.album_authorize_saf))
                         }
                     }
                     LazyColumn(
@@ -142,14 +145,14 @@ fun AlbumLyricsDownloadDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = item.detail.ifBlank { item.state.name },
+                                        text = item.detail.ifBlank { stringResource(R.string.album_pending) },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = statusColor
                                     )
                                 }
                                 if (!state.isRunning && item.state == AlbumTrackOutcome.NOT_FOUND) {
                                     Text(
-                                        text = "Manual ›",
+                                        text = stringResource(R.string.album_manual),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -163,17 +166,17 @@ fun AlbumLyricsDownloadDialog(
         confirmButton = {
             if (!state.hasStarted) {
                 Button(onClick = onStart) {
-                    Text("Iniciar (${state.tracks.size} pistas)")
+                    Text(stringResource(R.string.album_start, pluralStringResource(R.plurals.tracks, state.tracks.size, state.tracks.size)))
                 }
             } else {
                 TextButton(onClick = onDismiss, enabled = !state.isRunning) {
-                    Text("Cerrar")
+                    Text(stringResource(R.string.close))
                 }
             }
         },
         dismissButton = {
             if (!state.hasStarted) {
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             }
         }
     )

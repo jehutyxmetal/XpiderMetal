@@ -1,0 +1,134 @@
+package com.xpidermetal.app
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.xpidermetal.app.core.model.LyricsKind
+import com.xpidermetal.app.core.model.LyricsStatus
+import com.xpidermetal.app.data.db.PlaylistEntity
+import com.xpidermetal.app.data.db.TagRead
+import com.xpidermetal.app.data.db.TrackEntity
+import com.xpidermetal.app.data.db.XpiderDatabase
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LibrarySyncTest {
+
+    private val db = Room.inMemoryDatabaseBuilder(
+        InstrumentationRegistry.getInstrumentation().targetContext,
+        XpiderDatabase::class.java
+    ).build()
+
+    @After
+    fun close() = db.close()
+
+    private fun track(id: Long, title: String = "Track $id") = TrackEntity(
+        id = id, contentUri = "content://$id", title = title, artist = "A", album = "B", albumId = 1,
+        albumArtUri = null, genre = "Metal", durationMs = 1000, trackNumber = 1, year = 1990,
+        folderPath = "Music", fileName = "$id.mp3", format = "MP3", bitrateKbps = 320, sizeBytes = 1, dateAddedSec = 1
+    )
+
+    @Test
+    fun rescanKeepsPlaylistsAndUpdatesTracks() = runBlocking {
+        db.trackDao().syncWithScan(listOf(track(1), track(2)))
+        val playlist = db.playlistDao().insertPlaylist(PlaylistEntity(name = "P"))
+        db.playlistDao().addTrackToPlaylist(playlist, 2)
+        db.playlistDao().addTrackToPlaylist(playlist, 1)
+
+        db.trackDao().syncWithScan(listOf(track(1, "Renamed"), track(2)))
+
+        assertEquals(listOf("Track 2", "Renamed"), db.playlistDao().getTracksInPlaylistOnce(playlist).map { it.title })
+    }
+
+    @Test
+    fun largeLibraryOnlyLosesDeletedFiles() = runBlocking {
+        db.trackDao().syncWithScan((1L..3000L).map { track(it) })
+        val playlist = db.playlistDao().insertPlaylist(PlaylistEntity(name = "P"))
+        listOf(1L, 2500L, 3000L).forEach { db.playlistDao().addTrackToPlaylist(playlist, it) }
+
+        db.trackDao().syncWithScan((1001L..2999L).map { track(it) })
+
+        assertEquals(1999, db.trackDao().getAllTrackIds().size)
+        assertEquals(listOf(2500L), db.playlistDao().getTracksInPlaylistOnce(playlist).map { it.id })
+    }
+
+    @Test
+    fun emptyScanKeepsTheLibrary() = runBlocking {
+        db.trackDao().syncWithScan(listOf(track(1)))
+        db.trackDao().syncWithScan(emptyList())
+        assertEquals(listOf(1L), db.trackDao().getAllTrackIds())
+    }
+
+    @Test
+    fun rescanKeepsFavoritesAndTagsReadMeanwhile() = runBlocking {
+        val dao = db.trackDao()
+        dao.syncWithScan(listOf(track(1).copy(dateModifiedSec = 5)))
+        assertEquals(1, dao.getTracksWithUnreadTags().size)
+        dao.setFavorite(1, true)
+        dao.applyTagReads(listOf(TagRead(1, 5, LyricsKind.SYNCED, -7.3f, -6f)))
+
+        // The scanner builds its rows without knowing any of the above
+        dao.syncWithScan(listOf(track(1).copy(dateModifiedSec = 5, lrcLyrics = LyricsKind.PLAIN)))
+
+        val row = dao.getTrackById(1)!!
+        assertEquals(true, row.isFavorite)
+        assertEquals(-7.3f, row.replayGainTrackDb)
+        assertEquals(LyricsStatus.SYNCED_EMBEDDED.name, row.lyricsStatus)
+        assertEquals(0, dao.getTracksWithUnreadTags().size)
+
+        // A modified file has to be read again
+        dao.syncWithScan(listOf(track(1).copy(dateModifiedSec = 6)))
+        assertEquals(1, dao.getTracksWithUnreadTags().size)
+    }
+
+    @Test
+    fun migrationFromVersion1KeepsData() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val name = "migration_test.db"
+        context.deleteDatabase(name)
+        val schema = instrumentation.context.assets.open("${XpiderDatabase::class.java.name}/1.json")
+            .bufferedReader().use { JSONObject(it.readText()) }.getJSONObject("database")
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { old ->
+            val entities = schema.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                old.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                val indices = entity.optJSONArray("indices") ?: continue
+                for (j in 0 until indices.length()) {
+                    old.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
+            listOf("BOTH_SYNCED", "PLAIN_EMBEDDED", "NONE").forEachIndexed { i, status ->
+                old.execSQL(
+                    "INSERT INTO tracks (id, contentUri, title, artist, album, albumId, genre, durationMs, trackNumber, " +
+                        "year, folderPath, fileName, format, bitrateKbps, sizeBytes, dateAddedSec, lyricsStatus, isFavorite) " +
+                        "VALUES (${i + 1}, 'c', 't', 'a', 'b', 1, 'g', 1, 1, 1990, 'Music', 'f.mp3', 'MP3', 320, 1, 1, '$status', 1)"
+                )
+            }
+            old.version = 1
+        }
+
+        val migrated = Room.databaseBuilder(context, XpiderDatabase::class.java, name)
+            .addMigrations(*XpiderDatabase.MIGRATIONS).build()
+        try {
+            val rows = migrated.trackDao().getAllTracksOnce().sortedBy { it.id }
+            assertEquals(listOf("BOTH_SYNCED", "PLAIN_EMBEDDED", "NONE"), rows.map { it.lyricsStatus })
+            assertEquals(rows.map { it.lyricsStatus }, rows.map { it.withDerivedStatus().lyricsStatus })
+            assertEquals(listOf(true, true, true), rows.map { it.isFavorite })
+            assertEquals(3, migrated.trackDao().getTracksWithUnreadTags().size)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+}

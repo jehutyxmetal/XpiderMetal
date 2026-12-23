@@ -1,5 +1,7 @@
 package com.xpidermetal.app.data.repository
 
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.util.AppStrings
 import android.net.Uri
 import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
@@ -15,9 +17,12 @@ import com.xpidermetal.app.data.db.PlaylistEntity
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.scanner.MediaStoreScanner
 import com.xpidermetal.app.data.scanner.SafFolderManager
+import com.xpidermetal.app.data.prefs.AppSettingsRepository
+import com.xpidermetal.app.core.util.FolderVisibility
 import com.xpidermetal.app.data.scanner.ScanResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,16 +33,21 @@ class LibraryRepository @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val historyDao: HistoryDao,
     private val scanner: MediaStoreScanner,
-    private val safFolderManager: SafFolderManager
+    private val safFolderManager: SafFolderManager,
+    private val settingsRepository: AppSettingsRepository,
+    private val strings: AppStrings
 ) {
-    val allTracks: Flow<List<Track>> =
+    /** Also the tracks in removed folders, which can still play from a playlist or the queue. */
+    val allTracksOnDevice: Flow<List<Track>> =
         trackDao.observeAllTracks().map { list -> list.map { it.toDomain() } }
 
+    val allTracks: Flow<List<Track>> = allTracksOnDevice.withoutRemovedFolders()
+
     val favorites: Flow<List<Track>> =
-        trackDao.observeFavorites().map { list -> list.map { it.toDomain() } }
+        trackDao.observeFavorites().map { list -> list.map { it.toDomain() } }.withoutRemovedFolders()
 
     val recentHistory: Flow<List<Track>> =
-        historyDao.observeRecentTracks(limit = 100).map { list -> list.map { it.toDomain() } }
+        historyDao.observeRecentTracks(limit = 100).map { list -> list.map { it.toDomain() } }.withoutRemovedFolders()
 
     val playlists: Flow<List<Playlist>> =
         playlistDao.observePlaylists().map { rows ->
@@ -86,17 +96,31 @@ class LibraryRepository @Inject constructor(
 
     val folders: Flow<List<FolderItem>> = combine(allTracks, safFolders) { tracks, granted ->
         tracks.groupBy { it.folderPath }
-            .map { (path, group) ->
-                val displayName = path.substringAfterLast('/').ifBlank { "Almacenamiento interno" }
-                FolderItem(
-                    path = path,
-                    displayName = displayName,
-                    trackCount = group.size,
-                    hasSafWriteAccess = safFolderManager.hasWriteAccessForFolder(path, granted)
-                )
-            }
+            .map { (path, group) -> folderItem(path, group.size, granted) }
             .sortedBy { it.path.lowercase() }
     }
+
+    val removedFolders: Flow<List<FolderItem>> = combine(
+        allTracksOnDevice,
+        settingsRepository.removedFolders,
+        safFolders
+    ) { tracks, removed, granted ->
+        val counts = tracks.groupingBy { it.folderPath }.eachCount()
+        removed.map { path -> folderItem(path, counts[path] ?: 0, granted) }
+            .sortedBy { it.path.lowercase() }
+    }
+
+    private fun folderItem(path: String, trackCount: Int, granted: List<SafFolder>) = FolderItem(
+        path = path,
+        displayName = path.substringAfterLast('/').ifBlank { strings.get(R.string.internal_storage) },
+        trackCount = trackCount,
+        hasSafWriteAccess = safFolderManager.hasWriteAccessForFolder(path, granted)
+    )
+
+    private fun Flow<List<Track>>.withoutRemovedFolders(): Flow<List<Track>> =
+        combine(settingsRepository.removedFolders) { tracks, removed ->
+            if (removed.isEmpty()) tracks else tracks.filterNot { it.folderPath in removed }
+        }
 
     fun observeTracksByAlbum(albumId: Long): Flow<List<Track>> =
         trackDao.observeTracksByAlbum(albumId).map { list -> list.map { it.toDomain() } }
@@ -114,7 +138,7 @@ class LibraryRepository @Inject constructor(
         playlistDao.observeTracksInPlaylist(playlistId).map { list -> list.map { it.toDomain() } }
 
     suspend fun getAllTracksOnce(): List<Track> =
-        trackDao.getAllTracksOnce().map { it.toDomain() }
+        allTracks.first()
 
     suspend fun getTrackById(trackId: Long): Track? =
         trackDao.getTrackById(trackId)?.toDomain()
@@ -130,6 +154,17 @@ class LibraryRepository @Inject constructor(
 
     suspend fun recordPlay(trackId: Long) {
         historyDao.recordPlay(HistoryEntity(trackId = trackId))
+    }
+
+    /**
+     * The tracks that already came up in this round of the shuffle. Once that is the whole library, a
+     * new round begins.
+     */
+    suspend fun getHeardInShuffleRound(): Set<Long> {
+        val heard = historyDao.getTrackIdsPlayedSince(settingsRepository.getShuffleRoundStart()).toSet()
+        if (heard.isEmpty() || allTracks.first().any { it.id !in heard }) return heard
+        settingsRepository.setShuffleRoundStart(System.currentTimeMillis())
+        return emptySet()
     }
 
     suspend fun clearHistory() {
@@ -152,7 +187,19 @@ class LibraryRepository @Inject constructor(
     }
 
     suspend fun addSafFolder(treeUri: Uri): SafFolder? =
-        safFolderManager.persistTreeGrant(treeUri)
+        safFolderManager.persistTreeGrant(treeUri)?.also { folder ->
+            val root = SafFolderManager.normalizePath(folder.relativePathHint)
+            settingsRepository.updateRemovedFolders { FolderVisibility.afterAdding(root, it) }
+        }
+
+    /** Takes a folder out of the library. The files and the permission to write in it stay as they are. */
+    suspend fun removeFolder(path: String) {
+        settingsRepository.updateRemovedFolders { it + path }
+    }
+
+    suspend fun restoreFolder(path: String) {
+        settingsRepository.updateRemovedFolders { it - path }
+    }
 
     suspend fun removeSafFolder(treeUri: String) {
         safFolderManager.revokeTreeGrant(treeUri)

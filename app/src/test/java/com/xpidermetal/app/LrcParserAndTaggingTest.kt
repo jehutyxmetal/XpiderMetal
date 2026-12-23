@@ -97,6 +97,26 @@ class LrcParserAndTaggingTest {
         }
     }
 
+    @Test
+    fun keepsTagsLargerThan32OggPagesWhenWritingOpusLyrics() {
+        val tmp = File.createTempFile("xpider_test_", ".opus")
+        try {
+            val head = buildSingleOggPage("OpusHead".toByteArray(Charsets.US_ASCII) + ByteArray(11), headerType = 0x02, seq = 0)
+            val audio = buildSingleOggPage(ByteArray(100) { 7 }, headerType = 0x04, seq = 2)
+            val cover = "METADATA_BLOCK_PICTURE=" + "A".repeat(3_000_000)
+            // Same header, but the cover is added through the codec so it spans many pages
+            tmp.writeBytes(head + buildSingleOggPage(buildMinimalOpusTags("libopus", listOf("ARTIST=X")), 0x00, 1) + audio)
+            OpusTagCodec.writeLyrics(tmp, cover)
+            OpusTagCodec.writeLyrics(tmp, "short")
+
+            assertEquals("short", OpusTagCodec.readLyrics(tmp))
+            assertTrue(tmp.length() < 1_000)
+            assertTrue(tmp.readBytes().takeLast(100).all { it == 7.toByte() })
+        } finally {
+            tmp.delete()
+        }
+    }
+
     private fun buildMinimalOpusTags(vendor: String, comments: List<String>): ByteArray {
         val out = ByteArrayOutputStream()
         out.write("OpusTags".toByteArray(Charsets.US_ASCII))

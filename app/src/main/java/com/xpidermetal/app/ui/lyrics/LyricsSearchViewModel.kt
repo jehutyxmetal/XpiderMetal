@@ -2,16 +2,19 @@ package com.xpidermetal.app.ui.lyrics
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.LyricsCandidate
 import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.data.lyrics.AlbumTrackDownloadStatus
 import com.xpidermetal.app.data.lyrics.LyricsRepository
 import com.xpidermetal.app.data.lyrics.LyricsSaveResult
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,7 +24,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class LyricsSearchUiState(
     val track: Track? = null,
@@ -51,6 +53,7 @@ data class AlbumDownloadUiState(
 class LyricsSearchViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val libraryRepository: LibraryRepository,
+    private val strings: AppStrings,
     settingsRepository: AppSettingsRepository
 ) : ViewModel() {
 
@@ -119,7 +122,7 @@ class LyricsSearchViewModel @Inject constructor(
                     isSearching = false,
                     candidates = found,
                     statusMessage = if (found.isEmpty()) {
-                        "Sin resultados automáticos. Prueba editar la búsqueda o abrir el navegador web integrado."
+                        strings.get(R.string.search_no_results)
                     } else null
                 )
             }
@@ -161,9 +164,9 @@ class LyricsSearchViewModel @Inject constructor(
                             isSaving = false,
                             needsSafFolderPath = null,
                             statusMessage = when (target) {
-                                LyricsSaveTarget.LRC_FILE -> "Letra guardada como archivo .lrc"
-                                LyricsSaveTarget.EMBED_AUDIO -> "Letra incrustada correctamente en ${track.format.displayLabel}"
-                                LyricsSaveTarget.BOTH -> "Letra guardada en .lrc e incrustada en ${track.format.displayLabel}"
+                                LyricsSaveTarget.LRC_FILE -> strings.get(R.string.saved_lrc)
+                                LyricsSaveTarget.EMBED_AUDIO -> strings.get(R.string.saved_embedded, track.format.displayLabel)
+                                LyricsSaveTarget.BOTH -> strings.get(R.string.saved_both, track.format.displayLabel)
                             }
                         )
                     }
@@ -174,7 +177,7 @@ class LyricsSearchViewModel @Inject constructor(
                             isSaving = false,
                             pendingSaveContent = content,
                             needsSafFolderPath = res.folderPath,
-                            statusMessage = "Autoriza la carpeta '${res.folderPath}' con SAF para poder guardar .lrc o incrustar tags."
+                            statusMessage = strings.get(R.string.saf_needed_to_save, res.folderPath)
                         )
                     }
                 }

@@ -31,10 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.DurationFormatter
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
@@ -50,6 +54,7 @@ fun TrackRow(
     onAddToPlaylist: (() -> Unit)? = null,
     onSearchLyrics: (() -> Unit)? = null,
     onEditLyrics: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalXpiderTokens.current
@@ -60,9 +65,11 @@ fun TrackRow(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .background(
-                if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                else MaterialTheme.colorScheme.background
+                if (isActive) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background
             )
+            .drawBehind {
+                if (isActive) drawRect(tokens.signal, size = Size(3.dp.toPx(), size.height))
+            }
             .padding(horizontal = tokens.spaceMd, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -83,7 +90,7 @@ fun TrackRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${track.artist} • ${track.album}",
+                text = "${track.artist} · ${track.album}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -107,7 +114,7 @@ fun TrackRow(
         IconButton(onClick = onToggleFavorite) {
             Icon(
                 imageVector = if (track.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                contentDescription = "Favorito",
+                contentDescription = stringResource(R.string.favorite),
                 tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -116,7 +123,7 @@ fun TrackRow(
             IconButton(onClick = { menuExpanded = true }) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
-                    contentDescription = "Más opciones",
+                    contentDescription = stringResource(R.string.more_options),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -126,7 +133,7 @@ fun TrackRow(
             ) {
                 if (onSearchLyrics != null) {
                     DropdownMenuItem(
-                        text = { Text("Buscar / descargar letra") },
+                        text = { Text(stringResource(R.string.search_lyrics)) },
                         onClick = {
                             menuExpanded = false
                             onSearchLyrics()
@@ -135,7 +142,7 @@ fun TrackRow(
                 }
                 if (onEditLyrics != null) {
                     DropdownMenuItem(
-                        text = { Text("Editar / sincronizar letra") },
+                        text = { Text(stringResource(R.string.edit_lyrics)) },
                         onClick = {
                             menuExpanded = false
                             onEditLyrics()
@@ -143,14 +150,14 @@ fun TrackRow(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Reproducir a continuación") },
+                    text = { Text(stringResource(R.string.play_next)) },
                     onClick = {
                         menuExpanded = false
                         onPlayNext()
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Agregar a la cola") },
+                    text = { Text(stringResource(R.string.add_to_queue)) },
                     onClick = {
                         menuExpanded = false
                         onAddToQueue()
@@ -158,10 +165,19 @@ fun TrackRow(
                 )
                 if (onAddToPlaylist != null) {
                     DropdownMenuItem(
-                        text = { Text("Agregar a playlist…") },
+                        text = { Text(stringResource(R.string.add_to_playlist)) },
                         onClick = {
                             menuExpanded = false
                             onAddToPlaylist()
+                        }
+                    )
+                }
+                if (onRemoveFromPlaylist != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.remove_from_playlist)) },
+                        onClick = {
+                            menuExpanded = false
+                            onRemoveFromPlaylist()
                         }
                     )
                 }
