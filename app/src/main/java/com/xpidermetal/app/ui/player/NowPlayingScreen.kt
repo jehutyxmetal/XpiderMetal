@@ -1,12 +1,14 @@
 package com.xpidermetal.app.ui.player
 
-import com.xpidermetal.app.ui.components.SongTitle
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -41,12 +43,12 @@ import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -62,19 +64,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,22 +89,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.FrameStyle
 import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.model.VisualizerSettings
+import com.xpidermetal.app.core.util.LyricsCue
+import com.xpidermetal.app.core.util.LyricsCues
 import com.xpidermetal.app.ui.components.FormatBadge
 import com.xpidermetal.app.ui.components.JellyfinBadge
 import com.xpidermetal.app.ui.components.LyricsStatusBadge
 import com.xpidermetal.app.ui.components.SleepTimerSheet
+import com.xpidermetal.app.ui.components.SongTitle
 import com.xpidermetal.app.ui.components.TrackArtwork
 import com.xpidermetal.app.ui.components.sleepTimerLabel
-import com.xpidermetal.app.ui.lyrics.LyricsSavingDialogs
-import com.xpidermetal.app.core.util.LyricsCue
-import com.xpidermetal.app.core.util.LyricsCues
 import com.xpidermetal.app.ui.lyrics.LyricsFontSheet
+import com.xpidermetal.app.ui.lyrics.LyricsSavingDialogs
 import com.xpidermetal.app.ui.lyrics.SyncedLyricsViewer
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,6 +154,10 @@ fun NowPlayingScreen(
     val track = playback.currentTrack
     // New lyrics are loaded once the times are saved, and that closes it
     var showTiming by remember(track?.id, activeLyrics?.rawText) { mutableStateOf(false) }
+
+    LaunchedEffect(track == null) {
+        if (track == null) viewModel.playerController.showLast()
+    }
 
     BackHandler(enabled = showLyricsPane) { if (isLyricsMaximized) isLyricsMaximized = false else showLyricsPane = false }
 
@@ -234,20 +250,25 @@ fun NowPlayingScreen(
 
             FlipCard(
                 flipped = showLyricsPane,
+                onFlip = {
+                    // The cover needs the controls that the big lyrics hide
+                    isLyricsMaximized = false
+                    showLyricsPane = !showLyricsPane
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(bottom = if (isLyricsMaximized) 0.dp else 16.dp),
                 front = {
+                    val frameStyle = visualizer?.frame ?: FrameStyle.PLAIN
                     CoverArt(
                         albumArtUri = track.albumArtUri,
-                        frameColor = rememberFrameColor(
-                            track.albumArtUri, viewModel.spectrum, playback.isPlaying, followsMusic = visualizer?.isFrameAlive == true
-                        ),
+                        frame = rememberCoverFrame(track.albumArtUri, viewModel.spectrum, playback.isPlaying, frameStyle),
+                        frameStyle = frameStyle,
                         onClick = { showLyricsPane = true }
                     ) {
                         visualizer?.takeIf { it.isEnabled }?.let {
-                            CoverVisualizer(viewModel.spectrum, it.style, playback.isPlaying, Modifier.matchParentSize())
+                            CoverVisualizer(viewModel.spectrum, it, playback.isPlaying, Modifier.matchParentSize())
                         }
                     }
                 },
@@ -626,37 +647,64 @@ private fun translationStatus(translation: LyricsTranslation): String? = when (t
 private fun languageName(code: String): String =
     Locale.forLanguageTag(code).getDisplayLanguage(LocalConfiguration.current.locales[0])
 
-/** Turns around its vertical axis; only the side that faces the user exists at any moment. */
+/** Turns around its vertical axis, also with the finger; only the side that faces the user exists at any moment. */
 @Composable
 private fun FlipCard(
     flipped: Boolean,
+    onFlip: () -> Unit,
     front: @Composable () -> Unit,
     back: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rotation by animateFloatAsState(
-        targetValue = if (flipped) 180f else 0f,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
-        label = "coverFlip"
-    )
-    val showsBack by remember { derivedStateOf { rotation > 90f } }
+    val scope = rememberCoroutineScope()
+    val turn = tween<Float>(durationMillis = 400, easing = FastOutSlowInEasing)
+    val rotation = remember { Animatable(if (flipped) 180f else 0f) }
+    val showsBack by remember { derivedStateOf { cos(Math.toRadians(rotation.value.toDouble())) < 0 } }
+    var width by remember { mutableIntStateOf(1) }
+    var dragStart by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(flipped) {
+        rotation.animateTo(restingAngle(rotation.value, flipped), turn)
+        rotation.snapTo(if (flipped) 180f else 0f)
+    }
     Box(
-        modifier = modifier.graphicsLayer {
-            // The back starts mirrored, so it is turned the other half to be readable
-            rotationY = if (rotation > 90f) rotation - 180f else rotation
-            cameraDistance = 16f * density
-        }
+        modifier = modifier
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .draggable(
+                state = rememberDraggableState { delta ->
+                    scope.launch {
+                        rotation.snapTo((rotation.value + delta / width * 180f).coerceIn(dragStart - 170f, dragStart + 170f))
+                    }
+                },
+                orientation = Orientation.Horizontal,
+                onDragStarted = { dragStart = restingAngle(rotation.value, flipped) },
+                onDragStopped = { velocity ->
+                    val turned = rotation.value - dragStart
+                    val isFlick = abs(velocity) > width && velocity * turned > 0
+                    if (abs(turned) > 60f || isFlick) onFlip() else rotation.animateTo(dragStart, turn)
+                }
+            )
+            .graphicsLayer {
+                // The back starts mirrored, so it is turned the other half to be readable
+                rotationY = if (showsBack) rotation.value - 180f else rotation.value
+                cameraDistance = 16f * density
+            }
     ) {
         if (showsBack) back() else front()
     }
+}
+
+/** The nearest angle that shows the wanted side: the front at 0 and each full turn, and the back half a turn away. */
+internal fun restingAngle(rotation: Float, flipped: Boolean): Float {
+    val side = if (flipped) 180f else 0f
+    return ((rotation - side) / 360f).roundToInt() * 360f + side
 }
 
 /** The largest framed square that fits, centered between the bar above and the title below. */
 @Composable
 private fun CoverArt(
     albumArtUri: String?,
-    /** Only read while drawing, since it can change in every frame. */
-    frameColor: State<Color>,
+    frame: CoverFrame,
+    frameStyle: FrameStyle,
     onClick: () -> Unit,
     overlay: @Composable BoxScope.() -> Unit
 ) {
@@ -664,17 +712,19 @@ private fun CoverArt(
         Box(
             modifier = Modifier
                 .size(minOf(maxWidth, maxHeight))
-                .clip(RoundedCornerShape(16.dp))
-                .drawBehind { drawRect(frameColor.value) }
-                .clickable(onClickLabel = stringResource(R.string.show_lyrics), onClick = onClick)
-                .padding(6.dp)
+                .drawBehind { drawCoverFrame(frame, frameStyle, frameStyle.width.toPx(), corner = 10.dp.toPx()) }
+                .padding(frameStyle.width)
                 .clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = stringResource(R.string.show_lyrics), onClick = onClick)
         ) {
             TrackArtwork(
                 uri = albumArtUri,
                 size = 300.dp,
-                cornerRadius = 10.dp,
-                modifier = Modifier.fillMaxSize()
+                cornerRadius = 0.dp,
+                // Scanned covers often have a thin dark edge, which looked like a gap next to the frame
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.03f)
             )
             overlay()
         }

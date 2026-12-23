@@ -10,9 +10,29 @@ enum class VisualizerStyle {
     RADIAL
 }
 
+/** What goes around the cover. */
+enum class FrameStyle {
+    /** It doesn't move. */
+    PLAIN,
+    GRADIENT,
+    SPIKES,
+    BARS,
+    WAVE,
+    DOTS,
+    RINGS
+}
+
 data class VisualizerSettings(
     val isEnabled: Boolean = true,
     val style: VisualizerStyle = VisualizerStyle.MATRIX,
-    /** Whether the frame of the cover changes with the music. */
-    val isFrameAlive: Boolean = true
-)
+    /** Of all of it, also of what darkens the cover. */
+    val opacity: Float = 1f,
+    /** 1 is the usual size. */
+    val size: Float = 1f,
+    val frame: FrameStyle = FrameStyle.SPIKES
+) {
+    companion object {
+        val OPACITIES = 0.2f..1f
+        val SIZES = 0.5f..1.5f
+    }
+}

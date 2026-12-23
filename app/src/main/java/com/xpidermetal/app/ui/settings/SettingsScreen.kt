@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.FilterFrames
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -44,6 +45,7 @@ import com.xpidermetal.app.ui.components.OptionRow
 import com.xpidermetal.app.ui.library.tabLabel
 import com.xpidermetal.app.ui.lyrics.LyricsFontPicker
 import com.xpidermetal.app.ui.lyrics.label
+import com.xpidermetal.app.ui.player.FramePicker
 import com.xpidermetal.app.ui.player.ProgressEffectPicker
 import com.xpidermetal.app.ui.player.label
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
@@ -65,6 +67,7 @@ enum class SettingsSection(
     TABS(SettingsGroup.INTERFACE, R.string.settings_tabs, Icons.Outlined.Tab),
     LANGUAGE(SettingsGroup.INTERFACE, R.string.settings_language, Icons.Outlined.Translate),
     PLAYBACK(SettingsGroup.MUSIC, R.string.progress_effect, Icons.Outlined.GraphicEq),
+    COVER_FRAME(SettingsGroup.MUSIC, R.string.cover_frame, Icons.Outlined.FilterFrames),
     HEADSET(SettingsGroup.MUSIC, R.string.headset_title, Icons.Outlined.Headphones),
     FOLDERS(SettingsGroup.MUSIC, R.string.settings_folders, Icons.Outlined.FolderOpen),
     JELLYFIN(SettingsGroup.MUSIC, R.string.settings_jellyfin, Icons.Outlined.Dns),
@@ -150,6 +153,15 @@ fun SettingsSectionScreen(
                     val effect by viewModel.progressEffect.collectAsStateWithLifecycle()
                     ProgressEffectPicker(selected = effect, animate = true, onSelect = viewModel::setProgressEffect)
                 }
+                SettingsSection.COVER_FRAME -> {
+                    val visualizer by viewModel.visualizer.collectAsStateWithLifecycle()
+                    Text(
+                        text = stringResource(R.string.cover_frame_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    visualizer?.let { current -> FramePicker(current.frame) { viewModel.setFrame(it) } }
+                }
                 SettingsSection.HEADSET -> HeadsetSettingsContent(viewModel)
                 SettingsSection.LYRICS_FONT -> {
                     val font by viewModel.lyricsFont.collectAsStateWithLifecycle()
@@ -196,6 +208,10 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
         SettingsSection.PLAYBACK -> {
             val effect by viewModel.progressEffect.collectAsStateWithLifecycle()
             stringResource(effect.label)
+        }
+        SettingsSection.COVER_FRAME -> {
+            val visualizer by viewModel.visualizer.collectAsStateWithLifecycle()
+            visualizer?.let { stringResource(it.frame.label) }.orEmpty()
         }
         SettingsSection.HEADSET -> stringResource(R.string.headset_summary)
         SettingsSection.LYRICS_FONT -> {

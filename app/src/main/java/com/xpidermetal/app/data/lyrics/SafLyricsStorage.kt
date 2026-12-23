@@ -49,7 +49,7 @@ class SafLyricsStorage @Inject constructor(
     suspend fun loadLyricsForTrack(track: Track): ParsedLyrics? = withContext(Dispatchers.IO) {
         // 1. External .lrc priority
         val knownLrcUri = track.lrcFileUri?.let(Uri::parse)
-            ?: safFolderManager.findSiblingLrcFile(track)?.uri
+            ?: safFolderManager.findSiblingLrcFile(track)
 
         if (knownLrcUri != null) {
             val lrcText = safFolderManager.readLrcText(knownLrcUri)?.trim()
@@ -87,13 +87,12 @@ class SafLyricsStorage @Inject constructor(
         // Step A: Write external .lrc file if requested
         if (target == LyricsSaveTarget.LRC_FILE || target == LyricsSaveTarget.BOTH) {
             val lrcFileName = track.fileName.substringBeforeLast('.') + ".lrc"
-            val existingLrc = dir.findFile(lrcFileName)
-            val lrcDoc = existingLrc
-                ?: dir.createFile("application/octet-stream", lrcFileName)
+            val lrcDoc = dir.find(lrcFileName)
+                ?: dir.create(lrcFileName)
                 ?: return@withContext LyricsSaveResult.Error(strings.get(R.string.save_error_create_lrc, lrcFileName))
 
             val writeOk = runCatching {
-                context.contentResolver.openOutputStream(lrcDoc.uri, "wt")?.use { out ->
+                context.contentResolver.openOutputStream(lrcDoc, "wt")?.use { out ->
                     out.write(cleanContent.toByteArray(Charsets.UTF_8))
                     out.flush()
                 } ?: error("openOutputStream returned null")
@@ -103,7 +102,7 @@ class SafLyricsStorage @Inject constructor(
                     strings.get(R.string.save_error_write_lrc, writeOk.exceptionOrNull()?.localizedMessage.orEmpty())
                 )
             }
-            writtenLrcUri = lrcDoc.uri.toString()
+            writtenLrcUri = lrcDoc.toString()
             // Recorded now: the embedding below can still fail
             trackDao.updateLyrics(track.id, lrc = savedKind, lrcUri = writtenLrcUri, embedded = null)
         }
@@ -136,8 +135,8 @@ class SafLyricsStorage @Inject constructor(
     suspend fun deleteLyrics(track: Track): LyricsSaveResult = withContext(Dispatchers.IO) {
         val dir = safFolderManager.resolveTrackDirectory(track)
             ?: return@withContext LyricsSaveResult.NeedsSafPermission(track.folderPath)
-        val lrc = dir.findFile(track.fileName.substringBeforeLast('.') + ".lrc")
-        if (lrc != null && !runCatching { lrc.delete() }.getOrDefault(false)) {
+        val lrc = dir.find(track.fileName.substringBeforeLast('.') + ".lrc")
+        if (lrc != null && !safFolderManager.deleteDocument(lrc)) {
             return@withContext LyricsSaveResult.Error(strings.get(R.string.lyrics_delete_error))
         }
         trackDao.forgetLyrics(track.id, alsoEmbedded = false)

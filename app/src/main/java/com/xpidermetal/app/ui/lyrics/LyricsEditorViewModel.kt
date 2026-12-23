@@ -56,10 +56,11 @@ data class LyricsEditorUiState(
     val editingWords: Int? = null,
     val isTimingShown: Boolean = false,
     val shiftMs: Long = 0L,
-    val isChoosingEngine: Boolean = false,
     val isAiSyncing: Boolean = false,
     /** The last one that was used. */
     val aiEngine: AiSyncEngine? = null,
+    /** An automatic sync was asked for, but the chosen AI is not set up. */
+    val isAiMissing: Boolean = false,
     val statusMessage: String? = null,
     val canUndo: Boolean = false
 ) {
@@ -341,15 +342,17 @@ class LyricsEditorViewModel @Inject constructor(
 
     // ---- With AI ----
 
-    fun chooseEngine(isShown: Boolean) = _state.update { it.copy(isChoosingEngine = isShown) }
+    fun dismissAiMissing() = _state.update { it.copy(isAiMissing = false) }
 
-    fun syncWithAi(engine: AiSyncEngine = aiSettings.value.usableEngine) {
+    fun syncWithAi() {
+        if (!aiSettings.value.isReady) return _state.update { it.copy(isAiMissing = true) }
+        val engine = aiSettings.value.preferredEngine
         if (_state.value.mode == LyricsEditorMode.TEXT) finishText()
         val current = _state.value
         val track = current.track ?: return
         if (current.isAiSyncing) return
         _state.update {
-            it.copy(isChoosingEngine = false, isAiSyncing = true, aiEngine = engine, statusMessage = null, isTimingShown = false)
+            it.copy(isAiSyncing = true, aiEngine = engine, statusMessage = null, isTimingShown = false)
         }
         aiSyncJob = viewModelScope.launch {
             val result = aiLyricsSyncService.autoSync(

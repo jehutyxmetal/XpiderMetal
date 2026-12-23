@@ -223,6 +223,8 @@ class LibraryRepository @Inject constructor(
     }
 
     /** For the history, as soon as it begins to play. */
+    suspend fun getLastPlayed(): Track? = recentHistory.first().firstOrNull()
+
     suspend fun recordPlay(trackId: Long) {
         historyDao.recordPlay(HistoryEntity(trackId = trackId))
     }

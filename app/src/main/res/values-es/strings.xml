@@ -577,7 +577,7 @@
     <string name="tags_unreadable">No se puede leer el archivo de esta canción.</string>
     <string name="tags_needs_folder">Autoriza la carpeta «%1$s», o la que la contiene, para cambiar sus archivos.</string>
     <string name="tags_album_artist">Artista del álbum</string>
-    <string name="tags_saving">Guardando…</string>
+    <string name="tags_saving">Guardando las etiquetas…</string>
     <string name="tags_saved">Tags guardados.</string>
     <string name="cover_current">Portada actual</string>
     <string name="cover_local">Del teléfono</string>
@@ -642,11 +642,18 @@
     <!-- Visualizer, deleting, and the lyrics while they play -->
     <string name="delete">Eliminar</string>
     <string name="player_options">Opciones del reproductor</string>
-    <string name="cover_frame_alive">El marco de la portada cambia con la música</string>
+    <string name="cover_frame">Marco de la portada</string>
+    <string name="cover_frame_desc">Rodea la portada en Now Playing y se mueve con la música, con los colores del álbum.</string>
+    <string name="frame_plain">Liso</string>
+    <string name="frame_gradient">Gradiente</string>
+    <string name="frame_spikes">Picos</string>
+    <string name="frame_rings">Anillos</string>
     <string name="visualizer">Visualizador</string>
     <string name="visualizer_matrix">Matriz</string>
     <string name="visualizer_mirror">Espejo</string>
     <string name="visualizer_radial">Radial</string>
+    <string name="visualizer_opacity">Opacidad</string>
+    <string name="visualizer_size">Tamaño</string>
     <string name="effect_capsule">Cápsula</string>
     <string name="effect_ticks">Regla</string>
     <string name="effect_pulse">Pulso</string>
@@ -725,8 +732,8 @@
     <string name="lyrics_search_again">Buscar</string>
     <string name="lyrics_search_short">Buscar letra</string>
     <string name="lyrics_use">Usar esta letra</string>
-    <string name="lyrics_is_synced">Sigue la música</string>
-    <string name="lyrics_is_plain">Solo texto</string>
+    <string name="lyrics_is_synced">Sincronizada</string>
+    <string name="lyrics_is_plain">Sin sincronizar</string>
     <string name="lyrics_other_length">de otra versión (%1$s)</string>
     <string name="lyrics_saved">Letra guardada.</string>
     <string name="lyrics_folder_title">Permite la carpeta de música</string>
@@ -752,8 +759,11 @@
     <string name="editor_by_hand_hint">Pulsa cuando empiece a cantarse esta línea:</string>
     <string name="editor_all_marked">Todas las líneas están marcadas. Escúchalas y guarda.</string>
     <string name="editor_ai_done">Sincronizada. Escúchala y, si está bien, guarda.</string>
-    <string name="editor_other_engine">Sincronizar con otro motor</string>
-    <string name="editor_engine_not_ready">Configúralo en Ajustes, en Sincronización con IA</string>
+    <string name="editor_ai_hint">Usa %1$s. Para cambiar la IA, ve a Ajustes › Sincronización con IA.</string>
+    <string name="editor_ai_hint_missing">%1$s no está configurada. Hazlo en Ajustes › Sincronización con IA.</string>
+    <string name="ai_missing_title">No hay ninguna IA lista</string>
+    <string name="ai_missing_desc">Para sincronizar automáticamente hace falta una. Está elegida %1$s, pero falta su clave o su dirección. Añádela en los ajustes o elige otra ahí.</string>
+    <string name="ai_missing_open">Ir a ajustes</string>
     <string name="editor_edit_text">Editar el texto</string>
     <string name="editor_edit_line">Editar línea</string>
     <string name="editor_listen">Escuchar desde aquí</string>

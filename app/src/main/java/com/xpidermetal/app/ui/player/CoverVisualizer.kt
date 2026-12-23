@@ -19,9 +19,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.VisualizerSettings
 import com.xpidermetal.app.core.model.VisualizerStyle
 import com.xpidermetal.app.player.AudioSpectrum
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
@@ -44,7 +46,7 @@ internal val VisualizerStyle.label: Int
 
 /** Moves with what is heard. While paused it falls to rest and stops drawing. */
 @Composable
-internal fun CoverVisualizer(spectrum: AudioSpectrum, style: VisualizerStyle, isPlaying: Boolean, modifier: Modifier = Modifier) {
+internal fun CoverVisualizer(spectrum: AudioSpectrum, settings: VisualizerSettings, isPlaying: Boolean, modifier: Modifier = Modifier) {
     val levels = remember { FloatArray(AudioSpectrum.BANDS) }
     var frame by remember { mutableLongStateOf(0L) }
     val plays by rememberUpdatedState(isPlaying)
@@ -62,32 +64,37 @@ internal fun CoverVisualizer(spectrum: AudioSpectrum, style: VisualizerStyle, is
                 val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
                 last = now
                 if (!plays || !spectrum.read(heard)) heard.fill(0f)
-                for (band in levels.indices) {
-                    // Up at once with the beat, and down more slowly
-                    levels[band] = if (heard[band] > levels[band]) {
-                        levels[band] + (heard[band] - levels[band]) * min(1f, seconds * 40f)
-                    } else {
-                        (levels[band] - seconds * 1.8f).coerceAtLeast(heard[band])
-                    }
-                }
+                follow(levels, heard, seconds)
                 frame = now
             }
         }
     }
 
     // The frame is only read here, so it redraws without recomposing
-    Canvas(modifier) {
+    Canvas(modifier.graphicsLayer { alpha = settings.opacity }) {
         if (frame == 0L) return@Canvas
         drawRect(Color.Black.copy(alpha = 0.38f))
-        drawSpectrum(style, levels, Color.White, signal)
+        drawSpectrum(settings.style, settings.size, levels, Color.White, signal)
     }
 }
 
-internal fun DrawScope.drawSpectrum(style: VisualizerStyle, levels: FloatArray, color: Color, signal: Color) {
-    val margin = size.width * 0.06f
-    val width = size.width - 2 * margin
-    val bottom = size.height - margin
-    val tallest = size.height * 0.5f
+/** [levels] go up at once with the beat, and down more slowly. */
+internal fun follow(levels: FloatArray, heard: FloatArray, seconds: Float) {
+    for (band in levels.indices) {
+        levels[band] = if (heard[band] > levels[band]) {
+            levels[band] + (heard[band] - levels[band]) * min(1f, seconds * 40f)
+        } else {
+            (levels[band] - seconds * 1.8f).coerceAtLeast(heard[band])
+        }
+    }
+}
+
+/** With a [scale] below 1 it is narrower and lower, and above 1 it is higher. */
+internal fun DrawScope.drawSpectrum(style: VisualizerStyle, scale: Float, levels: FloatArray, color: Color, signal: Color) {
+    val width = size.width * 0.88f * min(1f, scale)
+    val margin = (size.width - width) / 2
+    val bottom = size.height * 0.94f
+    val tallest = size.height * 0.5f * scale
     val step = width / levels.size
     when (style) {
         VisualizerStyle.MATRIX -> {
@@ -122,7 +129,7 @@ internal fun DrawScope.drawSpectrum(style: VisualizerStyle, levels: FloatArray, 
             repeat(bars) { index ->
                 val fromCenter = abs(index - (bars - 1) / 2f)
                 val level = levels[(fromCenter * 2).toInt().coerceAtMost(bars - 1)]
-                val height = (level * size.height * 0.7f).coerceAtLeast(step * 0.5f)
+                val height = (level * size.height * min(0.7f * scale, 0.88f)).coerceAtLeast(step * 0.5f)
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(margin + index * step + step * 0.25f, (size.height - height) / 2),
@@ -151,8 +158,9 @@ internal fun DrawScope.drawSpectrum(style: VisualizerStyle, levels: FloatArray, 
             drawPath(line, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
         }
         VisualizerStyle.RADIAL -> {
-            val inner = size.minDimension * 0.2f
-            val reach = size.minDimension * 0.25f
+            val inner = size.minDimension * 0.2f * scale
+            // Never out of the cover
+            val reach = min(size.minDimension * 0.25f * scale, size.minDimension * 0.47f - inner)
             val rays = levels.size * 2
             val stroke = (2 * PI * inner / rays * 0.5f).toFloat()
             repeat(rays) { ray ->

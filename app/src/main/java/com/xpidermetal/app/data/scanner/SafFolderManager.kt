@@ -68,19 +68,22 @@ class SafFolderManager @Inject constructor(
         }
     }
 
-    /**
-     * Locates the parent DocumentFile directory for a track inside an authorized SAF tree.
-     * Used by Phase 1 scanner (for .lrc discovery) and Phase 2 writer (for .lrc & atomic tag writes).
-     */
-    suspend fun resolveTrackDirectory(track: Track): DocumentFile? = withContext(Dispatchers.IO) {
-        val grant = findGrant(track.folderPath, getSafFoldersOnce()) ?: return@withContext null
-        var current: DocumentFile = DocumentFile.fromTreeUri(context, Uri.parse(grant.treeUri))
-            ?: return@withContext null
-        for (segment in pathInsideGrant(track.folderPath, grant)) {
-            current = current.findFile(segment) ?: return@withContext null
-        }
-        current
+    /** The folder of a song inside an authorized one. [DocumentFile] is not used for it: it asks for the name of each file. */
+    class TrackFolder internal constructor(private val tree: SafTree, private val id: String) {
+        fun find(name: String): Uri? = runCatching { tree.lookUp(id, name) }.getOrNull()
+
+        fun create(name: String): Uri? = runCatching { tree.createFile(id, name) }.getOrNull()
     }
+
+    /** Null if it is not authorized, or can't be read. */
+    suspend fun resolveTrackDirectory(track: Track): TrackFolder? = withContext(Dispatchers.IO) {
+        val grant = findGrant(track.folderPath, getSafFoldersOnce()) ?: return@withContext null
+        val tree = SafTree(context.contentResolver, grant)
+        runCatching { tree.findFolder(track.folderPath) }.getOrNull()?.let { TrackFolder(tree, it) }
+    }
+
+    fun deleteDocument(uri: Uri): Boolean =
+        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false)
 
     /** Lists each folder once, so scanning a big library doesn't list it again for every track. */
     suspend fun createLrcIndex(): LrcIndex = LrcIndex(getSafFoldersOnce())
@@ -155,10 +158,8 @@ class SafFolderManager @Inject constructor(
     /**
      * Finds a sibling `.lrc` file matching the track's base filename within an authorized SAF tree.
      */
-    suspend fun findSiblingLrcFile(track: Track): DocumentFile? = withContext(Dispatchers.IO) {
-        val dir = resolveTrackDirectory(track) ?: return@withContext null
-        val lrcName = track.fileName.substringBeforeLast('.') + ".lrc"
-        dir.findFile(lrcName)
+    suspend fun findSiblingLrcFile(track: Track): Uri? = withContext(Dispatchers.IO) {
+        resolveTrackDirectory(track)?.find(track.fileName.substringBeforeLast('.') + ".lrc")
     }
 
     suspend fun readLrcText(lrcUri: Uri): String? = withContext(Dispatchers.IO) {

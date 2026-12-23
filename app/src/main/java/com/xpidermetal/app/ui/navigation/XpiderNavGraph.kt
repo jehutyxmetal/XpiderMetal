@@ -427,7 +427,10 @@ fun XpiderNavGraph(
                         trackId = trackId,
                         viewModel = editorVm,
                         onBack = { navController.popBackStack() },
-                        onRequestAddSafFolder = onRequestAddSafFolder
+                        onRequestAddSafFolder = onRequestAddSafFolder,
+                        onOpenAiSettings = {
+                            navController.navigate(Routes.settingsSection(SettingsSection.AI_SYNC)) { launchSingleTop = true }
+                        }
                     )
                 }
             }

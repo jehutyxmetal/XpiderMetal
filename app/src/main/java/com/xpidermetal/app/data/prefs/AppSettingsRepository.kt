@@ -32,6 +32,7 @@ import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
+import com.xpidermetal.app.core.model.FrameStyle
 import com.xpidermetal.app.core.model.VisualizerSettings
 import com.xpidermetal.app.core.model.VisualizerStyle
 import com.xpidermetal.app.core.util.FileNamePattern
@@ -70,8 +71,12 @@ class AppSettingsRepository @Inject constructor(
         val GRID_TABS = stringSetPreferencesKey("library_grid_tabs")
         val PROGRESS_EFFECT = stringPreferencesKey("progress_effect")
         val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
+        /** Before there were styles. */
         val COVER_FRAME_ALIVE = booleanPreferencesKey("cover_frame_alive")
+        val COVER_FRAME = stringPreferencesKey("cover_frame_style")
         val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
+        val VISUALIZER_OPACITY = floatPreferencesKey("visualizer_opacity")
+        val VISUALIZER_SIZE = floatPreferencesKey("visualizer_size")
         val AUTO_TRANSLATE = booleanPreferencesKey("lyrics_auto_translate")
         val LYRICS_FONT = stringPreferencesKey("lyrics_font")
 
@@ -200,7 +205,10 @@ class AppSettingsRepository @Inject constructor(
             VisualizerSettings(
                 isEnabled = prefs[Keys.VISUALIZER_ENABLED] ?: default.isEnabled,
                 style = VisualizerStyle.entries.find { it.name == prefs[Keys.VISUALIZER_STYLE] } ?: default.style,
-                isFrameAlive = prefs[Keys.COVER_FRAME_ALIVE] ?: default.isFrameAlive
+                opacity = (prefs[Keys.VISUALIZER_OPACITY] ?: default.opacity).coerceIn(VisualizerSettings.OPACITIES),
+                size = (prefs[Keys.VISUALIZER_SIZE] ?: default.size).coerceIn(VisualizerSettings.SIZES),
+                frame = FrameStyle.entries.find { it.name == prefs[Keys.COVER_FRAME] }
+                    ?: if (prefs[Keys.COVER_FRAME_ALIVE] == false) FrameStyle.PLAIN else default.frame
             )
         }
         .distinctUntilChanged()
@@ -209,7 +217,9 @@ class AppSettingsRepository @Inject constructor(
         context.settingsDataStore.edit {
             it[Keys.VISUALIZER_ENABLED] = settings.isEnabled
             it[Keys.VISUALIZER_STYLE] = settings.style.name
-            it[Keys.COVER_FRAME_ALIVE] = settings.isFrameAlive
+            it[Keys.VISUALIZER_OPACITY] = settings.opacity
+            it[Keys.VISUALIZER_SIZE] = settings.size
+            it[Keys.COVER_FRAME] = settings.frame.name
         }
     }
 

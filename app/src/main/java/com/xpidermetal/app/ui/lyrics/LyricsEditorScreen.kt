@@ -94,7 +94,8 @@ fun LyricsEditorScreen(
     trackId: Long,
     viewModel: LyricsEditorViewModel,
     onBack: () -> Unit,
-    onRequestAddSafFolder: () -> Unit
+    onRequestAddSafFolder: () -> Unit,
+    onOpenAiSettings: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val aiSettings by viewModel.aiSettings.collectAsStateWithLifecycle()
@@ -195,7 +196,7 @@ fun LyricsEditorScreen(
                 state.isLoading -> Unit
                 state.mode == LyricsEditorMode.TEXT -> TextPane(state, aiSettings, viewModel)
                 else -> {
-                    if (!state.isSynced && !isMarking) SyncChoice(viewModel)
+                    if (!state.isSynced && !isMarking) SyncChoice(aiSettings, viewModel)
                     if (state.isTimingShown) {
                         TimingAdjuster(
                             totalMs = state.shiftMs,
@@ -223,7 +224,22 @@ fun LyricsEditorScreen(
             )
         }
     }
-    if (state.isChoosingEngine) EngineDialog(aiSettings, onDismiss = { viewModel.chooseEngine(false) }, onChoose = viewModel::syncWithAi)
+    if (state.isAiMissing) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissAiMissing,
+            title = { Text(stringResource(R.string.ai_missing_title)) },
+            text = { Text(stringResource(R.string.ai_missing_desc, stringResource(aiSettings.preferredEngine.nameRes))) },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.dismissAiMissing()
+                    onOpenAiSettings()
+                }) { Text(stringResource(R.string.ai_missing_open).uppercase()) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissAiMissing) { Text(stringResource(R.string.cancel).uppercase()) }
+            }
+        )
+    }
     if (state.isAiSyncing) {
         AiSyncDialog(engine = state.aiEngine?.let { stringResource(it.nameRes) }.orEmpty(), onCancel = viewModel::cancelAiSync)
     }
@@ -252,7 +268,6 @@ private fun EditorMenu(isSynced: Boolean, viewModel: LyricsEditorViewModel) {
                 Item(R.string.editor_automatic_again) { viewModel.syncWithAi() }
                 Item(R.string.editor_by_hand, viewModel::startMarking)
             }
-            Item(R.string.editor_other_engine) { viewModel.chooseEngine(true) }
             if (isSynced) Item(R.string.editor_strip_times, viewModel::removeTimes)
         }
     }
@@ -260,7 +275,7 @@ private fun EditorMenu(isSynced: Boolean, viewModel: LyricsEditorViewModel) {
 
 /** The only decision for lyrics that don't follow the song yet. */
 @Composable
-private fun SyncChoice(viewModel: LyricsEditorViewModel) {
+private fun SyncChoice(aiSettings: AiSyncSettings, viewModel: LyricsEditorViewModel) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.editor_not_synced),
@@ -275,7 +290,21 @@ private fun SyncChoice(viewModel: LyricsEditorViewModel) {
                 Text(stringResource(R.string.editor_by_hand_short).uppercase())
             }
         }
+        AiHint(aiSettings)
     }
+}
+
+/** Which AI does it. It is only chosen in the settings. */
+@Composable
+private fun AiHint(settings: AiSyncSettings) {
+    Text(
+        text = stringResource(
+            if (settings.isReady) R.string.editor_ai_hint else R.string.editor_ai_hint_missing,
+            stringResource(settings.preferredEngine.nameRes)
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
@@ -295,11 +324,12 @@ private fun TextPane(state: LyricsEditorUiState, aiSettings: AiSyncSettings, vie
             Button(onClick = viewModel::finishText, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.editor_continue).uppercase())
             }
-        } else if (aiSettings.usableEngine != AiSyncEngine.LOCAL_ON_DEVICE) {
+        } else if (aiSettings.preferredEngine != AiSyncEngine.LOCAL_ON_DEVICE) {
             // The one of the phone only places words that are already known
             OutlinedButton(onClick = { viewModel.syncWithAi() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.editor_transcribe).uppercase())
             }
+            AiHint(aiSettings)
         }
     }
 }
@@ -465,42 +495,6 @@ private fun SheetAction(label: Int, color: Color, onClick: () -> Unit) {
     ) {
         Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, color = color)
     }
-}
-
-@Composable
-private fun EngineDialog(settings: AiSyncSettings, onDismiss: () -> Unit, onChoose: (AiSyncEngine) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.editor_other_engine)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                AiSyncEngine.entries.forEach { engine ->
-                    val isReady = settings.isReady(engine)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = isReady) { onChoose(engine) }
-                            .heightIn(min = 56.dp)
-                            .padding(vertical = 8.dp),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = stringResource(engine.nameRes),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isReady) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(if (isReady) engine.subtitleRes else R.string.editor_engine_not_ready),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel).uppercase()) } }
-    )
 }
 
 /** Moves all the lyrics at once, for those that are ahead of the song or behind it. */

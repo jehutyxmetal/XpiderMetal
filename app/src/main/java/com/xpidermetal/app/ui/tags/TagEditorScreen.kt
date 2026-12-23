@@ -70,6 +70,7 @@ import com.xpidermetal.app.data.lyrics.HttpHeaders
 import com.xpidermetal.app.data.tags.CoverResult
 import com.xpidermetal.app.data.tags.SongField
 import com.xpidermetal.app.ui.info.InfoScaffold
+import com.xpidermetal.app.ui.lyrics.SavingTagsDialog
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
 @Composable
@@ -139,10 +140,6 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
                 Switch(checked = state.isCoverForAlbum, onCheckedChange = null, enabled = canEdit)
             }
         }
-        state.working?.let {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-            Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(vertical = 8.dp))
-        }
         state.message?.let {
             Text(
                 text = it,
@@ -192,6 +189,7 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
         Spacer(Modifier.imePadding())
     }
 
+    state.working?.let { SavingTagsDialog(it, song = state.track?.title.orEmpty()) }
     state.search?.let { search ->
         CoverSearchSheet(search, onSearch = viewModel::search, onChoose = viewModel::useWebImage, onDismiss = viewModel::closeSearch)
     }

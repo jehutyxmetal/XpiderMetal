@@ -48,7 +48,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Time enough to see what the dialog says, for work that takes less. */
-internal const val WORK_DIALOG_MS = 1_500L
+internal const val WORK_DIALOG_MS = 800L
 
 /** A magnifying glass goes over the lines of a text. */
 @Composable
@@ -66,6 +66,16 @@ internal fun SavingLyricsDialog(song: String, isUpload: Boolean = false) = WorkD
     val faint = ink.copy(alpha = 0.16f)
     val phase = rememberLoop(1_500)
     Canvas(modifier) { writing(phase.value, ink, faint) }
+}
+
+/** The label of the song is filled in. It can't be cancelled either. */
+@Composable
+internal fun SavingTagsDialog(title: String, song: String) = WorkDialog(title, song, onCancel = null) { modifier ->
+    val ink = MaterialTheme.colorScheme.onSurface
+    val faint = ink.copy(alpha = 0.16f)
+    val signal = LocalXpiderTokens.current.signal
+    val phase = rememberLoop(2_000)
+    Canvas(modifier) { labelling(phase.value, ink, faint, signal) }
 }
 
 /** The sound comes in, and leaves as lines of text in their place. */
@@ -221,6 +231,49 @@ private fun DrawScope.writing(phase: Float, ink: Color, faint: Color) {
 private fun DrawScope.handwriting(x: Float, y: Float, line: Int): Float {
     val at = x / 6.dp.toPx() + line * 2
     return y + 4.dp.toPx() * sin(at) * (0.55f + 0.45f * sin(at * 0.37f))
+}
+
+private fun DrawScope.labelling(phase: Float, ink: Color, faint: Color, signal: Color) {
+    val height = size.height * 0.78f
+    val width = height * 1.7f
+    val left = center.x - width / 2
+    val top = center.y - height / 2
+    val point = height * 0.32f
+    val corner = 8.dp.toPx()
+
+    // A tag, with its corner cut on the side of the hole
+    val outline = Path().apply {
+        moveTo(left + point, top)
+        lineTo(left + width - corner, top)
+        quadraticBezierTo(left + width, top, left + width, top + corner)
+        lineTo(left + width, top + height - corner)
+        quadraticBezierTo(left + width, top + height, left + width - corner, top + height)
+        lineTo(left + point, top + height)
+        lineTo(left, top + height - point)
+        lineTo(left, top + point)
+        close()
+    }
+    drawPath(outline, ink, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+    val hole = Offset(left + point * 0.75f, center.y)
+    drawCircle(ink, 5.dp.toPx(), hole, style = Stroke(2.dp.toPx()))
+
+    // Its fields, one after the other, and a moment to see them all
+    val lengths = floatArrayOf(1f, 0.62f, 0.82f, 0.4f)
+    val start = left + point * 1.5f
+    val room = left + width - 16.dp.toPx() - start
+    val gap = height / (lengths.size + 1)
+    val stroke = 4.dp.toPx()
+    lengths.forEachIndexed { line, length ->
+        val y = top + gap * (line + 1)
+        val end = start + room * length
+        val done = (phase * (lengths.size + 1) - line).coerceIn(0f, 1f)
+        drawLine(faint, Offset(start, y), Offset(end, y), stroke, StrokeCap.Round)
+        if (done > 0f) {
+            val tip = Offset(start + (end - start) * done, y)
+            drawLine(ink, Offset(start, y), tip, stroke, StrokeCap.Round)
+            if (done < 1f) drawCircle(signal, stroke, tip)
+        }
+    }
 }
 
 private fun DrawScope.thinking(phase: Float, ink: Color, faint: Color, signal: Color) {

@@ -578,7 +578,7 @@
     <string name="tags_unreadable">The file of this song can\'t be read.</string>
     <string name="tags_needs_folder">Authorize the folder “%1$s”, or the one it is in, to change its files.</string>
     <string name="tags_album_artist">Album artist</string>
-    <string name="tags_saving">Saving…</string>
+    <string name="tags_saving">Saving the tags…</string>
     <string name="tags_saved">Tags saved.</string>
     <string name="cover_current">Current cover</string>
     <string name="cover_local">From phone</string>
@@ -643,11 +643,18 @@
     <!-- Visualizer, deleting, and the lyrics while they play -->
     <string name="delete">Delete</string>
     <string name="player_options">Player options</string>
-    <string name="cover_frame_alive">Cover frame changes with the music</string>
+    <string name="cover_frame">Cover frame</string>
+    <string name="cover_frame_desc">Goes around the cover in Now Playing and moves with the music, in the colors of the album.</string>
+    <string name="frame_plain">Plain</string>
+    <string name="frame_gradient">Gradient</string>
+    <string name="frame_spikes">Spikes</string>
+    <string name="frame_rings">Rings</string>
     <string name="visualizer">Visualizer</string>
     <string name="visualizer_matrix">Dot matrix</string>
     <string name="visualizer_mirror">Mirror</string>
     <string name="visualizer_radial">Radial</string>
+    <string name="visualizer_opacity">Opacity</string>
+    <string name="visualizer_size">Size</string>
     <string name="effect_capsule">Capsule</string>
     <string name="effect_ticks">Ruler</string>
     <string name="effect_pulse">Pulse</string>
@@ -726,8 +733,8 @@
     <string name="lyrics_search_again">Search</string>
     <string name="lyrics_search_short">Search lyrics</string>
     <string name="lyrics_use">Use these lyrics</string>
-    <string name="lyrics_is_synced">Follows the music</string>
-    <string name="lyrics_is_plain">Text only</string>
+    <string name="lyrics_is_synced">Synced</string>
+    <string name="lyrics_is_plain">Not synced</string>
     <string name="lyrics_other_length">from another version (%1$s)</string>
     <string name="lyrics_saved">Lyrics saved.</string>
     <string name="lyrics_folder_title">Allow the music folder</string>
@@ -753,8 +760,11 @@
     <string name="editor_by_hand_hint">Press when this line begins to be sung:</string>
     <string name="editor_all_marked">All the lines are marked. Listen to them and save.</string>
     <string name="editor_ai_done">Synced. Listen to it, and save if it is right.</string>
-    <string name="editor_other_engine">Sync with another engine</string>
-    <string name="editor_engine_not_ready">Set it up in Settings, under AI sync</string>
+    <string name="editor_ai_hint">Uses %1$s. To change the AI, go to Settings › AI sync.</string>
+    <string name="editor_ai_hint_missing">%1$s is not set up. You can do it in Settings › AI sync.</string>
+    <string name="ai_missing_title">No AI is ready</string>
+    <string name="ai_missing_desc">Syncing automatically needs one. %1$s is chosen, but its key or address is missing. Add it in the settings, or choose another one there.</string>
+    <string name="ai_missing_open">Go to settings</string>
     <string name="editor_edit_text">Edit the text</string>
     <string name="editor_edit_line">Edit line</string>
     <string name="editor_listen">Listen from here</string>

@@ -37,11 +37,11 @@ class SongDeleter @Inject constructor(
     private val strings: AppStrings
 ) {
     suspend fun delete(track: Track): SongDeleteResult = onFile(track) { local, isPending ->
-        val document = safFolderManager.resolveTrackDirectory(local)?.findFile(local.fileName)
+        val document = safFolderManager.resolveTrackDirectory(local)?.find(local.fileName)
         if (document != null) {
-            if (isPending(document.uri)) return@onFile failure()
+            if (isPending(document)) return@onFile failure()
             // Without asking again: the user already gave the folder to the app
-            if (runCatching { document.delete() }.getOrDefault(false)) return@onFile forget(local)
+            if (safFolderManager.deleteDocument(document)) return@onFile forget(local)
         }
         deleteFromMediaStore(local, mayAsk = true)
     }
@@ -87,7 +87,7 @@ class SongDeleter @Inject constructor(
             it.id != local.id && it.folderPath == local.folderPath &&
                 it.fileName.substringBeforeLast('.').equals(name, ignoreCase = true)
         }
-        if (!isShared) runCatching { safFolderManager.findSiblingLrcFile(local)?.delete() }
+        if (!isShared) safFolderManager.findSiblingLrcFile(local)?.let(safFolderManager::deleteDocument)
         val remoteIds = jellyfinCatalog.links.value.copies[local.id].orEmpty()
         trackDao.deleteTracksByIds(listOf(local.id))
         return SongDeleteResult.Deleted(remoteIds.toSet() + local.id)

@@ -59,18 +59,18 @@ class AudioFileWriter @Inject constructor(
      * @throws AudioEditException if it could not be changed.
      */
     suspend fun edit(track: Track, change: (File) -> Unit, isRight: (File) -> Boolean) = exclusively {
-        val document = safFolderManager.resolveTrackDirectory(track)?.findFile(track.fileName)
+        val document = safFolderManager.resolveTrackDirectory(track)?.find(track.fileName)
             ?: throw AudioEditException(strings.get(R.string.save_error_audio_not_found, track.fileName))
         val workDir = File(context.cacheDir, "tag_work").apply { mkdirs() }
         val copy = File.createTempFile("edit", "." + track.fileName.substringAfterLast('.', "tmp"), workDir)
         try {
-            context.contentResolver.openInputStream(document.uri)?.use { input ->
+            context.contentResolver.openInputStream(document)?.use { input ->
                 copy.outputStream().use { input.copyTo(it) }
             } ?: throw AudioEditException(strings.get(R.string.save_error_read_audio))
             if (copy.length() == 0L) throw AudioEditException(strings.get(R.string.save_error_empty_copy))
             change(copy)
             if (!isRight(copy)) throw AudioEditException(strings.get(R.string.save_error_verify))
-            replacer.replace(document.uri.toString(), copy)
+            replacer.replace(document.toString(), copy)
         } catch (e: AudioEditException) {
             throw e
         } catch (e: Exception) {

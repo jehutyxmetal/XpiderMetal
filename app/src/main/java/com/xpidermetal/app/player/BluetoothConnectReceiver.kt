@@ -33,7 +33,7 @@ class BluetoothConnectReceiver : BroadcastReceiver() {
                 val settings = settingsRepository.headsetSettings.first()
                 val isWanted = settings.shouldResume(HeadsetKind.BLUETOOTH, lastQueueStore.wasPausedByDisconnect)
                 val audioManager = context.getSystemService(AudioManager::class.java)
-                if (isWanted && audioManager.isFree() && lastQueueStore.load() != null) {
+                if (isWanted && audioManager.isFree() && !lastQueueStore.isClosed && lastQueueStore.load() != null) {
                     ContextCompat.startForegroundService(context, XpiderPlaybackService.resumeIntent(context))
                 }
             } catch (e: IllegalStateException) {

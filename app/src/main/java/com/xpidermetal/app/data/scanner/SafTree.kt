@@ -36,6 +36,28 @@ class SafTree(private val resolver: ContentResolver, folder: SafFolder) {
     fun findFile(folderId: String, name: String): Entry? =
         list(folderId).find { !it.isDirectory && it.name.equals(name, ignoreCase = true) }
 
+    /**
+     * Any file, asking first for that one alone: a folder can have thousands. The id keeps the case of [name],
+     * so it is not to be compared with those of [list].
+     */
+    fun lookUp(folderId: String, name: String): Uri? {
+        if (treeUri.authority == EXTERNAL_STORAGE) {
+            // There an id is the volume and the path
+            val id = if (folderId.endsWith(':')) folderId + name else "$folderId/$name"
+            if (exists(id)) return uriOf(id)
+            // The folder answers and the file doesn't: it is not there
+            if (exists(folderId)) return null
+        }
+        return findFile(folderId, name)?.let { uriOf(it.id) }
+    }
+
+    private fun exists(id: String): Boolean = runCatching {
+        resolver.query(uriOf(id), arrayOf(Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() }
+    }.getOrNull() == true
+
+    fun createFile(folderId: String, name: String): Uri? =
+        DocumentsContract.createDocument(resolver, uriOf(folderId), "application/octet-stream", name)
+
     fun list(folderId: String): List<Entry> {
         val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
         return resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, folderId), columns, null, null, null)
@@ -71,6 +93,10 @@ class SafTree(private val resolver: ContentResolver, folder: SafFolder) {
                 return
             }
         }
+    }
+
+    private companion object {
+        const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
     }
 
     private fun segmentsOf(path: String): List<String> {

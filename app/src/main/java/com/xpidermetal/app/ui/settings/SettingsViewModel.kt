@@ -14,7 +14,9 @@ import com.xpidermetal.app.core.model.LibraryTabs
 import com.xpidermetal.app.core.model.LyricsFont
 import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.LyricsSettings
+import com.xpidermetal.app.core.model.FrameStyle
 import com.xpidermetal.app.core.model.ProgressEffect
+import com.xpidermetal.app.core.model.VisualizerSettings
 import com.xpidermetal.app.core.model.SafFolder
 import com.xpidermetal.app.core.model.ScraperSiteConfig
 import com.xpidermetal.app.core.model.ThemeConfig
@@ -29,6 +31,7 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -58,6 +61,14 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = null
     )
+
+    /** Null until it is read. */
+    val visualizer: StateFlow<VisualizerSettings?> = settingsRepository.visualizer
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setFrame(style: FrameStyle) {
+        viewModelScope.launch { settingsRepository.setVisualizer(settingsRepository.visualizer.first().copy(frame = style)) }
+    }
 
     val progressEffect: StateFlow<ProgressEffect> = settingsRepository.progressEffect.stateIn(
         scope = viewModelScope,

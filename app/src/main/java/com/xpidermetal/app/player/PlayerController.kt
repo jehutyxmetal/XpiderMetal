@@ -58,6 +58,7 @@ class PlayerController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val libraryRepository: LibraryRepository,
     private val streaming: JellyfinStreaming,
+    private val lastQueueStore: LastQueueStore,
     private val strings: AppStrings
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -276,10 +277,17 @@ class PlayerController @Inject constructor(
     fun playPause() {
         val mc = controller ?: return
         if (mc.isPlaying) return mc.pause()
-        // It stops there after an error
-        if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
-        mc.play()
+        if (mc.playbackState != Player.STATE_IDLE) return mc.play()
+        // After an error, or with the queue of the last time
+        val first = state.value.currentTrack ?: return
+        whenReady(state.value.queue, first) {
+            mc.prepare()
+            mc.play()
+        }
     }
+
+    /** Puts back what was playing the last time, without starting it. */
+    fun showLast() = lastQueueStore.requestLast()
 
     /** Stops and empties the queue, so there is no current song anymore. */
     fun close() {
@@ -289,7 +297,8 @@ class PlayerController @Inject constructor(
     }
 
     fun seekTo(positionMs: Long) {
-        controller?.seekTo(positionMs.coerceAtLeast(0L))
+        // With the index, because without it a song that is not prepared yet ignores it
+        controller?.let { it.seekTo(it.currentMediaItemIndex, positionMs.coerceAtLeast(0L)) }
         _positionMs.value = positionMs.coerceAtLeast(0L)
     }
 
@@ -301,11 +310,11 @@ class PlayerController @Inject constructor(
     fun skipPrevious() {
         val mc = controller ?: return
         if (mc.currentPosition > 3500L) {
-            mc.seekTo(0L)
+            seekTo(0L)
         } else if (mc.hasPreviousMediaItem()) {
             mc.seekToPreviousMediaItem()
         } else {
-            mc.seekTo(0L)
+            seekTo(0L)
         }
     }
 
@@ -327,8 +336,12 @@ class PlayerController @Inject constructor(
         val mc = controller ?: return
         if (index in 0 until mc.mediaItemCount) {
             mc.seekToDefaultPosition(index)
-            if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
-            mc.play()
+            if (mc.playbackState != Player.STATE_IDLE) return mc.play()
+            val first = state.value.queue.getOrNull(index) ?: return
+            whenReady(state.value.queue, first) {
+                mc.prepare()
+                mc.play()
+            }
         }
     }
 

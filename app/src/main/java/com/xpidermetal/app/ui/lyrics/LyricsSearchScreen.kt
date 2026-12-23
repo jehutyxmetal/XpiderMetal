@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.lyrics
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -42,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -157,7 +161,12 @@ fun LyricsSearchScreen(
     state.selectedForPreview?.let { candidate ->
         AlertDialog(
             onDismissRequest = { viewModel.selectCandidateForPreview(null) },
-            title = { Text(candidate.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            title = {
+                Column {
+                    Text(candidate.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    SyncMark(candidate.isSynced, Modifier.padding(top = 8.dp))
+                }
+            },
             text = {
                 Column(modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                     Text(remember(candidate) { candidate.words() }, style = MaterialTheme.typography.bodyLarge)
@@ -248,6 +257,7 @@ private fun BestMatch(candidate: LyricsCandidate, details: String, onRead: () ->
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(candidate.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SyncMark(candidate.isSynced, Modifier.padding(top = 8.dp))
             Text(
                 text = remember(candidate) { candidate.words() },
                 style = MaterialTheme.typography.bodyLarge,
@@ -271,6 +281,7 @@ private fun OtherResult(candidate: LyricsCandidate, details: String, onClick: ()
         Column(modifier = Modifier.weight(1f)) {
             Text(candidate.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SyncMark(candidate.isSynced, Modifier.padding(top = 8.dp))
         }
         Icon(
             Icons.AutoMirrored.Outlined.KeyboardArrowRight,
@@ -281,7 +292,26 @@ private fun OtherResult(candidate: LyricsCandidate, details: String, onClick: ()
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** Who sings it and where, whether it follows the music, and whether it is of another version of the song. */
+/** Filled when the lyrics follow the music, and only outlined when they are just text. */
+@Composable
+private fun SyncMark(isSynced: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = if (isSynced) colors.primary else Color.Transparent,
+        contentColor = if (isSynced) colors.onPrimary else colors.onSurfaceVariant,
+        border = if (isSynced) null else BorderStroke(1.dp, colors.outline),
+        modifier = modifier
+    ) {
+        Text(
+            text = stringResource(if (isSynced) R.string.lyrics_is_synced else R.string.lyrics_is_plain).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/** Who sings it and where, and whether it is of another version of the song. */
 @Composable
 private fun details(candidate: LyricsCandidate, state: LyricsSearchUiState): String {
     val songSec = ((state.track?.durationMs ?: 0L) / 1_000L).toInt()
@@ -291,7 +321,6 @@ private fun details(candidate: LyricsCandidate, state: LyricsSearchUiState): Str
     return listOfNotNull(
         candidate.artist.takeIf { it.isNotBlank() },
         candidate.album.takeIf { it.isNotBlank() },
-        stringResource(if (candidate.isSynced) R.string.lyrics_is_synced else R.string.lyrics_is_plain),
         if (isOtherVersion) stringResource(R.string.lyrics_other_length, DurationFormatter.formatMs((length ?: 0) * 1_000L)) else null
     ).joinToString(" · ")
 }

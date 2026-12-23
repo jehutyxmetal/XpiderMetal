@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
+import com.xpidermetal.app.core.util.atLeast
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.SafFolderManager
 import com.xpidermetal.app.data.tags.CoverImage
@@ -16,6 +17,7 @@ import com.xpidermetal.app.data.tags.CoverSource
 import com.xpidermetal.app.data.tags.FileOrganizer
 import com.xpidermetal.app.data.tags.SongField
 import com.xpidermetal.app.data.tags.SongTagRepository
+import com.xpidermetal.app.ui.lyrics.WORK_DIALOG_MS
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -114,7 +116,7 @@ class TagEditorViewModel @Inject constructor(
         val changes = state.changes
         _uiState.update { it.copy(working = strings.get(R.string.tags_saving), message = null) }
         viewModelScope.launch {
-            val result = tagRepository.save(listOf(track), changes, cover = null)
+            val result = atLeast(WORK_DIALOG_MS) { tagRepository.save(listOf(track), changes, cover = null) }
             // What was written is now in the file
             if (result.saved > 0) _uiState.update { it.copy(saved = it.saved + changes.mapValues { (_, value) -> value.trim() }) }
             finish(result.errors, strings.get(R.string.tags_saved))
