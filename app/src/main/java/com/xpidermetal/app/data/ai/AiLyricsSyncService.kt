@@ -1,5 +1,10 @@
 package com.xpidermetal.app.data.ai
 
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.LocalAiModelSpec
+import com.xpidermetal.app.core.util.AppStrings
+import com.xpidermetal.app.core.util.LocalNetwork
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
@@ -12,6 +17,7 @@ import com.xpidermetal.app.core.model.LrcLine
 import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.LrcParser
+import com.xpidermetal.app.core.util.LyricsCues
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +39,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import java.io.InputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.util.concurrent.TimeUnit
@@ -58,7 +65,8 @@ class AiLyricsSyncService @Inject constructor(
     private val baseHttpClient: OkHttpClient,
     private val settingsRepository: AppSettingsRepository,
     private val pcmDecoder: AudioPcmDecoder,
-    private val localModelManager: LocalModelManager
+    private val localModelManager: LocalModelManager,
+    private val strings: AppStrings
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -91,22 +99,18 @@ class AiLyricsSyncService @Inject constructor(
 
     // ---- 1. Gemini Audio API (Multimodal Forced Alignment) ----
 
-    private fun syncWithGeminiAudio(
+    private suspend fun syncWithGeminiAudio(
         track: Track,
         knownPlainLyrics: String,
         settings: AiSyncSettings
     ): AiSyncResult {
         val apiKey = settings.geminiApiKey.trim()
         require(apiKey.isNotEmpty()) {
-            "Configura tu Gemini API Key en Ajustes → Autosincronización IA."
+            strings.get(R.string.ai_error_gemini_key)
         }
 
-        val audioBytes = readTrackAudioBytes(track)
-        require(audioBytes.size <= 19_000_000) {
-            "El archivo supera 19 MB para envío directo a Gemini. Usa MP3/M4A/Opus o el servidor WhisperX / motor local."
-        }
-        val base64Audio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
-        val mimeType = formatToMimeType(track.format)
+        // Gemini lists M4A as audio/m4a, not audio/mp4
+        val mimeType = if (track.format == AudioFormat.M4A) "audio/m4a" else formatToMimeType(track.format)
 
         val prompt = buildString {
             appendLine("You are an expert music & metal audio-to-lyrics forced aligner.")
@@ -122,6 +126,7 @@ class AiLyricsSyncService @Inject constructor(
             } else {
                 appendLine("Output ONLY valid LRC format with `[mm:ss.xx]` at the start of every line.")
             }
+            appendLine("Mark an instrumental part longer than 10 seconds with a line that only has ♪, and a guitar solo with the line ${LyricsCues.GUITAR_SOLO_TEXT}.")
             appendLine("Do not wrap the response in markdown code fences or add explanations.")
             if (knownPlainLyrics.isNotBlank()) {
                 appendLine("\nKNOWN LYRICS:")
@@ -129,16 +134,55 @@ class AiLyricsSyncService @Inject constructor(
             }
         }
 
+        // Big songs are not read into memory: they are streamed to the Files API
+        val knownLength = audioLength(track)
+        val audioBytes = if (knownLength == null || knownLength <= GeminiFileUploader.MAX_INLINE_BYTES) {
+            readTrackAudioBytes(track)
+        } else {
+            null
+        }
+        if (audioBytes != null && audioBytes.size <= GeminiFileUploader.MAX_INLINE_BYTES) {
+            val audioPart = buildJsonObject {
+                put("inline_data", buildJsonObject {
+                    put("mime_type", mimeType)
+                    put("data", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
+                })
+            }
+            return requestGeminiAlignment(audioPart, prompt, apiKey, settings)
+        }
+
+        val length = audioBytes?.size?.toLong() ?: knownLength ?: error(strings.get(R.string.ai_error_open_audio))
+        require(length <= GeminiFileUploader.MAX_FILE_BYTES) {
+            strings.get(R.string.ai_error_gemini_size)
+        }
+        val uploader = GeminiFileUploader(aiHttpClient) { strings.get(R.string.ai_error_gemini_processing) }
+        return uploader.withUploadedFile(
+            apiKey = apiKey,
+            mimeType = mimeType,
+            length = length,
+            open = { audioBytes?.inputStream() ?: openTrackAudio(track) }
+        ) { fileUri ->
+            val audioPart = buildJsonObject {
+                put("file_data", buildJsonObject {
+                    put("mime_type", mimeType)
+                    put("file_uri", fileUri)
+                })
+            }
+            requestGeminiAlignment(audioPart, prompt, apiKey, settings)
+        }
+    }
+
+    private fun requestGeminiAlignment(
+        audioPart: JsonObject,
+        prompt: String,
+        apiKey: String,
+        settings: AiSyncSettings
+    ): AiSyncResult {
         val payload = buildJsonObject {
             put("contents", buildJsonArray {
                 addJsonObject {
                     put("parts", buildJsonArray {
-                        addJsonObject {
-                            put("inline_data", buildJsonObject {
-                                put("mime_type", mimeType)
-                                put("data", base64Audio)
-                            })
-                        }
+                        add(audioPart)
                         addJsonObject {
                             put("text", prompt)
                         }
@@ -150,9 +194,10 @@ class AiLyricsSyncService @Inject constructor(
             })
         }.toString()
 
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/${settings.geminiModel}:generateContent?key=$apiKey"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/${settings.geminiModel}:generateContent"
         val req = Request.Builder()
             .url(url)
+            .header("x-goog-api-key", apiKey)
             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
@@ -162,18 +207,18 @@ class AiLyricsSyncService @Inject constructor(
                 error("Gemini API HTTP ${resp.code}: ${bodyStr.take(220)}")
             }
             val text = extractGeminiText(bodyStr)
-                ?: error("Gemini no devolvió texto LRC válido.")
+                ?: error(strings.get(R.string.ai_error_gemini_empty))
             val cleanedLrc = text
                 .removePrefix("```lrc").removePrefix("```")
                 .removeSuffix("```").trim()
             val parsed = LrcParser.parse(cleanedLrc, LyricsSourceType.LOCAL_LRC)
             require(parsed.isSynced && parsed.lines.isNotEmpty()) {
-                "La respuesta de Gemini no contenía timestamps LRC válidos."
+                strings.get(R.string.ai_error_gemini_no_times)
             }
             return AiSyncResult(
                 lines = parsed.lines,
                 engineUsed = AiSyncEngine.GEMINI_AUDIO,
-                note = "Alineado con ${settings.geminiModel} (${parsed.lines.size} líneas)."
+                note = strings.get(R.string.ai_note_aligned, settings.geminiModel, parsed.lines.size)
             )
         }
     }
@@ -187,12 +232,12 @@ class AiLyricsSyncService @Inject constructor(
     ): AiSyncResult {
         val apiKey = settings.openAiApiKey.trim()
         require(apiKey.isNotEmpty()) {
-            "Configura tu OpenAI API Key en Ajustes → Autosincronización IA."
+            strings.get(R.string.ai_error_openai_key)
         }
 
         val audioBytes = readTrackAudioBytes(track)
         require(audioBytes.size <= 25_000_000) {
-            "OpenAI Whisper limita archivos a 25 MB. Usa un archivo comprimido o WhisperX / Local."
+            strings.get(R.string.ai_error_openai_size)
         }
 
         val multipart = MultipartBody.Builder()
@@ -231,11 +276,11 @@ class AiLyricsSyncService @Inject constructor(
                 trackDurationMs = track.durationMs,
                 produceEnhancedLrc = settings.generateEnhancedWordTimings
             )
-            require(aligned.isNotEmpty()) { "Whisper no devolvió segmentos utilizables." }
+            require(aligned.isNotEmpty()) { strings.get(R.string.ai_error_whisper_empty) }
             return AiSyncResult(
                 lines = aligned,
                 engineUsed = AiSyncEngine.OPENAI_WHISPER,
-                note = "Alineado con OpenAI Whisper (${words.size} palabras detectadas → ${aligned.size} líneas)."
+                note = strings.get(R.string.ai_note_aligned, "OpenAI Whisper", aligned.size)
             )
         }
     }
@@ -249,7 +294,12 @@ class AiLyricsSyncService @Inject constructor(
     ): AiSyncResult {
         val url = settings.whisperXServerUrl.trim()
         require(url.startsWith("http://") || url.startsWith("https://")) {
-            "Configura la URL de tu servidor WhisperX en Ajustes → Autosincronización IA."
+            strings.get(R.string.ai_error_whisperx_url)
+        }
+
+        val parsedUrl = requireNotNull(url.toHttpUrlOrNull()) { strings.get(R.string.ai_error_whisperx_url) }
+        require(parsedUrl.isHttps || LocalNetwork.isLocalHost(parsedUrl.host)) {
+            strings.get(R.string.ai_error_whisperx_insecure)
         }
 
         val audioBytes = readTrackAudioBytes(track)
@@ -277,7 +327,7 @@ class AiLyricsSyncService @Inject constructor(
         aiHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
             val bodyStr = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                error("Servidor WhisperX HTTP ${resp.code}: ${bodyStr.take(220)}")
+                error("WhisperX HTTP ${resp.code}: ${bodyStr.take(220)}")
             }
 
             // Support servers returning raw LRC directly OR WhisperX JSON (`segments` / `words`)
@@ -286,7 +336,7 @@ class AiLyricsSyncService @Inject constructor(
                 return AiSyncResult(
                     lines = parsed.lines,
                     engineUsed = AiSyncEngine.WHISPERX_SERVER,
-                    note = "Sincronizado directamente por servidor WhisperX (${parsed.lines.size} líneas)."
+                    note = strings.get(R.string.ai_note_aligned, "WhisperX", parsed.lines.size)
                 )
             }
 
@@ -297,11 +347,11 @@ class AiLyricsSyncService @Inject constructor(
                 trackDurationMs = track.durationMs,
                 produceEnhancedLrc = settings.generateEnhancedWordTimings
             )
-            require(aligned.isNotEmpty()) { "El servidor WhisperX no devolvió datos de alineación reconocibles." }
+            require(aligned.isNotEmpty()) { strings.get(R.string.ai_error_whisperx_empty) }
             return AiSyncResult(
                 lines = aligned,
                 engineUsed = AiSyncEngine.WHISPERX_SERVER,
-                note = "Alineado con servidor WhisperX (${words.size} palabras → ${aligned.size} líneas)."
+                note = strings.get(R.string.ai_note_aligned, "WhisperX", aligned.size)
             )
         }
     }
@@ -314,32 +364,25 @@ class AiLyricsSyncService @Inject constructor(
         settings: AiSyncSettings
     ): AiSyncResult {
         require(knownPlainLyrics.isNotBlank()) {
-            "El modo local offline necesita la letra plana primero (búscala en Metal-Archives / Genius o pégala en Texto/LRC)."
+            strings.get(R.string.ai_error_local_needs_lyrics)
         }
 
         val decoded = pcmDecoder.decodeToMono16k(Uri.parse(track.contentUri))
-        val frameSamples = 512 // 32 ms @ 16 kHz
+        val frameSamples = SileroVadInput.FRAME_SAMPLES // 32 ms @ 16 kHz
         val frameStepMs = 32
 
-        val vadFile = localModelManager.getInstalledModelFile("silero_vad_v5")
-        val selectedFile = localModelManager.getInstalledModelFile(settings.selectedLocalModelId)
-
-        val (scores, engineDetail) = if (vadFile != null) {
-            val onnxProbs = runSileroVadOnnx(vadFile, decoded.samples)
-            if (onnxProbs != null && onnxProbs.isNotEmpty()) {
-                onnxProbs to "Silero VAD ONNX local"
-            } else {
-                pcmDecoder.computeVocalBandEnvelope(decoded.samples, frameSamples) to
-                    "Envolvente vocal DSP local (respaldo)"
+        val vadFile = localModelManager.getInstalledModelFile(LocalAiModelSpec.SILERO_VAD_ID)
+        val vadScores = vadFile?.let { runSileroVadOnnx(it, decoded.samples) }?.takeIf { it.isNotEmpty() }
+        val usableVadScores = vadScores?.takeIf(SileroVadInput::foundEnoughVoice)
+        val scores = usableVadScores ?: pcmDecoder.computeVocalBandEnvelope(decoded.samples, frameSamples)
+        val engineDetail = strings.get(
+            when {
+                usableVadScores != null -> R.string.ai_detail_silero
+                vadScores != null -> R.string.ai_detail_envelope_no_voice
+                vadFile != null -> R.string.ai_detail_envelope_fallback
+                else -> R.string.ai_detail_envelope
             }
-        } else {
-            val dspNote = if (selectedFile != null) {
-                "Envolvente vocal DSP + modelo ${selectedFile.name}"
-            } else {
-                "Envolvente vocal DSP offline (descarga Silero VAD ONNX en Ajustes para mayor precisión)"
-            }
-            pcmDecoder.computeVocalBandEnvelope(decoded.samples, frameSamples) to dspNote
-        }
+        )
 
         val aligned = ForcedLyricsAligner.alignLyricsWithVocalEnvelope(
             knownPlainLyrics = knownPlainLyrics,
@@ -348,12 +391,12 @@ class AiLyricsSyncService @Inject constructor(
             trackDurationMs = decoded.durationMs.coerceAtLeast(track.durationMs),
             produceEnhancedLrc = settings.generateEnhancedWordTimings
         )
-        require(aligned.isNotEmpty()) { "No se pudieron alinear las líneas en modo local." }
+        require(aligned.isNotEmpty()) { strings.get(R.string.ai_error_local_failed) }
 
         return AiSyncResult(
             lines = aligned,
             engineUsed = AiSyncEngine.LOCAL_ON_DEVICE,
-            note = "Alineado offline con $engineDetail (${aligned.size} líneas). Ajusta el offset si hace falta."
+            note = strings.get(R.string.ai_note_aligned_offline, engineDetail, aligned.size)
         )
     }
 
@@ -364,8 +407,7 @@ class AiLyricsSyncService @Inject constructor(
     private fun runSileroVadOnnx(modelFile: File, pcm16k: FloatArray): FloatArray? = runCatching {
         val env = OrtEnvironment.getEnvironment()
         env.createSession(modelFile.absolutePath).use { session ->
-            val windowSize = 512
-            val frameCount = pcm16k.size / windowSize
+            val frameCount = pcm16k.size / SileroVadInput.FRAME_SAMPLES
             if (frameCount <= 0) return@use FloatArray(0)
 
             val probs = FloatArray(frameCount)
@@ -375,8 +417,8 @@ class AiLyricsSyncService @Inject constructor(
 
             try {
                 for (f in 0 until frameCount) {
-                    val chunk = pcm16k.copyOfRange(f * windowSize, (f + 1) * windowSize)
-                    val inputTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunk), longArrayOf(1, windowSize.toLong()))
+                    val chunk = SileroVadInput.window(pcm16k, f)
+                    val inputTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunk), longArrayOf(1, chunk.size.toLong()))
                     val stateTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(state), longArrayOf(2, 1, 128))
 
                     try {
@@ -425,11 +467,16 @@ class AiLyricsSyncService @Inject constructor(
         out
     }.getOrNull()
 
-    private fun readTrackAudioBytes(track: Track): ByteArray {
-        return context.contentResolver.openInputStream(Uri.parse(track.contentUri))?.use {
-            it.readBytes()
-        } ?: error("No se pudo abrir el archivo de audio para enviarlo al motor IA.")
-    }
+    private fun openTrackAudio(track: Track): InputStream =
+        context.contentResolver.openInputStream(Uri.parse(track.contentUri))
+            ?: error(strings.get(R.string.ai_error_open_audio))
+
+    private fun readTrackAudioBytes(track: Track): ByteArray = openTrackAudio(track).use { it.readBytes() }
+
+    /** The real size of the file, or null when its provider does not tell it. */
+    private fun audioLength(track: Track): Long? = runCatching {
+        context.contentResolver.openAssetFileDescriptor(Uri.parse(track.contentUri), "r")?.use { it.length }
+    }.getOrNull()?.takeIf { it > 0 }
 
     private fun formatToMimeType(format: AudioFormat): String = when (format) {
         AudioFormat.MP3 -> "audio/mpeg"

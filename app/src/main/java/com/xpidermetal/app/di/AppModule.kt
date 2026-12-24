@@ -2,7 +2,10 @@ package com.xpidermetal.app.di
 
 import android.content.Context
 import androidx.room.Room
+import com.xpidermetal.app.data.db.CollectionFavoritesDao
 import com.xpidermetal.app.data.db.HistoryDao
+import com.xpidermetal.app.data.db.JellyfinDao
+import com.xpidermetal.app.data.db.PlayStatsDao
 import com.xpidermetal.app.data.db.PlaylistDao
 import com.xpidermetal.app.data.db.SafFolderDao
 import com.xpidermetal.app.data.db.TrackDao
@@ -27,7 +30,7 @@ object AppModule {
             context,
             XpiderDatabase::class.java,
             "xpidermetal.db"
-        ).fallbackToDestructiveMigration().build()
+        ).addMigrations(*XpiderDatabase.MIGRATIONS).build()
 
     @Provides
     fun provideTrackDao(db: XpiderDatabase): TrackDao = db.trackDao()
@@ -40,6 +43,15 @@ object AppModule {
 
     @Provides
     fun provideSafFolderDao(db: XpiderDatabase): SafFolderDao = db.safFolderDao()
+
+    @Provides
+    fun provideJellyfinDao(db: XpiderDatabase): JellyfinDao = db.jellyfinDao()
+
+    @Provides
+    fun providePlayStatsDao(db: XpiderDatabase): PlayStatsDao = db.playStatsDao()
+
+    @Provides
+    fun provideCollectionFavoritesDao(db: XpiderDatabase): CollectionFavoritesDao = db.collectionFavoritesDao()
 
     @Provides
     @Singleton

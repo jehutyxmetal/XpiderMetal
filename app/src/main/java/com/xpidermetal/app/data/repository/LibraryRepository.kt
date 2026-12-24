@@ -1,5 +1,7 @@
 package com.xpidermetal.app.data.repository
 
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.util.AppStrings
 import android.net.Uri
 import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
@@ -8,17 +10,38 @@ import com.xpidermetal.app.core.model.Genre
 import com.xpidermetal.app.core.model.Playlist
 import com.xpidermetal.app.core.model.SafFolder
 import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.data.db.CollectionFavoritesDao
+import com.xpidermetal.app.data.db.FavoriteAlbumEntity
+import com.xpidermetal.app.data.db.FavoriteArtistEntity
 import com.xpidermetal.app.data.db.HistoryDao
 import com.xpidermetal.app.data.db.HistoryEntity
+import com.xpidermetal.app.data.db.PlayStatsDao
 import com.xpidermetal.app.data.db.PlaylistDao
 import com.xpidermetal.app.data.db.PlaylistEntity
 import com.xpidermetal.app.data.db.TrackDao
+import com.xpidermetal.app.data.db.TrackEntity
 import com.xpidermetal.app.data.scanner.MediaStoreScanner
 import com.xpidermetal.app.data.scanner.SafFolderManager
+import com.xpidermetal.app.data.jellyfin.JellyfinCatalogRepository
+import com.xpidermetal.app.data.jellyfin.JellyfinLinks
+import com.xpidermetal.app.data.prefs.AppSettingsRepository
+import com.xpidermetal.app.core.util.CollectionFavorites
+import com.xpidermetal.app.core.util.FolderVisibility
+import com.xpidermetal.app.core.util.ListeningStats
+import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.scanner.ScanResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,17 +50,71 @@ class LibraryRepository @Inject constructor(
     private val trackDao: TrackDao,
     private val playlistDao: PlaylistDao,
     private val historyDao: HistoryDao,
+    private val playStatsDao: PlayStatsDao,
+    private val collectionFavoritesDao: CollectionFavoritesDao,
     private val scanner: MediaStoreScanner,
-    private val safFolderManager: SafFolderManager
+    private val safFolderManager: SafFolderManager,
+    private val settingsRepository: AppSettingsRepository,
+    private val jellyfinCatalog: JellyfinCatalogRepository,
+    private val strings: AppStrings
 ) {
-    val allTracks: Flow<List<Track>> =
-        trackDao.observeAllTracks().map { list -> list.map { it.toDomain() } }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Also what the library doesn't show, which can still play from a playlist or the queue. */
+    val knownTracks: Flow<List<Track>> = readKnownTracks().shared()
+
+    /** The songs of the phone and those that are only in Jellyfin. */
+    val allTracks: Flow<List<Track>> = inLibrary(knownTracks).shared()
+
+    private fun readKnownTracks(): Flow<List<Track>> = combine(
+        trackDao.observeAllTracks(),
+        jellyfinCatalog.links,
+        jellyfinCatalog.canPlay
+    ) { rows, links, canPlayRemote ->
+        val tracks = rows.mapNotNull { row ->
+            if (row.id < 0 && !canPlayRemote) null else row.toDomain().withMatch(links)
+        }
+        val byId = tracks.associateBy { it.id }
+        tracks.map { track -> links.localIds[track.id]?.let(byId::get)?.let { UnifiedLibrary.playingLocally(track, it) } ?: track }
+    }.flowOn(Dispatchers.Default)
+
+    private fun inLibrary(known: Flow<List<Track>>): Flow<List<Track>> = combine(
+        known,
+        jellyfinCatalog.links,
+        settingsRepository.removedFolders
+    ) { tracks, links, removed -> UnifiedLibrary.merge(tracks, links.copies, removed) }
+        .flowOn(Dispatchers.Default)
+
+    /**
+     * Read once for everybody who looks at it. Only the latest matters, so nobody waits for a slow one, and it is
+     * forgotten when nobody looks, so that it doesn't come back out of date.
+     */
+    private fun <T> Flow<T>.shared(): Flow<T> =
+        conflate().shareIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+
+    val hasJellyfin: Flow<Boolean> = jellyfinCatalog.isConnected
 
     val favorites: Flow<List<Track>> =
-        trackDao.observeFavorites().map { list -> list.map { it.toDomain() } }
+        knownTracks.map { tracks -> tracks.filter { it.isFavorite } }.withoutRemovedFolders()
 
     val recentHistory: Flow<List<Track>> =
-        historyDao.observeRecentTracks(limit = 100).map { list -> list.map { it.toDomain() } }
+        historyDao.observeRecentTracks(limit = 100).fromKnownTracks().withoutRemovedFolders()
+
+    val collectionFavorites: Flow<CollectionFavorites> = combine(
+        collectionFavoritesDao.observeAlbums(),
+        collectionFavoritesDao.observeArtists()
+    ) { albums, artists ->
+        CollectionFavorites(albums.map { Triple(it.albumId, it.name, it.artist) }, artists.map { it.name })
+    }
+
+    /** How the songs of the library have been listened to. */
+    val listeningStats: Flow<ListeningStats> = combine(
+        allTracks,
+        playStatsDao.observeAll(),
+        jellyfinCatalog.links
+    ) { tracks, rows, links ->
+        ListeningStats.of(tracks, rows.associate { it.trackId to it.playCount }, links.localIds)
+    }.flowOn(Dispatchers.Default)
 
     val playlists: Flow<List<Playlist>> =
         playlistDao.observePlaylists().map { rows ->
@@ -46,90 +123,155 @@ class LibraryRepository @Inject constructor(
 
     val safFolders: Flow<List<SafFolder>> = safFolderManager.observeSafFolders()
 
-    val albums: Flow<List<Album>> = allTracks.map { tracks ->
-        tracks.groupBy { it.albumId }
-            .map { (albumId, group) ->
-                val first = group.first()
-                Album(
-                    id = albumId,
-                    name = first.album,
-                    artist = first.artist,
-                    albumArtUri = first.albumArtUri,
-                    year = group.maxOfOrNull { it.year } ?: 0,
-                    trackCount = group.size,
-                    syncedCount = group.count { it.lyricsStatus.isSynced }
-                )
-            }
-            .sortedBy { it.name.lowercase() }
-    }
+    val hasFullFileAccess: StateFlow<Boolean> get() = safFolderManager.hasFullAccess
 
-    val artists: Flow<List<Artist>> = allTracks.map { tracks ->
-        tracks.groupBy { it.artist }
-            .map { (artistName, group) ->
-                Artist(
-                    name = artistName,
-                    albumCount = group.map { it.albumId }.distinct().size,
-                    trackCount = group.size,
-                    sampleArtUri = group.firstOrNull()?.albumArtUri
-                )
-            }
-            .sortedBy { it.name.lowercase() }
-    }
+    fun refreshFullFileAccess() = safFolderManager.refreshFullAccess()
 
-    val genres: Flow<List<Genre>> = allTracks.map { tracks ->
-        tracks.groupBy { it.genre }
-            .map { (genreName, group) ->
-                Genre(name = genreName, trackCount = group.size)
-            }
-            .sortedByDescending { it.trackCount }
-    }
+    val albums: Flow<List<Album>> = allTracks.map(UnifiedLibrary::albums).flowOn(Dispatchers.Default)
 
-    val folders: Flow<List<FolderItem>> = combine(allTracks, safFolders) { tracks, granted ->
-        tracks.groupBy { it.folderPath }
+    val artists: Flow<List<Artist>> = allTracks.map(UnifiedLibrary::artists).flowOn(Dispatchers.Default)
+
+    val genres: Flow<List<Genre>> = allTracks.map(UnifiedLibrary::genres).flowOn(Dispatchers.Default)
+
+    val folders: Flow<List<FolderItem>> = combine(allTracks, safFolders, ::foldersOf).flowOn(Dispatchers.Default)
+
+    fun foldersOf(tracks: List<Track>, granted: List<SafFolder>): List<FolderItem> =
+        tracks.filterNot { it.isRemote }.groupBy { it.folderPath }
             .map { (path, group) ->
-                val displayName = path.substringAfterLast('/').ifBlank { "Almacenamiento interno" }
-                FolderItem(
-                    path = path,
-                    displayName = displayName,
-                    trackCount = group.size,
-                    hasSafWriteAccess = safFolderManager.hasWriteAccessForFolder(path, granted)
-                )
+                folderItem(path, group.size, granted).copy(coverUri = group.firstNotNullOfOrNull { it.albumArtUri })
             }
             .sortedBy { it.path.lowercase() }
-    }
 
-    fun observeTracksByAlbum(albumId: Long): Flow<List<Track>> =
-        trackDao.observeTracksByAlbum(albumId).map { list -> list.map { it.toDomain() } }
+    val removedFolders: Flow<List<FolderItem>> = combine(
+        knownTracks,
+        settingsRepository.removedFolders,
+        safFolders
+    ) { tracks, removed, granted ->
+        val counts = tracks.filterNot { it.isRemote }.groupingBy { it.folderPath }.eachCount()
+        removed.map { path -> folderItem(path, counts[path] ?: 0, granted) }
+            .sortedBy { it.path.lowercase() }
+    }.flowOn(Dispatchers.Default)
 
-    fun observeTracksByArtist(artist: String): Flow<List<Track>> =
-        trackDao.observeTracksByArtist(artist).map { list -> list.map { it.toDomain() } }
+    private fun folderItem(path: String, trackCount: Int, granted: List<SafFolder>) = FolderItem(
+        path = path,
+        displayName = path.substringAfterLast('/').ifBlank { strings.get(R.string.internal_storage) },
+        trackCount = trackCount,
+        hasSafWriteAccess = safFolderManager.hasWriteAccessForFolder(path, granted)
+    )
 
-    fun observeTracksByGenre(genre: String): Flow<List<Track>> =
-        trackDao.observeTracksByGenre(genre).map { list -> list.map { it.toDomain() } }
+    private fun Track.withMatch(links: JellyfinLinks): Track =
+        links.matches[id]?.let { copy(jellyfin = it) } ?: this
 
-    fun observeTracksByFolder(folderPath: String): Flow<List<Track>> =
-        trackDao.observeTracksByFolder(folderPath).map { list -> list.map { it.toDomain() } }
+    /** Rows of a query with its own order, as [knownTracks] has them. */
+    private fun Flow<List<TrackEntity>>.fromKnownTracks(): Flow<List<Track>> =
+        combine(knownTracks) { rows, known ->
+            val byId = known.associateBy { it.id }
+            rows.mapNotNull { byId[it.id] }
+        }.flowOn(Dispatchers.Default)
+
+    private fun Flow<List<Track>>.withoutRemovedFolders(): Flow<List<Track>> =
+        combine(settingsRepository.removedFolders) { tracks, removed ->
+            if (removed.isEmpty()) tracks else tracks.filterNot { !it.isRemote && it.folderPath in removed }
+        }.flowOn(Dispatchers.Default)
+
+    fun observeTracksByAlbum(albumId: Long): Flow<List<Track>> = allTracks.map { tracks ->
+        tracks.filter { it.albumId == albumId }.sortedWith(UnifiedLibrary.byAlbumOrder)
+    }.flowOn(Dispatchers.Default)
+
+    fun observeTracksByArtist(artist: String): Flow<List<Track>> = allTracks.map { tracks ->
+        tracks.filter { it.artist == artist }.sortedWith(UnifiedLibrary.byArtistOrder)
+    }.flowOn(Dispatchers.Default)
+
+    fun observeTracksByGenre(genre: String): Flow<List<Track>> = allTracks.map { tracks ->
+        tracks.filter { it.genre == genre }
+            .sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNumber }))
+    }.flowOn(Dispatchers.Default)
+
+    fun observeTracksByFolder(folderPath: String): Flow<List<Track>> = allTracks.map { tracks ->
+        tracks.filter { !it.isRemote && it.folderPath == folderPath }.sortedBy { it.fileName.lowercase() }
+    }.flowOn(Dispatchers.Default)
 
     fun observeTracksInPlaylist(playlistId: Long): Flow<List<Track>> =
-        playlistDao.observeTracksInPlaylist(playlistId).map { list -> list.map { it.toDomain() } }
+        playlistDao.observeTracksInPlaylist(playlistId).fromKnownTracks()
 
     suspend fun getAllTracksOnce(): List<Track> =
-        trackDao.getAllTracksOnce().map { it.toDomain() }
+        allTracks.first()
 
-    suspend fun getTrackById(trackId: Long): Track? =
-        trackDao.getTrackById(trackId)?.toDomain()
+    /** Right after a change, when [allTracks] may not have it yet. */
+    suspend fun readAllTracks(): List<Track> =
+        inLibrary(readKnownTracks()).first()
+
+    /** The files of the phone, also those of folders that were taken out of the library. */
+    suspend fun getLocalTracksOnce(): List<Track> = trackDao.getLocalTracksOnce().map { it.toDomain() }
+
+    suspend fun getTrackById(trackId: Long): Track? = getTracksByIds(listOf(trackId)).firstOrNull()
+
+    /** In the same order, without those that no longer exist. */
+    suspend fun getTracksByIds(ids: List<Long>): List<Track> {
+        val links = jellyfinCatalog.links.value
+        val wanted = (ids + ids.mapNotNull(links.localIds::get)).distinct()
+        val found = wanted.chunked(900) // below the SQLite bind variable limit
+            .flatMap { trackDao.getTracksByIds(it) }
+            .associate { it.id to it.toDomain().withMatch(links) }
+        return ids.mapNotNull { id ->
+            val track = found[id] ?: return@mapNotNull null
+            links.localIds[id]?.let(found::get)?.let { UnifiedLibrary.playingLocally(track, it) } ?: track
+        }
+    }
 
     suspend fun getTracksInPlaylistOnce(playlistId: Long): List<Track> =
-        playlistDao.getTracksInPlaylistOnce(playlistId).map { it.toDomain() }
+        observeTracksInPlaylist(playlistId).first()
 
-    suspend fun scanLibrary(): ScanResult = scanner.scanLibrary()
+    /** With [isThorough] it also looks for songs that Android has not noticed. */
+    suspend fun scanLibrary(isThorough: Boolean = false): ScanResult = scanner.scanLibrary(isThorough)
+
+    suspend fun <T> whileMovingFiles(block: suspend () -> T): T = scanner.whileMovingFiles(block)
+
+    suspend fun scanIfChanged() {
+        scanner.scanIfChanged()
+    }
 
     suspend fun toggleFavorite(trackId: Long, currentlyFavorite: Boolean) {
         trackDao.setFavorite(trackId, !currentlyFavorite)
     }
 
+    suspend fun toggleFavorite(album: Album) {
+        if (album.isFavorite) {
+            collectionFavoritesDao.removeAlbum(album.id, album.name, album.artist)
+        } else {
+            collectionFavoritesDao.addAlbum(FavoriteAlbumEntity(album.id, album.name, album.artist))
+        }
+    }
+
+    suspend fun toggleFavorite(artist: Artist) {
+        if (artist.isFavorite) {
+            collectionFavoritesDao.removeArtist(artist.name)
+        } else {
+            collectionFavoritesDao.addArtist(FavoriteArtistEntity(artist.name))
+        }
+    }
+
+    /** For the statistics, once it has been listened to for long enough. See [recordPlay]. */
+    suspend fun countPlay(trackId: Long) {
+        playStatsDao.countPlay(trackId, System.currentTimeMillis())
+    }
+
+    /** For the history, as soon as it begins to play. */
+    suspend fun getLastPlayed(): Track? = recentHistory.first().firstOrNull()
+
     suspend fun recordPlay(trackId: Long) {
         historyDao.recordPlay(HistoryEntity(trackId = trackId))
+    }
+
+    /**
+     * The tracks that already came up in this round of the shuffle. Once that is the whole library, a
+     * new round begins.
+     */
+    suspend fun getHeardInShuffleRound(): Set<Long> {
+        val heard = historyDao.getTrackIdsPlayedSince(settingsRepository.getShuffleRoundStart()).toSet()
+        if (heard.isEmpty() || allTracks.first().any { it.id !in heard }) return heard
+        settingsRepository.setShuffleRoundStart(System.currentTimeMillis())
+        return emptySet()
     }
 
     suspend fun clearHistory() {
@@ -152,7 +294,19 @@ class LibraryRepository @Inject constructor(
     }
 
     suspend fun addSafFolder(treeUri: Uri): SafFolder? =
-        safFolderManager.persistTreeGrant(treeUri)
+        safFolderManager.persistTreeGrant(treeUri)?.also { folder ->
+            val root = SafFolderManager.normalizePath(folder.relativePathHint)
+            settingsRepository.updateRemovedFolders { FolderVisibility.afterAdding(root, it) }
+        }
+
+    /** Takes a folder out of the library. The files and the permission to write in it stay as they are. */
+    suspend fun removeFolder(path: String) {
+        settingsRepository.updateRemovedFolders { it + path }
+    }
+
+    suspend fun restoreFolder(path: String) {
+        settingsRepository.updateRemovedFolders { it - path }
+    }
 
     suspend fun removeSafFolder(treeUri: String) {
         safFolderManager.revokeTreeGrant(treeUri)

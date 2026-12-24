@@ -31,10 +31,12 @@ object MetalQueryNormalizer {
         """\s*[-–—]\s*(remaster(ed)?(\s+\d{4})?|live.*|demo.*|bonus track.*|radio edit|\d{4}\s+remaster.*)$""",
         RegexOption.IGNORE_CASE
     )
+    // Needs a space or bracket before it, or "Left Hand Path" and "Daft Punk" lose everything after "ft "
     private val FEAT_REGEX = Regex(
-        """\s*[\[(]?(feat\.?|ft\.?|featuring)\s+[^)\]]+[\])]?""",
+        """(?:\s+|\s*[\[(]\s*)(feat\.?|ft\.?|featuring)\s+[^)\]]+[\])]?""",
         RegexOption.IGNORE_CASE
     )
+    private val ARTIST_SEPARATOR_REGEX = Regex("""[,;/&+、]|\s+(?:and|with|vs\.?|x)\s+""", RegexOption.IGNORE_CASE)
     private val MULTI_SPACE_REGEX = Regex("""\s+""")
     private val COMBINING_MARKS_REGEX = Regex("""\p{InCombiningDiacriticalMarks}+""")
 
@@ -141,6 +143,46 @@ object MetalQueryNormalizer {
             }
         }
         return score
+    }
+
+    /**
+     * True when the candidate names the same song by the same artist. Used before saving without
+     * asking the user, so it prefers missing a match over accepting a different song.
+     */
+    fun isSameSong(query: NormalizedSearchQuery, candidateTitle: String, candidateArtist: String): Boolean {
+        val title = matchKey(cleanTrackTitle(candidateTitle))
+        if (title.isEmpty() || title != matchKey(query.cleanTitle)) return false
+
+        val wanted = artistKeys(query.originalArtist)
+        return artistKeys(candidateArtist).any { it in wanted }
+    }
+
+    /** Same name, ignoring case, accents, punctuation and a leading "The". */
+    fun isSameArtistName(a: String, b: String): Boolean =
+        matchKey(cleanArtistName(a)).removePrefix("the ") == matchKey(cleanArtistName(b)).removePrefix("the ")
+
+    /** Same album, ignoring also edition tags such as "(Remastered)". */
+    fun isSameAlbum(a: String, b: String): Boolean =
+        matchKey(cleanAlbumName(a)).let { it.isNotEmpty() && it == matchKey(cleanAlbumName(b)) }
+
+    /** Equal for two spellings of the same title, see [isSameSong]. */
+    internal fun titleKey(raw: String): String = matchKey(cleanTrackTitle(raw))
+
+    internal fun albumKey(raw: String): String = matchKey(cleanAlbumName(raw).ifEmpty { raw })
+
+    /** One for each artist named in [raw]; two spellings of an artist share at least one. */
+    internal fun artistKeys(raw: String): Set<String> {
+        val clean = cleanArtistName(raw)
+        return (listOf(raw, clean) + ARTIST_SEPARATOR_REGEX.split(raw).map(::cleanArtistName))
+            .map { matchKey(it).removePrefix("the ") }
+            .filterTo(mutableSetOf()) { it.isNotEmpty() }
+    }
+
+    /** Lowercase words without accents or punctuation; symbol-only names are kept as they are. */
+    private fun matchKey(raw: String): String {
+        val folded = foldDiacritics(raw).lowercase().replace("&", " and ").replace(Regex("""['’`]"""), "")
+        val words = folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("")
+        return MULTI_SPACE_REGEX.replace(words, " ").trim().ifEmpty { raw.trim() }
     }
 
     fun isWithinDurationTolerance(expectedSec: Int, candidateSec: Int?, toleranceSec: Int = 5): Boolean {

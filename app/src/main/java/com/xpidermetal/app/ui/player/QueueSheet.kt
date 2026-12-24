@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.player
 
+import com.xpidermetal.app.ui.components.SongTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -27,12 +28,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xpidermetal.app.R
+import com.xpidermetal.app.ui.components.grouped
 import com.xpidermetal.app.core.model.Track
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(
     queue: List<Track>,
+    /** Indices of [queue] in the order they will play. */
+    playOrder: List<Int>,
+    isShuffled: Boolean,
     currentIndex: Int,
     onDismiss: () -> Unit,
     onSelectIndex: (Int) -> Unit,
@@ -46,7 +51,7 @@ fun QueueSheet(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = "${stringResource(R.string.queue_title)} (${queue.size})",
+                text = "${stringResource(R.string.queue_title)} (${grouped(queue.size)})",
                 style = MaterialTheme.typography.titleLarge
             )
             Spacer(Modifier.height(12.dp))
@@ -56,7 +61,8 @@ fun QueueSheet(
                     .height(420.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                itemsIndexed(queue) { index, track ->
+                items(playOrder) { index ->
+                    val track = queue.getOrNull(index) ?: return@items
                     val isCurrent = index == currentIndex
                     Row(
                         modifier = Modifier
@@ -66,12 +72,10 @@ fun QueueSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
+                            SongTitle(
+                                track = track,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = track.artist,
@@ -81,20 +85,22 @@ fun QueueSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = { onMoveItem(index, index - 1) },
-                            enabled = index > 0
-                        ) {
-                            Icon(Icons.Default.ArrowUpward, contentDescription = "Subir")
-                        }
-                        IconButton(
-                            onClick = { onMoveItem(index, index + 1) },
-                            enabled = index < queue.lastIndex
-                        ) {
-                            Icon(Icons.Default.ArrowDownward, contentDescription = "Bajar")
+                        if (!isShuffled) {
+                            IconButton(
+                                onClick = { onMoveItem(index, index - 1) },
+                                enabled = index > 0
+                            ) {
+                                Icon(Icons.Default.ArrowUpward, contentDescription = stringResource(R.string.move_up))
+                            }
+                            IconButton(
+                                onClick = { onMoveItem(index, index + 1) },
+                                enabled = index < queue.lastIndex
+                            ) {
+                                Icon(Icons.Default.ArrowDownward, contentDescription = stringResource(R.string.move_down))
+                            }
                         }
                         IconButton(onClick = { onRemoveItem(index) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Quitar")
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.remove))
                         }
                     }
                 }

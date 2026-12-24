@@ -1,5 +1,7 @@
 package com.xpidermetal.app.data.ai
 
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.util.AppStrings
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -28,7 +30,8 @@ data class DecodedAudio16k(
  */
 @Singleton
 class AudioPcmDecoder @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val strings: AppStrings
 ) {
     companion object {
         const val TARGET_SAMPLE_RATE = 16_000
@@ -52,7 +55,7 @@ class AudioPcmDecoder @Inject constructor(
                     break
                 }
             }
-            require(trackIndex >= 0 && inputFormat != null) { "No se encontró pista de audio decodificable." }
+            require(trackIndex >= 0 && inputFormat != null) { strings.get(R.string.ai_error_not_decodable) }
 
             extractor.selectTrack(trackIndex)
             val mime = inputFormat.getString(MediaFormat.KEY_MIME)!!

@@ -14,3 +14,22 @@
 -keepclasseswithmembers class com.xpidermetal.app.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# jaudiotagger builds ID3 frame bodies and data types with Class.forName("...FrameBody" + id)
+-keep class org.jaudiotagger.** { *; }
+# Desktop-only artwork code; on Android it is bypassed by TagOptionSingleton.isAndroid
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn javax.swing.**
+
+# ONNX Runtime's native code looks up these classes and members by name (JNI)
+-keep class ai.onnxruntime.** { *; }
+
+# JSch finds its ciphers, signatures and key exchanges by the class names in its configuration
+-keep class com.jcraft.jsch.** { *; }
+# Optional parts of JSch for desktop systems
+-dontwarn com.sun.jna.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn org.ietf.jgss.**
+-dontwarn org.newsclub.net.unix.**
+-dontwarn org.slf4j.**

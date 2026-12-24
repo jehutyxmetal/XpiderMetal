@@ -1,5 +1,7 @@
 package com.xpidermetal.app.core.model
 
+import com.xpidermetal.app.core.util.JellyfinMedia
+
 enum class AudioFormat(val displayLabel: String) {
     MP3("MP3"),
     FLAC("FLAC"),
@@ -8,8 +10,17 @@ enum class AudioFormat(val displayLabel: String) {
     OPUS("OPUS"),
     UNKNOWN("AUDIO");
 
+    val isKnown: Boolean
+        get() = this != UNKNOWN
+
     val isLossless: Boolean
         get() = this == FLAC
+}
+
+enum class LyricsKind {
+    NONE,
+    PLAIN,
+    SYNCED
 }
 
 enum class LyricsStatus {
@@ -34,15 +45,17 @@ enum class LyricsStatus {
 
     val hasEmbeddedLyrics: Boolean
         get() = this == PLAIN_EMBEDDED || this == SYNCED_EMBEDDED || this == BOTH_SYNCED
-}
 
-enum class LyricsFilter {
-    ALL,
-    NO_LYRICS,
-    PLAIN_ONLY,
-    SYNCED,
-    HAS_LRC,
-    HAS_EMBEDDED
+    companion object {
+        fun of(lrc: LyricsKind, embedded: LyricsKind): LyricsStatus = when {
+            lrc == LyricsKind.SYNCED && embedded == LyricsKind.SYNCED -> BOTH_SYNCED
+            lrc == LyricsKind.SYNCED -> SYNCED_LRC
+            embedded == LyricsKind.SYNCED -> SYNCED_EMBEDDED
+            lrc == LyricsKind.PLAIN -> PLAIN_LRC
+            embedded == LyricsKind.PLAIN -> PLAIN_EMBEDDED
+            else -> NONE
+        }
+    }
 }
 
 data class Track(
@@ -67,5 +80,17 @@ data class Track(
     val lrcFileUri: String? = null,
     val replayGainTrackDb: Float? = null,
     val replayGainAlbumDb: Float? = null,
-    val isFavorite: Boolean = false
-)
+    val isFavorite: Boolean = false,
+    val jellyfin: JellyfinMatch = JellyfinMatch.NONE
+) {
+    /** Known from Jellyfin and not from a file of this phone. */
+    val isRemote: Boolean get() = id < 0
+
+    /** Plays through the network. False for a remote song that is also on the phone. */
+    val isStreamed: Boolean get() = JellyfinMedia.isRemote(contentUri)
+
+    /** Saved on this phone by the app, known by its folder. */
+    val isDownloaded: Boolean get() = !isStreamed && JellyfinMedia.isDownload(folderPath)
+
+    val isInJellyfin: Boolean get() = isRemote || jellyfin == JellyfinMatch.SAME
+}

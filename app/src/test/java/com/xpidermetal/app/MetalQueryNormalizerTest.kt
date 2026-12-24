@@ -44,4 +44,20 @@ class MetalQueryNormalizerTest {
         assertTrue(syncedExact > plainExact)
         assertTrue(syncedExact > wrongDuration)
     }
+
+    @Test
+    fun keepsNamesThatContainFtInsideAWord() {
+        for (name in listOf("Left Hand Path", "Daft Punk", "Soft Machine", "Defeat of Sanity")) {
+            assertEquals(name, MetalQueryNormalizer.cleanTrackTitle(name))
+            assertEquals(name, MetalQueryNormalizer.cleanArtistName(name))
+        }
+    }
+
+    @Test
+    fun stillRemovesFeaturedArtists() {
+        for (raw in listOf("Song feat. X", "Song ft. X", "Song ft X", "Song (feat. X)", "Song(ft. X)", "Song [featuring X]")) {
+            assertEquals(raw, "Song", MetalQueryNormalizer.cleanTrackTitle(raw))
+        }
+        assertEquals("Daft Punk", MetalQueryNormalizer.cleanArtistName("Daft Punk feat. Pharrell"))
+    }
 }

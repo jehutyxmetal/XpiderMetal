@@ -1,5 +1,8 @@
 package com.xpidermetal.app.data.lyrics
 
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.model.LyricsKind
+import com.xpidermetal.app.core.util.AppStrings
 import android.content.Context
 import android.net.Uri
 import com.xpidermetal.app.core.model.LyricsSaveTarget
@@ -10,6 +13,8 @@ import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.LrcParser
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.scanner.SafFolderManager
+import com.xpidermetal.app.data.tags.AudioEditException
+import com.xpidermetal.app.data.tags.AudioFileWriter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,14 +31,16 @@ sealed interface LyricsSaveResult {
 /**
  * Play Store compliant (SAF) lyrics reader & atomic writer:
  * - Read priority: external `.lrc` file > embedded audio tag
- * - Atomic embedded tag writes via cache copy -> tag write -> read-back verification -> SAF write
+ * - Embedded tag writes via [AudioFileWriter]
  */
 @Singleton
 class SafLyricsStorage @Inject constructor(
     @ApplicationContext private val context: Context,
     private val safFolderManager: SafFolderManager,
     private val tagHandler: AudioTagLyricsHandler,
-    private val trackDao: TrackDao
+    private val audioFileWriter: AudioFileWriter,
+    private val trackDao: TrackDao,
+    private val strings: AppStrings
 ) {
     /**
      * Loads active lyrics for playback following the agreed priority:
@@ -42,7 +49,7 @@ class SafLyricsStorage @Inject constructor(
     suspend fun loadLyricsForTrack(track: Track): ParsedLyrics? = withContext(Dispatchers.IO) {
         // 1. External .lrc priority
         val knownLrcUri = track.lrcFileUri?.let(Uri::parse)
-            ?: safFolderManager.findSiblingLrcFile(track)?.uri
+            ?: safFolderManager.findSiblingLrcFile(track)
 
         if (knownLrcUri != null) {
             val lrcText = safFolderManager.readLrcText(knownLrcUri)?.trim()
@@ -68,92 +75,91 @@ class SafLyricsStorage @Inject constructor(
     ): LyricsSaveResult = withContext(Dispatchers.IO) {
         val cleanContent = lyricsContent.replace("\r\n", "\n").trim()
         if (cleanContent.isBlank()) {
-            return@withContext LyricsSaveResult.Error("La letra está vacía.")
+            return@withContext LyricsSaveResult.Error(strings.get(R.string.save_error_empty_lyrics))
         }
 
         val dir = safFolderManager.resolveTrackDirectory(track)
             ?: return@withContext LyricsSaveResult.NeedsSafPermission(track.folderPath)
 
-        var resultingLrcUri: String? = track.lrcFileUri
-        val isSynced = LrcParser.isSynced(cleanContent)
+        var writtenLrcUri: String? = null
+        val savedKind = if (LrcParser.isSynced(cleanContent)) LyricsKind.SYNCED else LyricsKind.PLAIN
 
         // Step A: Write external .lrc file if requested
         if (target == LyricsSaveTarget.LRC_FILE || target == LyricsSaveTarget.BOTH) {
             val lrcFileName = track.fileName.substringBeforeLast('.') + ".lrc"
-            val existingLrc = dir.findFile(lrcFileName)
-            val lrcDoc = existingLrc
-                ?: dir.createFile("application/octet-stream", lrcFileName)
-                ?: return@withContext LyricsSaveResult.Error("No se pudo crear $lrcFileName en la carpeta SAF.")
+            val lrcDoc = dir.find(lrcFileName)
+                ?: dir.create(lrcFileName)
+                ?: return@withContext LyricsSaveResult.Error(strings.get(R.string.save_error_create_lrc, lrcFileName))
 
             val writeOk = runCatching {
-                context.contentResolver.openOutputStream(lrcDoc.uri, "wt")?.use { out ->
+                context.contentResolver.openOutputStream(lrcDoc, "wt")?.use { out ->
                     out.write(cleanContent.toByteArray(Charsets.UTF_8))
                     out.flush()
-                } ?: error("No se pudo abrir OutputStream para .lrc")
+                } ?: error("openOutputStream returned null")
             }
             if (writeOk.isFailure) {
                 return@withContext LyricsSaveResult.Error(
-                    "Error al guardar .lrc: ${writeOk.exceptionOrNull()?.localizedMessage}"
+                    strings.get(R.string.save_error_write_lrc, writeOk.exceptionOrNull()?.localizedMessage.orEmpty())
                 )
             }
-            resultingLrcUri = lrcDoc.uri.toString()
+            writtenLrcUri = lrcDoc.toString()
+            // Recorded now: the embedding below can still fail
+            trackDao.updateLyrics(track.id, lrc = savedKind, lrcUri = writtenLrcUri, embedded = null)
         }
 
-        // Step B: Atomic embedded tag write via cache copy -> write -> verify -> SAF copyback
+        // Step B: Embedded tag
         if (target == LyricsSaveTarget.EMBED_AUDIO || target == LyricsSaveTarget.BOTH) {
-            val audioDoc = dir.findFile(track.fileName)
-                ?: return@withContext LyricsSaveResult.Error(
-                    "No se encontró ${track.fileName} dentro de la carpeta SAF autorizada."
-                )
-
-            val workDir = File(context.cacheDir, "tag_work").apply { mkdirs() }
-            val tempFile = File(workDir, "${track.id}_${track.fileName}")
             try {
-                // 1. Copy original audio to temp file
-                context.contentResolver.openInputStream(audioDoc.uri)?.use { input ->
-                    tempFile.outputStream().use { output -> input.copyTo(output) }
-                } ?: return@withContext LyricsSaveResult.Error("No se pudo leer el archivo de audio para incrustar tags.")
-
-                if (tempFile.length() <= 0L) {
-                    return@withContext LyricsSaveResult.Error("Copia temporal vacía; se abortó la escritura para proteger el audio.")
-                }
-
-                // 2. Write lyrics tags onto temp file
-                tagHandler.writeLyrics(
-                    file = tempFile,
-                    format = track.format,
-                    lyricsContent = cleanContent,
-                    writeId3Sylt = writeId3Sylt
+                audioFileWriter.edit(
+                    track = track,
+                    change = { tagHandler.writeLyrics(it, track.format, cleanContent, writeId3Sylt) },
+                    isRight = { !tagHandler.readLyrics(it, track.format).isNullOrBlank() }
                 )
-
-                // 3. Verify written tag before touching the original SAF file
-                val verified = tagHandler.readLyrics(tempFile, track.format)
-                if (verified.isNullOrBlank()) {
-                    return@withContext LyricsSaveResult.Error("Verificación fallida tras escribir el tag; archivo original intacto.")
-                }
-
-                // 4. Write verified file back to SAF DocumentFile
-                context.contentResolver.openOutputStream(audioDoc.uri, "wt")?.use { out ->
-                    tempFile.inputStream().use { inp -> inp.copyTo(out) }
-                    out.flush()
-                } ?: return@withContext LyricsSaveResult.Error("No se pudo escribir de vuelta al archivo SAF.")
-            } catch (e: Exception) {
+            } catch (e: AudioEditException) {
                 return@withContext LyricsSaveResult.Error(
-                    "Error al incrustar letra en ${track.format.displayLabel}: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                    strings.get(R.string.save_error_embed, track.format.displayLabel, e.message)
                 )
-            } finally {
-                tempFile.delete()
             }
         }
 
-        val newStatus = computeNewLyricsStatus(track.lyricsStatus, target, isSynced)
-        trackDao.updateLyricsStatus(track.id, newStatus.name, resultingLrcUri)
-        LyricsSaveResult.Success(newStatus, resultingLrcUri)
+        val newStatus = trackDao.updateLyrics(
+            trackId = track.id,
+            lrc = if (writtenLrcUri != null) savedKind else null,
+            lrcUri = writtenLrcUri,
+            embedded = if (target != LyricsSaveTarget.LRC_FILE) savedKind else null
+        ) ?: track.lyricsStatus
+        LyricsSaveResult.Success(newStatus, writtenLrcUri ?: track.lrcFileUri)
+    }
+
+    /** Both the .lrc file and those inside the song. */
+    suspend fun deleteLyrics(track: Track): LyricsSaveResult = withContext(Dispatchers.IO) {
+        val dir = safFolderManager.resolveTrackDirectory(track)
+            ?: return@withContext LyricsSaveResult.NeedsSafPermission(track.folderPath)
+        val lrc = dir.find(track.fileName.substringBeforeLast('.') + ".lrc")
+        if (lrc != null && !safFolderManager.deleteDocument(lrc)) {
+            return@withContext LyricsSaveResult.Error(strings.get(R.string.lyrics_delete_error))
+        }
+        trackDao.forgetLyrics(track.id, alsoEmbedded = false)
+
+        if (!readEmbeddedLyricsViaTemp(track).isNullOrBlank()) {
+            try {
+                audioFileWriter.edit(
+                    track = track,
+                    change = { tagHandler.removeLyrics(it, track.format) },
+                    isRight = { tagHandler.isWithoutLyrics(it, track.format) }
+                )
+            } catch (e: AudioEditException) {
+                return@withContext LyricsSaveResult.Error("${strings.get(R.string.lyrics_delete_error)} ${e.message}")
+            }
+        }
+        trackDao.forgetLyrics(track.id, alsoEmbedded = true)
+        LyricsSaveResult.Success(LyricsStatus.NONE, null)
     }
 
     private fun readEmbeddedLyricsViaTemp(track: Track): String? {
         val workDir = File(context.cacheDir, "tag_read").apply { mkdirs() }
-        val tempFile = File(workDir, "${track.id}_${track.fileName}")
+        // Its own name each time: the player and an upload can read the same song at once
+        val tempFile = File.createTempFile("lyrics", "." + track.fileName.substringAfterLast('.', "tmp"), workDir)
         return try {
             context.contentResolver.openInputStream(Uri.parse(track.contentUri))?.use { input ->
                 tempFile.outputStream().use { output -> input.copyTo(output) }
@@ -163,24 +169,6 @@ class SafLyricsStorage @Inject constructor(
             null
         } finally {
             tempFile.delete()
-        }
-    }
-
-    private fun computeNewLyricsStatus(
-        previous: LyricsStatus,
-        target: LyricsSaveTarget,
-        isSynced: Boolean
-    ): LyricsStatus = when (target) {
-        LyricsSaveTarget.BOTH -> if (isSynced) LyricsStatus.BOTH_SYNCED else LyricsStatus.PLAIN_LRC
-        LyricsSaveTarget.LRC_FILE -> when {
-            isSynced && previous.hasEmbeddedLyrics -> LyricsStatus.BOTH_SYNCED
-            isSynced -> LyricsStatus.SYNCED_LRC
-            else -> LyricsStatus.PLAIN_LRC
-        }
-        LyricsSaveTarget.EMBED_AUDIO -> when {
-            isSynced && previous.hasLrcFile -> LyricsStatus.BOTH_SYNCED
-            isSynced -> LyricsStatus.SYNCED_EMBEDDED
-            else -> LyricsStatus.PLAIN_EMBEDDED
         }
     }
 }

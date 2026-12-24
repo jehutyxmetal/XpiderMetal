@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A person singing into a microphone, in the same line style as the outlined Material icons -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M8.5,3 A3.6,3.6 0 1 1 8.5,10.2 A3.6,3.6 0 1 1 8.5,3 Z M2,21 L2,18.6 C2,15.6 4.6,14 8.5,14 C12.4,14 15,15.6 15,18.6 L15,21 M15.6,10.6 L19.4,15.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M14.8,6.6 A2.1,2.1 0 1 1 14.8,10.8 A2.1,2.1 0 1 1 14.8,6.6 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M18.4,3 C19.6,3.6 20.6,4.6 21.2,5.8 M18,5.9 C18.6,6.2 19,6.7 19.3,7.3"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round" />
+</vector>

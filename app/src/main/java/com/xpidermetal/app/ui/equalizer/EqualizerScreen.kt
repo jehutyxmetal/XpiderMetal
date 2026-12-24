@@ -1,19 +1,25 @@
 package com.xpidermetal.app.ui.equalizer
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -24,6 +30,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
@@ -31,10 +39,11 @@ import com.xpidermetal.app.core.model.EqPreset
 import com.xpidermetal.app.core.model.ReplayGainMode
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EqualizerScreen(
     viewModel: EqualizerViewModel,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.audioSettings.collectAsStateWithLifecycle()
@@ -45,35 +54,39 @@ fun EqualizerScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        TopAppBar(title = { Text(stringResource(R.string.eq_title)) })
+        TopAppBar(
+            title = { Text(stringResource(R.string.eq_title)) },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
+                }
+            },
+            actions = {
+                val label = stringResource(R.string.eq_enable)
+                Switch(
+                    checked = settings.eqEnabled,
+                    onCheckedChange = viewModel::setEqEnabled,
+                    modifier = Modifier
+                        .padding(end = 16.dp)
+                        .semantics { contentDescription = label }
+                )
+            }
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Equalizer card
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(stringResource(R.string.eq_enable), style = MaterialTheme.typography.titleMedium)
-                        Switch(
-                            checked = settings.eqEnabled,
-                            onCheckedChange = viewModel::setEqEnabled
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
                     Text(stringResource(R.string.eq_presets), style = MaterialTheme.typography.labelSmall)
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -82,7 +95,7 @@ fun EqualizerScreen(
                                 selected = settings.eqPreset == preset,
                                 onClick = { viewModel.selectPreset(preset) },
                                 enabled = settings.eqEnabled,
-                                label = { Text(preset.displayName) }
+                                label = { Text(preset.label()) }
                             )
                         }
                     }
@@ -149,7 +162,7 @@ fun EqualizerScreen(
                             FilterChip(
                                 selected = settings.replayGainMode == mode,
                                 onClick = { viewModel.setReplayGainMode(mode) },
-                                label = { Text(mode.displayName) }
+                                label = { Text(stringResource(mode.nameRes)) }
                             )
                         }
                     }
@@ -185,8 +198,9 @@ fun EqualizerScreen(
                     }
                 }
             }
-
-            Spacer(Modifier.height(84.dp))
         }
     }
 }
+
+@Composable
+internal fun EqPreset.label(): String = nameRes?.let { stringResource(it) } ?: displayName

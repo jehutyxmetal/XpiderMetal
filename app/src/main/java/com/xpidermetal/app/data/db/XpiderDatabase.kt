@@ -2,6 +2,8 @@ package com.xpidermetal.app.data.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -9,9 +11,14 @@ import androidx.room.RoomDatabase
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
         HistoryEntity::class,
-        SafFolderEntity::class
+        SafFolderEntity::class,
+        JellyfinSongEntity::class,
+        JellyfinCatalogEntity::class,
+        PlayStatEntity::class,
+        FavoriteAlbumEntity::class,
+        FavoriteArtistEntity::class
     ],
-    version = 1,
+    version = 6,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -19,4 +26,77 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun historyDao(): HistoryDao
     abstract fun safFolderDao(): SafFolderDao
+    abstract fun jellyfinDao(): JellyfinDao
+    abstract fun playStatsDao(): PlayStatsDao
+    abstract fun collectionFavoritesDao(): CollectionFavoritesDao
+
+    companion object {
+        /** Every schema change needs a migration here: there is no destructive fallback on purpose. */
+        val MIGRATIONS: Array<Migration> = arrayOf(
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN lrcLyrics TEXT NOT NULL DEFAULT 'NONE'")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN embeddedLyrics TEXT NOT NULL DEFAULT 'NONE'")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN lrcModifiedMs INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN dateModifiedSec INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagsReadModifiedSec INTEGER NOT NULL DEFAULT -1")
+                    db.execSQL("UPDATE tracks SET lrcLyrics = 'SYNCED' WHERE lyricsStatus IN ('SYNCED_LRC', 'BOTH_SYNCED')")
+                    db.execSQL("UPDATE tracks SET lrcLyrics = 'PLAIN' WHERE lyricsStatus = 'PLAIN_LRC'")
+                    db.execSQL("UPDATE tracks SET embeddedLyrics = 'SYNCED' WHERE lyricsStatus IN ('SYNCED_EMBEDDED', 'BOTH_SYNCED')")
+                    db.execSQL("UPDATE tracks SET embeddedLyrics = 'PLAIN' WHERE lyricsStatus = 'PLAIN_EMBEDDED'")
+                }
+            },
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS jellyfin_songs (id TEXT NOT NULL, title TEXT NOT NULL, " +
+                            "artists TEXT NOT NULL, album TEXT NOT NULL, albumId TEXT, trackNumber INTEGER NOT NULL, " +
+                            "durationMs INTEGER NOT NULL, PRIMARY KEY(id))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS jellyfin_catalog (id INTEGER NOT NULL, userId TEXT NOT NULL, " +
+                            "songCount INTEGER NOT NULL, syncedAtMs INTEGER NOT NULL, PRIMARY KEY(id))"
+                    )
+                }
+            },
+            // The songs of Jellyfin are now in `tracks` too: forgetting the catalog reads it again
+            object : Migration(3, 4) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("DELETE FROM jellyfin_songs")
+                    db.execSQL("DELETE FROM jellyfin_catalog")
+                }
+            },
+            object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS play_stats (trackId INTEGER NOT NULL, playCount INTEGER NOT NULL, " +
+                            "lastPlayedAtMs INTEGER NOT NULL, PRIMARY KEY(trackId))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS favorite_albums (albumId INTEGER NOT NULL, name TEXT NOT NULL, " +
+                            "artist TEXT NOT NULL, addedAtMs INTEGER NOT NULL, PRIMARY KEY(albumId))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS favorite_artists (name TEXT NOT NULL, addedAtMs INTEGER NOT NULL, " +
+                            "PRIMARY KEY(name))"
+                    )
+                    // The statistics begin with what the history remembers
+                    db.execSQL(
+                        "INSERT INTO play_stats (trackId, playCount, lastPlayedAtMs) " +
+                            "SELECT trackId, COUNT(*), MAX(playedAtMs) FROM playback_history GROUP BY trackId"
+                    )
+                }
+            },
+            object : Migration(5, 6) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagTitle TEXT")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagArtist TEXT")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagAlbum TEXT")
+                    db.execSQL("ALTER TABLE tracks ADD COLUMN tagYear INTEGER")
+                    // Reads the files of the phone again, now for their names
+                    db.execSQL("UPDATE tracks SET tagsReadModifiedSec = -1 WHERE id > 0")
+                }
+            }
+        )
+    }
 }

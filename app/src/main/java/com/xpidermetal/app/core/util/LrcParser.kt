@@ -23,7 +23,8 @@ object LrcParser {
             return ParsedLyrics(emptyList(), isSynced = false, rawText = "", source = source)
         }
 
-        val globalOffsetMs = OFFSET_META_REGEX.find(cleaned)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+        // By convention a positive [offset:] shows the lyrics earlier
+        val globalOffsetMs = -(OFFSET_META_REGEX.find(cleaned)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L)
         val syncedLines = mutableListOf<LrcLine>()
 
         for (rawLine in cleaned.lines()) {
@@ -126,6 +127,14 @@ object LrcParser {
             }
         }
         return active
+    }
+
+    /** When the next line or word begins after [positionMs], or null if there are no more. */
+    fun nextChangeAfter(lines: List<LrcLine>, positionMs: Long): Long? {
+        val active = findActiveLineIndex(lines, positionMs)
+        val nextWord = lines.getOrNull(active)?.words?.firstOrNull { it.timestampMs > positionMs }?.timestampMs
+        val nextLine = lines.getOrNull(active + 1)?.timestampMs?.takeIf { it > positionMs }
+        return listOfNotNull(nextWord, nextLine).minOrNull()
     }
 
     /**

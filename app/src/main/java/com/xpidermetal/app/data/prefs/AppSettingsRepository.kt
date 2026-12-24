@@ -7,7 +7,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
@@ -16,27 +18,45 @@ import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
 import com.xpidermetal.app.core.model.EqPreset
-import com.xpidermetal.app.core.model.LocalAiModelSpec
+import com.xpidermetal.app.core.model.HeadsetAction
+import com.xpidermetal.app.core.model.HeadsetSettings
+import com.xpidermetal.app.core.model.LibrarySource
+import com.xpidermetal.app.core.model.LibraryTab
+import com.xpidermetal.app.core.model.LibraryTabs
+import com.xpidermetal.app.core.model.LyricsFont
+import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.LyricsSettings
+import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.model.ScraperSiteConfig
+import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
+import com.xpidermetal.app.core.model.BackgroundEffect
+import com.xpidermetal.app.core.model.BackgroundSettings
+import com.xpidermetal.app.core.model.FrameStyle
+import com.xpidermetal.app.core.model.VisualizerSettings
+import com.xpidermetal.app.core.model.VisualizerStyle
+import com.xpidermetal.app.core.util.FileNamePattern
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import javax.inject.Inject
-import javax.inject.Singleton
 
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "xpidermetal_settings"
 )
 
 @Singleton
 class AppSettingsRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val secretStore: SecretStore
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -45,6 +65,38 @@ class AppSettingsRepository @Inject constructor(
         val DARK_MODE = stringPreferencesKey("dark_mode")
         val CUSTOM_PALETTE = stringPreferencesKey("custom_palette_json")
         val LANGUAGE = stringPreferencesKey("app_language")
+
+        /** The first one, from when the favorites were at the end. */
+        val OLD_LIBRARY_TABS = stringPreferencesKey("library_tabs")
+        val LIBRARY_TABS = stringPreferencesKey("library_tabs_order")
+        val FILE_ACCESS_ASKED = booleanPreferencesKey("file_access_asked")
+        val FILE_NAME_PATTERN = stringPreferencesKey("file_name_pattern")
+        val GRID_TABS = stringSetPreferencesKey("library_grid_tabs")
+        val PROGRESS_EFFECT = stringPreferencesKey("progress_effect")
+        val VISUALIZER_ENABLED = booleanPreferencesKey("visualizer_enabled")
+        /** Before there were styles. */
+        val COVER_FRAME_ALIVE = booleanPreferencesKey("cover_frame_alive")
+        val COVER_FRAME = stringPreferencesKey("cover_frame_style")
+        val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
+        val VISUALIZER_OPACITY = floatPreferencesKey("visualizer_opacity")
+        val VISUALIZER_SIZE = floatPreferencesKey("visualizer_size")
+        val BACKGROUND_EFFECT = stringPreferencesKey("player_background_effect")
+        val BACKGROUND_VISIBILITY = floatPreferencesKey("player_background_visibility")
+        val AUTO_TRANSLATE = booleanPreferencesKey("lyrics_auto_translate")
+        val LYRICS_FONT = stringPreferencesKey("lyrics_font")
+
+        val HEADSET_PAUSE = booleanPreferencesKey("headset_pause_on_disconnect")
+        val HEADSET_RESUME_BLUETOOTH = booleanPreferencesKey("headset_resume_bluetooth")
+        val HEADSET_RESUME_WIRED = booleanPreferencesKey("headset_resume_wired")
+        val HEADSET_RESUME_ONLY_AFTER_DISCONNECT = booleanPreferencesKey("headset_resume_only_after_disconnect")
+        val HEADSET_IGNORE_PLAY = intPreferencesKey("headset_ignore_play_seconds")
+        val HEADSET_DOUBLE_PRESS = stringPreferencesKey("headset_double_press")
+        val HEADSET_TRIPLE_PRESS = stringPreferencesKey("headset_triple_press")
+
+        val SHUFFLE_ROUND_START = longPreferencesKey("shuffle_round_start_ms")
+        val LIBRARY_SOURCE = stringPreferencesKey("library_source")
+        val AWAY_QUALITY = stringPreferencesKey("jellyfin_away_quality")
+        val REMOVED_FOLDERS = stringSetPreferencesKey("removed_folders")
 
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val EQ_PRESET = stringPreferencesKey("eq_preset")
@@ -55,28 +107,23 @@ class AppSettingsRepository @Inject constructor(
         val REPLAY_GAIN_FALLBACK = floatPreferencesKey("replay_gain_fallback")
         val GAPLESS_ENABLED = booleanPreferencesKey("gapless_enabled")
 
-        // Phase 2: Lyrics sources, API keys, SYLT, and scraper sites
-        val MUSIXMATCH_API_KEY = stringPreferencesKey("musixmatch_api_key")
-        val GENIUS_ACCESS_TOKEN = stringPreferencesKey("genius_access_token")
+        // Phase 2: Lyrics sources, SYLT, and scraper sites (API keys are in SecretStore)
+        val LYRICS_SAVE_TARGET = stringPreferencesKey("lyrics_save_target")
         val WRITE_ID3_SYLT = booleanPreferencesKey("write_id3_sylt")
         val ENABLE_HEADLESS_SCRAPER = booleanPreferencesKey("enable_headless_scraper")
         val SCRAPER_SITES_JSON = stringPreferencesKey("scraper_sites_json")
 
         // Phase 4: AI Auto-Sync (On-device ONNX + Gemini / OpenAI Whisper / WhisperX)
         val AI_ENGINE = stringPreferencesKey("ai_sync_engine")
-        val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
-        val OPENAI_API_KEY = stringPreferencesKey("openai_api_key")
         val WHISPERX_URL = stringPreferencesKey("whisperx_server_url")
-        val WHISPERX_TOKEN = stringPreferencesKey("whisperx_auth_token")
-        val LOCAL_MODEL_ID = stringPreferencesKey("local_ai_model_id")
         val AI_ENHANCED_WORDS = booleanPreferencesKey("ai_generate_enhanced_words")
     }
 
     val themeConfig: Flow<ThemeConfig> = context.settingsDataStore.data.map { prefs ->
         val mode = prefs[Keys.THEME_MODE]
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-            ?: ThemeMode.AMOLED_DYNAMIC
+            ?: ThemeMode.NOTHING
 
         val darkMode = prefs[Keys.DARK_MODE]
             ?.let { runCatching { DarkModePreference.valueOf(it) }.getOrNull() }
@@ -96,6 +143,164 @@ class AppSettingsRepository @Inject constructor(
             customPalette = customPalette,
             language = language
         )
+    }
+
+    /** Folders the user took out of the library, see [com.xpidermetal.app.core.util.FolderVisibility]. */
+    val removedFolders: Flow<Set<String>> = context.settingsDataStore.data
+        .map { it[Keys.REMOVED_FOLDERS].orEmpty() }
+        .distinctUntilChanged()
+
+    suspend fun updateRemovedFolders(transform: (Set<String>) -> Set<String>) {
+        context.settingsDataStore.edit {
+            it[Keys.REMOVED_FOLDERS] = transform(it[Keys.REMOVED_FOLDERS].orEmpty())
+        }
+    }
+
+    val libraryTabs: Flow<LibraryTabs> = context.settingsDataStore.data
+        .map { it[Keys.LIBRARY_TABS]?.let(LibraryTabs::decode) ?: LibraryTabs.decodeOld(it[Keys.OLD_LIBRARY_TABS].orEmpty()) }
+        .distinctUntilChanged()
+
+    suspend fun setLibraryTabs(tabs: LibraryTabs) {
+        context.settingsDataStore.edit { it[Keys.LIBRARY_TABS] = tabs.encode() }
+    }
+
+    /** The sections of the library that are shown as covers instead of a list. */
+    val gridTabs: Flow<Set<LibraryTab>> = context.settingsDataStore.data
+        .map { prefs -> LibraryTab.entries.filterTo(HashSet()) { it.name in prefs[Keys.GRID_TABS].orEmpty() } }
+        .distinctUntilChanged()
+
+    suspend fun setGrid(tab: LibraryTab, isGrid: Boolean) {
+        context.settingsDataStore.edit {
+            val tabs = it[Keys.GRID_TABS].orEmpty()
+            it[Keys.GRID_TABS] = if (isGrid) tabs + tab.name else tabs - tab.name
+        }
+    }
+
+    val librarySource: Flow<LibrarySource> = context.settingsDataStore.data
+        .map { prefs -> LibrarySource.entries.find { it.name == prefs[Keys.LIBRARY_SOURCE] } ?: LibrarySource.ALL }
+        .distinctUntilChanged()
+
+    suspend fun setLibrarySource(source: LibrarySource) {
+        context.settingsDataStore.edit { it[Keys.LIBRARY_SOURCE] = source.name }
+    }
+
+    val awayQuality: Flow<StreamQuality> = context.settingsDataStore.data
+        .map { prefs -> StreamQuality.entries.find { it.name == prefs[Keys.AWAY_QUALITY] } ?: StreamQuality.ASK }
+        .distinctUntilChanged()
+
+    suspend fun setAwayQuality(quality: StreamQuality) {
+        context.settingsDataStore.edit { it[Keys.AWAY_QUALITY] = quality.name }
+    }
+
+    val progressEffect: Flow<ProgressEffect> = context.settingsDataStore.data
+        .map { prefs ->
+            prefs[Keys.PROGRESS_EFFECT]
+                ?.let { runCatching { ProgressEffect.valueOf(it) }.getOrNull() }
+                ?: ProgressEffect.SEGMENTS
+        }
+        .distinctUntilChanged()
+
+    suspend fun setProgressEffect(effect: ProgressEffect) {
+        context.settingsDataStore.edit { it[Keys.PROGRESS_EFFECT] = effect.name }
+    }
+
+    val visualizer: Flow<VisualizerSettings> = context.settingsDataStore.data
+        .map { prefs ->
+            val default = VisualizerSettings()
+            VisualizerSettings(
+                isEnabled = prefs[Keys.VISUALIZER_ENABLED] ?: default.isEnabled,
+                style = VisualizerStyle.entries.find { it.name == prefs[Keys.VISUALIZER_STYLE] } ?: default.style,
+                opacity = (prefs[Keys.VISUALIZER_OPACITY] ?: default.opacity).coerceIn(VisualizerSettings.OPACITIES),
+                size = (prefs[Keys.VISUALIZER_SIZE] ?: default.size).coerceIn(VisualizerSettings.SIZES),
+                frame = FrameStyle.entries.find { it.name == prefs[Keys.COVER_FRAME] }
+                    ?: if (prefs[Keys.COVER_FRAME_ALIVE] == false) FrameStyle.PLAIN else default.frame
+            )
+        }
+        .distinctUntilChanged()
+
+    /** Behind Now Playing. */
+    val playerBackground: Flow<BackgroundSettings> = context.settingsDataStore.data
+        .map { prefs ->
+            val default = BackgroundSettings()
+            BackgroundSettings(
+                effect = BackgroundEffect.entries.find { it.name == prefs[Keys.BACKGROUND_EFFECT] } ?: default.effect,
+                visibility = (prefs[Keys.BACKGROUND_VISIBILITY] ?: default.visibility).coerceIn(BackgroundSettings.VISIBILITIES)
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setPlayerBackground(settings: BackgroundSettings) {
+        context.settingsDataStore.edit {
+            it[Keys.BACKGROUND_EFFECT] = settings.effect.name
+            it[Keys.BACKGROUND_VISIBILITY] = settings.visibility
+        }
+    }
+
+    suspend fun setVisualizer(settings: VisualizerSettings) {
+        context.settingsDataStore.edit {
+            it[Keys.VISUALIZER_ENABLED] = settings.isEnabled
+            it[Keys.VISUALIZER_STYLE] = settings.style.name
+            it[Keys.VISUALIZER_OPACITY] = settings.opacity
+            it[Keys.VISUALIZER_SIZE] = settings.size
+            it[Keys.COVER_FRAME] = settings.frame.name
+        }
+    }
+
+    /** Whether lyrics in other languages are shown with their translation. */
+    val autoTranslate: Flow<Boolean> = context.settingsDataStore.data
+        .map { it[Keys.AUTO_TRANSLATE] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setAutoTranslate(isOn: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_TRANSLATE] = isOn }
+    }
+
+    val lyricsFont: Flow<LyricsFont> = context.settingsDataStore.data
+        .map { prefs -> LyricsFont.entries.find { it.name == prefs[Keys.LYRICS_FONT] } ?: LyricsFont.GROTESK }
+        .distinctUntilChanged()
+
+    suspend fun setLyricsFont(font: LyricsFont) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_FONT] = font.name }
+    }
+
+    val headsetSettings: Flow<HeadsetSettings> = context.settingsDataStore.data
+        .map(::readHeadsetSettings)
+        .distinctUntilChanged()
+
+    private fun readHeadsetSettings(prefs: Preferences): HeadsetSettings {
+        val default = HeadsetSettings()
+        fun action(key: Preferences.Key<String>, fallback: HeadsetAction) =
+            HeadsetAction.entries.find { it.name == prefs[key] } ?: fallback
+        return HeadsetSettings(
+            pauseOnDisconnect = prefs[Keys.HEADSET_PAUSE] ?: default.pauseOnDisconnect,
+            resumeOnBluetooth = prefs[Keys.HEADSET_RESUME_BLUETOOTH] ?: default.resumeOnBluetooth,
+            resumeOnWired = prefs[Keys.HEADSET_RESUME_WIRED] ?: default.resumeOnWired,
+            resumeOnlyAfterDisconnect = prefs[Keys.HEADSET_RESUME_ONLY_AFTER_DISCONNECT] ?: default.resumeOnlyAfterDisconnect,
+            ignorePlaySeconds = prefs[Keys.HEADSET_IGNORE_PLAY] ?: default.ignorePlaySeconds,
+            doublePress = action(Keys.HEADSET_DOUBLE_PRESS, default.doublePress),
+            triplePress = action(Keys.HEADSET_TRIPLE_PRESS, default.triplePress)
+        )
+    }
+
+    suspend fun updateHeadsetSettings(transform: (HeadsetSettings) -> HeadsetSettings) {
+        context.settingsDataStore.edit {
+            val settings = transform(readHeadsetSettings(it))
+            it[Keys.HEADSET_PAUSE] = settings.pauseOnDisconnect
+            it[Keys.HEADSET_RESUME_BLUETOOTH] = settings.resumeOnBluetooth
+            it[Keys.HEADSET_RESUME_WIRED] = settings.resumeOnWired
+            it[Keys.HEADSET_RESUME_ONLY_AFTER_DISCONNECT] = settings.resumeOnlyAfterDisconnect
+            it[Keys.HEADSET_IGNORE_PLAY] = settings.ignorePlaySeconds
+            it[Keys.HEADSET_DOUBLE_PRESS] = settings.doublePress.name
+            it[Keys.HEADSET_TRIPLE_PRESS] = settings.triplePress.name
+        }
+    }
+
+    /** See [com.xpidermetal.app.core.util.FairShuffle]. */
+    suspend fun getShuffleRoundStart(): Long =
+        context.settingsDataStore.data.first()[Keys.SHUFFLE_ROUND_START] ?: 0L
+
+    suspend fun setShuffleRoundStart(timeMs: Long) {
+        context.settingsDataStore.edit { it[Keys.SHUFFLE_ROUND_START] = timeMs }
     }
 
     val audioSettings: Flow<AudioSettings> = context.settingsDataStore.data.map { prefs ->
@@ -125,35 +330,40 @@ class AppSettingsRepository @Inject constructor(
         )
     }
 
-    val lyricsSettings: Flow<LyricsSettings> = context.settingsDataStore.data.map { prefs ->
+    val lyricsSettings: Flow<LyricsSettings> = combine(
+        context.settingsDataStore.data,
+        secretStore.secrets
+    ) { prefs, secrets ->
         val sites = prefs[Keys.SCRAPER_SITES_JSON]
             ?.let { runCatching { json.decodeFromString<List<ScraperSiteConfig>>(it) }.getOrNull() }
             ?.takeIf { it.isNotEmpty() }
             ?: ScraperSiteConfig.Defaults
 
         LyricsSettings(
-            musixmatchApiKey = prefs[Keys.MUSIXMATCH_API_KEY].orEmpty(),
-            geniusAccessToken = prefs[Keys.GENIUS_ACCESS_TOKEN].orEmpty(),
+            musixmatchApiKey = secrets[Secret.MUSIXMATCH_API_KEY].orEmpty(),
+            geniusAccessToken = secrets[Secret.GENIUS_ACCESS_TOKEN].orEmpty(),
             writeId3SyltFrame = prefs[Keys.WRITE_ID3_SYLT] ?: false,
+            saveTarget = LyricsSaveTarget.entries.find { it.name == prefs[Keys.LYRICS_SAVE_TARGET] } ?: LyricsSaveTarget.BOTH,
             enableHeadlessScraperByDefault = prefs[Keys.ENABLE_HEADLESS_SCRAPER] ?: true,
             scraperSites = sites
         )
     }
 
-    val aiSyncSettings: Flow<AiSyncSettings> = context.settingsDataStore.data.map { prefs ->
+    val aiSyncSettings: Flow<AiSyncSettings> = combine(
+        context.settingsDataStore.data,
+        secretStore.secrets
+    ) { prefs, secrets ->
         val engine = prefs[Keys.AI_ENGINE]
             ?.let { runCatching { AiSyncEngine.valueOf(it) }.getOrNull() }
             ?: AiSyncEngine.GEMINI_AUDIO
 
         AiSyncSettings(
             preferredEngine = engine,
-            geminiApiKey = prefs[Keys.GEMINI_API_KEY].orEmpty(),
+            geminiApiKey = secrets[Secret.GEMINI_API_KEY].orEmpty(),
             geminiModel = prefs[Keys.GEMINI_MODEL]?.takeIf { it.isNotBlank() } ?: "gemini-2.5-flash",
-            openAiApiKey = prefs[Keys.OPENAI_API_KEY].orEmpty(),
+            openAiApiKey = secrets[Secret.OPENAI_API_KEY].orEmpty(),
             whisperXServerUrl = prefs[Keys.WHISPERX_URL].orEmpty(),
-            whisperXAuthToken = prefs[Keys.WHISPERX_TOKEN].orEmpty(),
-            selectedLocalModelId = prefs[Keys.LOCAL_MODEL_ID]?.takeIf { it.isNotBlank() }
-                ?: LocalAiModelSpec.Catalog.first().id,
+            whisperXAuthToken = secrets[Secret.WHISPERX_AUTH_TOKEN].orEmpty(),
             generateEnhancedWordTimings = prefs[Keys.AI_ENHANCED_WORDS] ?: true
         )
     }
@@ -214,11 +424,15 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setMusixmatchApiKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.MUSIXMATCH_API_KEY] = key.trim() }
+        secretStore.set(Secret.MUSIXMATCH_API_KEY, key)
     }
 
     suspend fun setGeniusAccessToken(token: String) {
-        context.settingsDataStore.edit { it[Keys.GENIUS_ACCESS_TOKEN] = token.trim() }
+        secretStore.set(Secret.GENIUS_ACCESS_TOKEN, token)
+    }
+
+    suspend fun setLyricsSaveTarget(target: LyricsSaveTarget) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_SAVE_TARGET] = target.name }
     }
 
     suspend fun setWriteId3SyltFrame(enabled: Boolean) {
@@ -240,7 +454,7 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setGeminiApiKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.GEMINI_API_KEY] = key.trim() }
+        secretStore.set(Secret.GEMINI_API_KEY, key)
     }
 
     suspend fun setGeminiModel(model: String) {
@@ -248,7 +462,7 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setOpenAiApiKey(key: String) {
-        context.settingsDataStore.edit { it[Keys.OPENAI_API_KEY] = key.trim() }
+        secretStore.set(Secret.OPENAI_API_KEY, key)
     }
 
     suspend fun setWhisperXServerUrl(url: String) {
@@ -256,14 +470,25 @@ class AppSettingsRepository @Inject constructor(
     }
 
     suspend fun setWhisperXAuthToken(token: String) {
-        context.settingsDataStore.edit { it[Keys.WHISPERX_TOKEN] = token.trim() }
-    }
-
-    suspend fun setSelectedLocalModelId(modelId: String) {
-        context.settingsDataStore.edit { it[Keys.LOCAL_MODEL_ID] = modelId }
+        secretStore.set(Secret.WHISPERX_AUTH_TOKEN, token)
     }
 
     suspend fun setAiEnhancedWords(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AI_ENHANCED_WORDS] = enabled }
+    }
+
+    /** The last one that was used, see [FileNamePattern]. */
+    val fileNamePattern: Flow<String> = context.settingsDataStore.data
+        .map { it[Keys.FILE_NAME_PATTERN] ?: FileNamePattern.EXAMPLES.first() }
+
+    suspend fun setFileNamePattern(pattern: String) {
+        context.settingsDataStore.edit { it[Keys.FILE_NAME_PATTERN] = pattern }
+    }
+
+    /** Whether the access to all the files was already asked for, to not insist each time that the app opens. */
+    val wasFileAccessAsked: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.FILE_ACCESS_ASKED] ?: false }
+
+    suspend fun setFileAccessAsked() {
+        context.settingsDataStore.edit { it[Keys.FILE_ACCESS_ASKED] = true }
     }
 }

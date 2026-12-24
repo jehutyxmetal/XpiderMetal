@@ -1,15 +1,16 @@
 package com.xpidermetal.app.ui.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AudioFormat
 import com.xpidermetal.app.core.model.LyricsStatus
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
@@ -26,7 +27,7 @@ fun LyricsStatusBadge(
         LyricsStatus.SYNCED_EMBEDDED -> "SYNC TAG" to tokens.badgeSyncedColor
         LyricsStatus.PLAIN_LRC -> "TXT .LRC" to tokens.badgePlainColor
         LyricsStatus.PLAIN_EMBEDDED -> "TXT TAG" to tokens.badgePlainColor
-        LyricsStatus.NONE -> "SIN LETRA" to tokens.badgeMissingColor
+        LyricsStatus.NONE -> stringResource(R.string.badge_no_lyrics) to tokens.badgeMissingColor
     }
     CompactPill(text = label, accent = color, modifier = modifier)
 }
@@ -42,19 +43,18 @@ fun FormatBadge(
 }
 
 @Composable
-private fun CompactPill(
+internal fun CompactPill(
     text: String,
     accent: Color,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalXpiderTokens.current
     Text(
-        text = text,
+        text = text.uppercase(),
         style = MaterialTheme.typography.labelSmall,
         color = accent,
         modifier = modifier
-            .clip(RoundedCornerShape(tokens.radiusBadge))
-            .background(accent.copy(alpha = 0.14f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(tokens.radiusBadge))
+            .padding(horizontal = 6.dp, vertical = 1.dp)
     )
 }

@@ -1,24 +1,37 @@
 package com.xpidermetal.app.core.model
 
+import androidx.annotation.StringRes
+import com.xpidermetal.app.R
+
 enum class EqPreset(
     val displayName: String,
     /** Normalized 5-band millibel offsets (-1500..1500 typical) for ~60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz */
-    val bandLevelsMb: List<Int>
+    val bandLevelsMb: List<Int>,
+    /** Only set where the name has to be translated. */
+    @StringRes val nameRes: Int? = null
 ) {
-    FLAT("Flat", listOf(0, 0, 0, 0, 0)),
+    FLAT("Flat", listOf(0, 0, 0, 0, 0), R.string.eq_preset_flat),
     METAL("Heavy Metal", listOf(450, 150, -150, 350, 500)),
+    /** NWOBHM and 80s records: thin bass, guitars and vocals up front. */
+    CLASSIC_METAL("Classic / NWOBHM", listOf(300, 200, 100, 300, 350)),
     THRASH_DEATH("Thrash / Death", listOf(550, 250, -250, 450, 600)),
+    /** Less mud around the low tuned guitars, more kick drum attack. */
+    DEATH_METAL("Death Metal", listOf(500, -100, -200, 450, 300)),
     BLACK_METAL("Black Metal", listOf(200, 100, 150, 300, 250)),
+    DOOM_SLUDGE("Doom / Stoner", listOf(600, 400, 0, 100, 0)),
+    POWER_SYMPHONIC("Power / Symphonic", listOf(300, 0, 150, 350, 450)),
+    PROGRESSIVE("Progressive", listOf(300, 0, 0, 200, 300)),
+    METALCORE_DJENT("Metalcore / Djent", listOf(500, -200, -100, 500, 350)),
     ROCK("Rock / Hard Rock", listOf(400, 200, -100, 250, 400)),
     BASS_BOOST("Bass Boost", listOf(700, 450, 0, 0, 100)),
-    VOCAL_CLARITY("Vocals / Lyrics", listOf(-100, 100, 450, 350, 150)),
-    CUSTOM("Custom", listOf(0, 0, 0, 0, 0))
+    VOCAL_CLARITY("Vocals / Lyrics", listOf(-100, 100, 450, 350, 150), R.string.eq_preset_vocals),
+    CUSTOM("Custom", listOf(0, 0, 0, 0, 0), R.string.eq_preset_custom)
 }
 
-enum class ReplayGainMode(val displayName: String) {
-    OFF("Off"),
-    TRACK("Track"),
-    ALBUM("Album")
+enum class ReplayGainMode(@StringRes val nameRes: Int) {
+    OFF(R.string.replay_gain_off),
+    TRACK(R.string.replay_gain_track),
+    ALBUM(R.string.replay_gain_album)
 }
 
 data class AudioSettings(

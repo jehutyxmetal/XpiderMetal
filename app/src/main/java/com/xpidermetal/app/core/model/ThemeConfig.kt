@@ -3,6 +3,7 @@ package com.xpidermetal.app.core.model
 import kotlinx.serialization.Serializable
 
 enum class ThemeMode {
+    NOTHING,
     AMOLED_DYNAMIC,
     MATERIAL_YOU,
     METAL_DARK,
@@ -85,7 +86,7 @@ data class CustomThemePalette(
 }
 
 data class ThemeConfig(
-    val mode: ThemeMode = ThemeMode.AMOLED_DYNAMIC,
+    val mode: ThemeMode = ThemeMode.NOTHING,
     val darkMode: DarkModePreference = DarkModePreference.DARK,
     val customPalette: CustomThemePalette = CustomThemePalette.Presets.first(),
     val language: AppLanguage = AppLanguage.SYSTEM

@@ -6,32 +6,30 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,9 +49,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xpidermetal.app.R
 import com.xpidermetal.app.core.util.MetalQueryNormalizer
 import com.xpidermetal.app.data.lyrics.HeadlessWebScraperProvider
 import java.net.URLEncoder
@@ -61,9 +61,8 @@ import java.net.URLEncoder
 /**
  * Integrated WebView browser for fetching lyrics from any web page without official APIs
  * (Genius, Encyclopaedia Metallum, DarkLyrics, AZLyrics, custom sites, Google/DuckDuckGo):
- * - Mode 1: Automatic DOM lyrics detection button
- * - Mode 2: Tap-to-Select Block interactive DOM highlighter
- * - Mode 3: Import native Android text selection
+ * one button takes what the user selected or, without a selection, what looks like the lyrics.
+ * If nothing does, the user points at them with a tap.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,6 +100,31 @@ fun LyricsWebBrowserScreen(
     var capturedText by remember { mutableStateOf<String?>(null) }
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val focus = LocalFocusManager.current
+
+    // One page back, and out of here from the first one
+    val goBack = {
+        val webView = webViewRef
+        if (webView != null && webView.canGoBack()) webView.goBack() else onBack()
+    }
+    BackHandler(onBack = goBack)
+
+    val tapHintMsg = stringResource(R.string.browser_tap_hint)
+
+    LaunchedEffect(tapPickerActive) {
+        if (tapPickerActive) webViewRef?.evaluateJavascript(JS_ENABLE_TAP_PICKER, null)
+    }
+
+    // The search view model is shared: until the track is loaded, the query is empty or another song's
+    val isTrackReady = state.track?.id == trackId
+    var initialPageLoaded by remember(trackId) { mutableStateOf(false) }
+    LaunchedEffect(webViewRef, isTrackReady) {
+        val webView = webViewRef ?: return@LaunchedEffect
+        if (isTrackReady && !initialPageLoaded) {
+            initialPageLoaded = true
+            webView.loadUrl(initialUrl)
+        }
+    }
 
     val jsBridge = remember {
         object {
@@ -113,7 +137,8 @@ fun LyricsWebBrowserScreen(
                     capturedText = cleaned
                     tapPickerActive = false
                 } else {
-                    feedbackMsg = "No se encontró texto de letra en esa selección. Intenta 'Tocar bloque' o selecciona el texto con el dedo."
+                    feedbackMsg = tapHintMsg
+                    tapPickerActive = true
                 }
             }
         }
@@ -122,21 +147,15 @@ fun LyricsWebBrowserScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Navegador de letras") },
+                title = { Text(stringResource(R.string.browser_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    IconButton(onClick = goBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
-                    IconButton(onClick = { webViewRef?.goBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
-                    }
-                    IconButton(onClick = { webViewRef?.goForward() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Adelante")
-                    }
                     IconButton(onClick = { webViewRef?.reload() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Recargar")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.browser_reload))
                     }
                 }
             )
@@ -146,6 +165,7 @@ fun LyricsWebBrowserScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     feedbackMsg?.let { msg ->
@@ -156,72 +176,24 @@ fun LyricsWebBrowserScreen(
                             modifier = Modifier.padding(bottom = 4.dp)
                         )
                     }
-                    state.statusMessage?.let { msg ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    state.error?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(bottom = 4.dp)
-                        ) {
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (state.needsSafFolderPath != null) {
-                                TextButton(onClick = onRequestAddSafFolder) {
-                                    Text("SAF")
-                                }
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Mode 1: Auto-detect DOM
-                        Button(
-                            onClick = {
-                                feedbackMsg = null
-                                webViewRef?.evaluateJavascript(JS_AUTO_DETECT_LYRICS, null)
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Auto", maxLines = 1)
-                        }
-                        // Mode 2: Tap element to select block
-                        FilterChip(
-                            selected = tapPickerActive,
-                            onClick = {
-                                tapPickerActive = !tapPickerActive
-                                feedbackMsg = if (tapPickerActive) {
-                                    "Toca el bloque donde aparece la letra en la página…"
-                                } else {
-                                    null
-                                }
-                                webViewRef?.evaluateJavascript(
-                                    if (tapPickerActive) JS_ENABLE_TAP_PICKER else JS_DISABLE_TAP_PICKER,
-                                    null
-                                )
-                            },
-                            label = { Text("Tocar bloque", maxLines = 1) },
-                            leadingIcon = {
-                                Icon(Icons.Default.TouchApp, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
-                        )
-                        // Mode 3: Import native text selection
-                        AssistChip(
-                            onClick = {
-                                feedbackMsg = null
-                                webViewRef?.evaluateJavascript(JS_IMPORT_SELECTION, null)
-                            },
-                            label = { Text("Selección", maxLines = 1) },
-                            leadingIcon = {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
                         )
                     }
+                    Button(
+                        onClick = {
+                            feedbackMsg = null
+                            webViewRef?.evaluateJavascript(JS_TAKE_LYRICS, null)
+                        },
+                        enabled = !tapPickerActive,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) { Text(stringResource(R.string.browser_take).uppercase()) }
                 }
             }
         }
@@ -243,22 +215,18 @@ fun LyricsWebBrowserScreen(
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     singleLine = true,
-                    placeholder = { Text("URL o buscar en web…") },
+                    placeholder = { Text(stringResource(R.string.browser_url_hint)) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(
+                        onGo = {
+                            focus.clearFocus()
+                            val trimmed = urlInput.trim()
+                            val isUrl = trimmed.startsWith("http://") || trimmed.startsWith("https://")
+                            webViewRef?.loadUrl(if (isUrl) trimmed else "https://duckduckgo.com/?q=${URLEncoder.encode(trimmed, "UTF-8")}")
+                        }
+                    ),
                     modifier = Modifier.weight(1f)
                 )
-                Button(
-                    onClick = {
-                        val trimmed = urlInput.trim()
-                        val target = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-                            trimmed
-                        } else {
-                            "https://duckduckgo.com/?q=${URLEncoder.encode(trimmed, "UTF-8")}"
-                        }
-                        webViewRef?.loadUrl(target)
-                    }
-                ) {
-                    Text("Ir")
-                }
             }
 
             // Quick shortcuts: DuckDuckGo, Google, Genius, Metal-Archives, DarkLyrics, AZLyrics + Custom sites
@@ -308,6 +276,7 @@ fun LyricsWebBrowserScreen(
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 if (!url.isNullOrBlank()) urlInput = url
                                 tapPickerActive = false
+                                feedbackMsg = null
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
@@ -315,9 +284,12 @@ fun LyricsWebBrowserScreen(
                                 loadProgress = newProgress
                             }
                         }
-                        loadUrl(initialUrl)
                         webViewRef = this
                     }
+                },
+                onRelease = { webView ->
+                    webViewRef = null
+                    webView.destroy()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -331,7 +303,7 @@ fun LyricsWebBrowserScreen(
         var editable by remember(raw) { mutableStateOf(raw) }
         AlertDialog(
             onDismissRequest = { capturedText = null },
-            title = { Text("Letra extraída de la web") },
+            title = { Text(stringResource(R.string.browser_extracted)) },
             text = {
                 Column(
                     modifier = Modifier
@@ -350,33 +322,30 @@ fun LyricsWebBrowserScreen(
                 Button(
                     onClick = {
                         capturedText = null
-                        viewModel.requestSaveContent(editable)
+                        viewModel.use(editable)
                     },
                     enabled = editable.isNotBlank()
                 ) {
-                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Guardar")
+                    Text(stringResource(R.string.lyrics_use).uppercase())
                 }
             },
             dismissButton = {
-                TextButton(onClick = { capturedText = null }) { Text("Descartar") }
+                TextButton(onClick = { capturedText = null }) { Text(stringResource(R.string.discard).uppercase()) }
             }
         )
     }
 
-    if (state.pendingSaveContent != null) {
-        SaveTargetDialog(
-            formatLabel = state.track?.format?.displayLabel ?: "Audio",
-            onDismiss = viewModel::cancelPendingSave,
-            onSelectTarget = viewModel::confirmSave
-        )
-    }
+    LyricsUseDialogs(state, viewModel, onRequestAddSafFolder)
 }
 
-private const val JS_AUTO_DETECT_LYRICS = """
+private const val JS_TAKE_LYRICS = """
 (function() {
   try {
+    var selected = window.getSelection ? window.getSelection().toString().trim() : '';
+    if (selected.length >= 20) {
+      XpiderBridge.onLyricsExtracted(selected);
+      return;
+    }
     var selectors = [
       '[data-lyrics-container="true"]',
       '.lyrics',
@@ -441,21 +410,5 @@ private const val JS_ENABLE_TAP_PICKER = """
     }
   };
   document.addEventListener('click', window.__xpiderPickerHandler, true);
-})();
-"""
-
-private const val JS_DISABLE_TAP_PICKER = """
-(function() {
-  if (window.__xpiderPickerHandler) {
-    document.removeEventListener('click', window.__xpiderPickerHandler, true);
-    window.__xpiderPickerHandler = null;
-  }
-})();
-"""
-
-private const val JS_IMPORT_SELECTION = """
-(function() {
-  var sel = window.getSelection ? window.getSelection().toString() : '';
-  XpiderBridge.onLyricsExtracted(sel || '');
 })();
 """

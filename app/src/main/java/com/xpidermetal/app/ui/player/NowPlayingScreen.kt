@@ -1,17 +1,27 @@
 package com.xpidermetal.app.ui.player
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -28,69 +37,147 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.xpidermetal.app.R
-import com.xpidermetal.app.core.util.DurationFormatter
+import com.xpidermetal.app.core.model.BackgroundEffect
+import com.xpidermetal.app.core.model.BackgroundSettings
+import com.xpidermetal.app.core.model.FrameStyle
+import com.xpidermetal.app.core.model.LyricsSourceType
+import com.xpidermetal.app.core.model.Track
+import com.xpidermetal.app.core.model.VisualizerSettings
+import com.xpidermetal.app.core.util.LyricsCue
+import com.xpidermetal.app.core.util.LyricsCues
 import com.xpidermetal.app.ui.components.FormatBadge
+import com.xpidermetal.app.ui.components.JellyfinBadge
 import com.xpidermetal.app.ui.components.LyricsStatusBadge
+import com.xpidermetal.app.ui.components.SleepTimerSheet
+import com.xpidermetal.app.ui.components.SongTitle
 import com.xpidermetal.app.ui.components.TrackArtwork
-import com.xpidermetal.app.ui.lyrics.SaveTargetDialog
+import com.xpidermetal.app.ui.components.sleepTimerLabel
+import com.xpidermetal.app.ui.lyrics.LyricsCorner
+import com.xpidermetal.app.ui.lyrics.LyricsFontSheet
+import com.xpidermetal.app.ui.lyrics.LyricsSavingDialogs
 import com.xpidermetal.app.ui.lyrics.SyncedLyricsViewer
+import com.xpidermetal.app.ui.theme.LocalXpiderTokens
+import com.xpidermetal.app.ui.theme.NothingDarkScheme
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
     viewModel: NowPlayingViewModel,
-    onBack: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenLyricsSearch: (Long) -> Unit,
-    onOpenLyricsBrowser: (Long) -> Unit,
-    onOpenLyricsEditor: (Long) -> Unit
+    onOpenLyricsEditor: (Long) -> Unit,
+    onOpenTrackInfo: (Long) -> Unit,
+    onOpenSleep: () -> Unit,
+    onUploadLyrics: (Track) -> Unit,
+    onDownloadSong: (Track) -> Unit,
+    onRequestAddSafFolder: () -> Unit,
+    /** Set when coming back from saving lyrics somewhere else. */
+    savedLyricsMessage: String? = null,
+    onSavedLyricsShown: () -> Unit = {}
 ) {
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimerManager.state.collectAsStateWithLifecycle()
     val activeLyrics by viewModel.activeLyrics.collectAsStateWithLifecycle()
-    val pendingOffsetSave by viewModel.pendingOffsetSaveContent.collectAsStateWithLifecycle()
-    val offsetSaveMessage by viewModel.offsetSaveMessage.collectAsStateWithLifecycle()
+    val serverLyrics by viewModel.serverLyrics.collectAsStateWithLifecycle()
+    val canUploadLyrics by viewModel.canUploadLyrics.collectAsStateWithLifecycle()
+    val translation by viewModel.translation.collectAsStateWithLifecycle()
+    val lyricsSaving by viewModel.saving.collectAsStateWithLifecycle()
+    val lyricsMessage by viewModel.lyricsMessage.collectAsStateWithLifecycle()
 
     var showQueue by remember { mutableStateOf(false) }
-    var showSleepDialog by remember { mutableStateOf(false) }
-    var showLyricsPane by remember { mutableStateOf(false) }
-    var scrubbingPosition by remember { mutableStateOf<Float?>(null) }
+    var showSleepTimer by remember { mutableStateOf(false) }
+    var showOptions by remember { mutableStateOf(false) }
+    var showLyricsFont by remember { mutableStateOf(false) }
+    val lyricsFont by viewModel.lyricsFont.collectAsStateWithLifecycle()
+    var showLyricsPane by rememberSaveable { mutableStateOf(false) }
+    var isLyricsMaximized by rememberSaveable { mutableStateOf(false) }
+
+    var lyricsToDelete by remember { mutableStateOf<Track?>(null) }
+
+    val background by viewModel.background.collectAsStateWithLifecycle()
+    val visualizer by viewModel.visualizer.collectAsStateWithLifecycle()
+    val deletion by viewModel.deletion.collectAsStateWithLifecycle()
+    val progressEffect by viewModel.progressEffect.collectAsStateWithLifecycle()
 
     val track = playback.currentTrack
+    // New lyrics are loaded once the times are saved, and that closes it
+    var showTiming by remember(track?.id, activeLyrics?.rawText) { mutableStateOf(false) }
+
+    // Only when it opens: a player that is closed from the notification stays closed
+    LaunchedEffect(Unit) {
+        if (track == null) viewModel.playerController.showLast()
+    }
+
+    BackHandler(enabled = showLyricsPane) { if (isLyricsMaximized) isLyricsMaximized = false else showLyricsPane = false }
+
+    LaunchedEffect(savedLyricsMessage) {
+        if (savedLyricsMessage != null) {
+            showLyricsPane = true
+            viewModel.onLyricsSaved(savedLyricsMessage)
+            onSavedLyricsShown()
+        }
+    }
+
+    DisposableEffect(showLyricsPane) {
+        viewModel.setShowingLyrics(showLyricsPane)
+        onDispose { viewModel.setShowingLyrics(false) }
+    }
 
     LaunchedEffect(showLyricsPane, track?.id) {
         if (showLyricsPane) {
@@ -98,234 +185,328 @@ fun NowPlayingScreen(
         }
     }
 
-    val backgroundBrush = Brush.verticalGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-            MaterialTheme.colorScheme.background
-        )
-    )
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        background?.let { PlayerBackground(track?.albumArtUri, it) }
+    }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Cerrar")
-                    }
-                },
-                title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = stringResource(R.string.now_playing),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (sleepTimer.isActive) {
+    // The solid color is always dark, also in a light theme
+    val needsLightText = background?.effect == BackgroundEffect.COLOR && MaterialTheme.colorScheme.background.luminance() > 0.5f
+    if (needsLightText) LightSystemBarIcons()
+    MaterialTheme(if (needsLightText) NothingDarkScheme else MaterialTheme.colorScheme) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            topBar = {
+                if (!isLyricsMaximized) TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    title = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = if (sleepTimer.endOfTrack) {
-                                    "Fin de pista"
-                                } else {
-                                    "Timer ${DurationFormatter.formatMs(sleepTimer.remainingMs)}"
-                                },
+                                text = stringResource(R.string.now_playing).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            sleepTimerLabel(sleepTimer)?.let { label ->
+                                Text(
+                                    text = stringResource(R.string.timer_remaining, label).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LocalXpiderTokens.current.signal
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        // Only in the server: one that is also on the phone plays from there
+                        if (track != null && track.isRemote && track.isStreamed) {
+                            IconButton(onClick = { onDownloadSong(track) }) {
+                                Icon(Icons.Outlined.DownloadForOffline, contentDescription = stringResource(R.string.download_song))
+                            }
+                        }
+                        IconButton(onClick = { showLyricsPane = !showLyricsPane }) {
+                            Icon(
+                                imageVector = Icons.Default.Lyrics,
+                                contentDescription = stringResource(R.string.lyrics),
+                                tint = if (showLyricsPane) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
-                },
-                actions = {
-                    if (track != null) {
-                        IconButton(onClick = { onOpenLyricsEditor(track.id) }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Editar / sincronizar letra")
-                        }
-                        IconButton(onClick = { onOpenLyricsSearch(track.id) }) {
-                            Icon(Icons.Default.Search, contentDescription = "Descargar letra")
-                        }
-                    }
-                    IconButton(onClick = { showLyricsPane = !showLyricsPane }) {
-                        Icon(
-                            imageVector = Icons.Default.Lyrics,
-                            contentDescription = "Letras",
-                            tint = if (showLyricsPane) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(backgroundBrush)
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (track == null) {
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text("Selecciona una canción de tu biblioteca", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                return@Scaffold
+                )
             }
-
-            if (showLyricsPane) {
-                offsetSaveMessage?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = if (isLyricsMaximized) 8.dp else 24.dp, vertical = if (isLyricsMaximized) 4.dp else 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (track == null) {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.nothing_playing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    return@Scaffold
                 }
-                SyncedLyricsViewer(
-                    track = track,
-                    parsedLyrics = activeLyrics,
-                    positionMs = playback.positionMs,
-                    onSeekTo = viewModel.playerController::seekTo,
-                    onOpenSearch = { onOpenLyricsSearch(track.id) },
-                    onOpenBrowser = { onOpenLyricsBrowser(track.id) },
-                    onOpenEditor = { onOpenLyricsEditor(track.id) },
-                    onSaveAdjustedLyrics = viewModel::requestSaveOffsetLyrics,
+
+                // Shared by both sides, so that it goes on while the card turns
+                val frameStyle = visualizer?.frame ?: FrameStyle.PLAIN
+                val frame = rememberCoverFrame(
+                    track.albumArtUri, viewModel.spectrum, playback.isPlaying, frameStyle, isShown = !isLyricsMaximized
+                )
+                FlipCard(
+                    flipped = showLyricsPane,
+                    onFlip = {
+                        // The cover needs the controls that the big lyrics hide
+                        isLyricsMaximized = false
+                        showLyricsPane = !showLyricsPane
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(vertical = 6.dp)
+                        .padding(bottom = if (isLyricsMaximized) 0.dp else 16.dp),
+                    front = {
+                        CoverArt(
+                            albumArtUri = track.albumArtUri,
+                            frame = frame,
+                            frameStyle = frameStyle,
+                            onClick = { showLyricsPane = true }
+                        ) {
+                            visualizer?.takeIf { it.isEnabled }?.let {
+                                CoverVisualizer(viewModel.spectrum, it, playback.isPlaying, Modifier.matchParentSize())
+                            }
+                        }
+                    },
+                    back = {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                if (isLyricsMaximized) {
+                                    IconButton(onClick = viewModel.playerController::playPause) {
+                                        Icon(
+                                            imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = stringResource(if (playback.isPlaying) R.string.pause else R.string.play)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        SongTitle(track, MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = track.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                } else {
+                                    TextButton(onClick = { showLyricsPane = false }) {
+                                        Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.show_cover).uppercase())
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                if (activeLyrics != null) {
+                                    val isTranslating = translation != LyricsTranslation.Off
+                                    IconButton(onClick = viewModel::toggleTranslation) {
+                                        Icon(
+                                            Icons.Outlined.Translate,
+                                            contentDescription = stringResource(
+                                                if (isTranslating) R.string.translation_hide else R.string.translate_to_spanish
+                                            ),
+                                            tint = if (isTranslating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                if (activeLyrics != null || isLyricsMaximized) {
+                                    IconButton(onClick = { isLyricsMaximized = !isLyricsMaximized }) {
+                                        Icon(
+                                            imageVector = if (isLyricsMaximized) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                                            contentDescription = stringResource(if (isLyricsMaximized) R.string.lyrics_minimize else R.string.lyrics_maximize)
+                                        )
+                                    }
+                                }
+                                activeLyrics?.let { lyrics ->
+                                    LyricsMenu(
+                                        // Lyrics are saved next to the file
+                                        onSearch = { onOpenLyricsSearch(track.id) }.takeIf { !track.isRemote },
+                                        onEdit = { onOpenLyricsEditor(track.id) }.takeIf { !track.isRemote },
+                                        onAdjustTiming = { showTiming = true }.takeIf { !track.isRemote && lyrics.isSynced },
+                                        onChooseFont = { showLyricsFont = true },
+                                        // Those of a song that is on the phone and also in the server
+                                        onUpload = { onUploadLyrics(track) }.takeIf {
+                                            canUploadLyrics && !track.isRemote && track.isInJellyfin && track.lyricsStatus.hasAnyLyrics
+                                        },
+                                        onDelete = { lyricsToDelete = track }.takeIf {
+                                            !track.isRemote && lyrics.source != LyricsSourceType.JELLYFIN
+                                        }
+                                    )
+                                }
+                            }
+                            translationStatus(translation)?.let { status ->
+                                Text(
+                                    text = status,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                            }
+                            lyricsMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                            }
+                            SyncedLyricsViewer(
+                                track = track,
+                                parsedLyrics = activeLyrics,
+                                serverLyrics = serverLyrics,
+                                onRetry = viewModel::reloadCurrentLyrics,
+                                positionMs = viewModel.playerController.positionMs,
+                                exactPositionMs = viewModel.playerController::currentPositionMs,
+                                onSeekTo = viewModel.playerController::seekTo,
+                                onOpenSearch = { onOpenLyricsSearch(track.id) },
+                                onOpenEditor = { onOpenLyricsEditor(track.id) },
+                                isTimingShown = showTiming,
+                                onCloseTiming = { showTiming = false },
+                                onSaveTiming = viewModel::saveTiming,
+                                canUpload = canUploadLyrics,
+                                isLarge = isLyricsMaximized,
+                                font = lyricsFont,
+                                translation = (translation as? LyricsTranslation.Ready)?.takeIf { it.lyrics === activeLyrics }?.lines,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .then(
+                                        if (isLyricsMaximized) Modifier else Modifier
+                                            .drawBehind {
+                                                drawHollowFrame(frame, frameStyle, frameStyle.width.toPx(), LyricsCorner.toPx())
+                                            }
+                                            .padding(frameStyle.width)
+                                    )
+                            )
+                        }
+                    }
                 )
-            } else {
-                Spacer(Modifier.height(8.dp))
-                TrackArtwork(
-                    uri = track.albumArtUri,
-                    size = 300.dp,
-                    cornerRadius = 18.dp,
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .aspectRatio(1f)
-                )
-                Spacer(Modifier.weight(1f))
-            }
 
-            // Track info + badges
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${track.artist} — ${track.album}",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 6.dp)
-                    ) {
-                        FormatBadge(format = track.format)
-                        LyricsStatusBadge(status = track.lyricsStatus)
+                if (isLyricsMaximized) return@Scaffold
+
+                // Track info + badges
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${track.artist} · ${track.album}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 6.dp)
+                        ) {
+                            FormatBadge(format = track.format)
+                            if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
+                            JellyfinBadge(track)
+                        }
+                    }
+                    IconButton(onClick = { viewModel.toggleFavorite(track) }) {
+                        Icon(
+                            imageVector = if (track.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = stringResource(R.string.favorite),
+                            tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-                IconButton(onClick = { viewModel.toggleFavorite(track) }) {
-                    Icon(
-                        imageVector = if (track.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Favorito",
-                        tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
 
-            // Seek slider
-            val totalMs = playback.durationMs.coerceAtLeast(1L)
-            val sliderVal = scrubbingPosition ?: playback.positionMs.toFloat().coerceIn(0f, totalMs.toFloat())
-            Slider(
-                value = sliderVal,
-                onValueChange = { scrubbingPosition = it },
-                onValueChangeFinished = {
-                    scrubbingPosition?.let { viewModel.playerController.seekTo(it.toLong()) }
-                    scrubbingPosition = null
-                },
-                valueRange = 0f..totalMs.toFloat(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(DurationFormatter.formatMs(sliderVal.toLong()), style = MaterialTheme.typography.labelSmall)
-                Text(DurationFormatter.formatMs(totalMs), style = MaterialTheme.typography.labelSmall)
-            }
+                PlaybackProgressBar(
+                    trackId = track.id,
+                    positionMs = viewModel.playerController.positionMs,
+                    durationMs = playback.durationMs,
+                    isPlaying = playback.isPlaying,
+                    effect = progressEffect,
+                    onSeekTo = viewModel.playerController::seekTo
+                )
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
 
-            // Transport controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = viewModel.playerController::toggleShuffle) {
-                    Icon(
-                        imageVector = Icons.Default.Shuffle,
-                        contentDescription = "Aleatorio",
-                        tint = if (playback.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = viewModel.playerController::skipPrevious) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Anterior", modifier = Modifier.size(36.dp))
-                }
-                FilledIconButton(
-                    onClick = viewModel.playerController::playPause,
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
+                // Transport controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (playback.isPlaying) "Pausar" else "Reproducir",
-                        modifier = Modifier.size(36.dp)
-                    )
+                    IconButton(onClick = viewModel.playerController::toggleShuffle) {
+                        Icon(
+                            imageVector = Icons.Default.Shuffle,
+                            contentDescription = stringResource(R.string.shuffle),
+                            tint = if (playback.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = viewModel.playerController::skipPrevious, enabled = playback.hasPrevious) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = stringResource(R.string.previous), modifier = Modifier.size(36.dp))
+                    }
+                    FilledIconButton(
+                        onClick = viewModel.playerController::playPause,
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (playback.isPlaying) stringResource(R.string.pause) else stringResource(R.string.play),
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                    IconButton(onClick = viewModel.playerController::skipNext, enabled = playback.hasNext) {
+                        Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.next), modifier = Modifier.size(36.dp))
+                    }
+                    IconButton(onClick = viewModel.playerController::cycleRepeatMode) {
+                        Icon(
+                            imageVector = if (playback.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                            contentDescription = stringResource(R.string.repeat),
+                            tint = if (playback.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                IconButton(onClick = viewModel.playerController::skipNext) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Siguiente", modifier = Modifier.size(36.dp))
-                }
-                IconButton(onClick = viewModel.playerController::cycleRepeatMode) {
-                    Icon(
-                        imageVector = if (playback.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                        contentDescription = "Repetir",
-                        tint = if (playback.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
 
-            Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(14.dp))
 
-            // Bottom utility row: Queue, Equalizer, Sleep Timer
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                IconButton(onClick = { showQueue = true }) {
-                    Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Cola")
-                }
-                IconButton(onClick = onOpenEqualizer) {
-                    Icon(Icons.Default.Equalizer, contentDescription = "Ecualizador")
-                }
-                IconButton(onClick = { showSleepDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Default.Timer,
-                        contentDescription = "Temporizador",
-                        tint = if (sleepTimer.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
+                // Bottom utility row: Queue, Sleep timer, Equalizer, Track info, Options
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    IconButton(onClick = { showQueue = true }) {
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(R.string.queue))
+                    }
+                    IconButton(onClick = { if (sleepTimer.isActive) onOpenSleep() else showSleepTimer = true }) {
+                        Icon(
+                            Icons.Outlined.Bedtime,
+                            contentDescription = stringResource(R.string.sleep_timer),
+                            tint = if (sleepTimer.isActive) LocalXpiderTokens.current.signal else LocalContentColor.current
+                        )
+                    }
+                    IconButton(onClick = onOpenEqualizer) {
+                        Icon(Icons.Default.Equalizer, contentDescription = stringResource(R.string.nav_equalizer))
+                    }
+                    IconButton(onClick = { onOpenTrackInfo(track.id) }) {
+                        Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.track_info))
+                    }
+                    IconButton(onClick = { showOptions = true }) {
+                        Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.player_options))
+                    }
                 }
             }
         }
@@ -334,6 +515,8 @@ fun NowPlayingScreen(
     if (showQueue) {
         QueueSheet(
             queue = playback.queue,
+            playOrder = playback.playOrder,
+            isShuffled = playback.shuffleEnabled,
             currentIndex = playback.currentIndex,
             onDismiss = { showQueue = false },
             onSelectIndex = {
@@ -345,56 +528,220 @@ fun NowPlayingScreen(
         )
     }
 
-    if (showSleepDialog) {
-        AlertDialog(
-            onDismissRequest = { showSleepDialog = false },
-            title = { Text(stringResource(R.string.sleep_timer)) },
-            text = {
-                Column {
-                    listOf(15, 30, 45, 60).forEach { mins ->
-                        TextButton(
-                            onClick = {
-                                viewModel.sleepTimerManager.startMinutes(mins)
-                                showSleepDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("$mins minutos", modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            viewModel.sleepTimerManager.startEndOfTrack()
-                            showSleepDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.sleep_timer_end_of_track), modifier = Modifier.fillMaxWidth())
-                    }
-                    if (sleepTimer.isActive) {
-                        TextButton(
-                            onClick = {
-                                viewModel.sleepTimerManager.cancel()
-                                showSleepDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.sleep_timer_off), color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
+    if (showSleepTimer) {
+        SleepTimerSheet(
+            manager = viewModel.sleepTimerManager,
+            onStarted = {
+                showSleepTimer = false
+                onOpenSleep()
+            },
+            onDismiss = { showSleepTimer = false }
+        )
+    }
+
+    if (showOptions) {
+        PlayerOptionsSheet(
+            effect = progressEffect,
+            isPlaying = playback.isPlaying,
+            onSelectEffect = viewModel::setProgressEffect,
+            visualizer = visualizer ?: VisualizerSettings(),
+            onChangeVisualizer = viewModel::setVisualizer,
+            albumArtUri = track?.albumArtUri,
+            background = background ?: BackgroundSettings(),
+            onChangeBackground = viewModel::setBackground,
+            onDeleteSong = track?.takeIf { !it.isStreamed }?.let { song ->
+                {
+                    showOptions = false
+                    viewModel.askToDelete(song)
                 }
             },
+            onDismiss = { showOptions = false }
+        )
+    }
+
+    if (showLyricsFont) {
+        // In the song's own words, where there are any
+        val sample = activeLyrics?.lines?.firstOrNull { LyricsCues.of(it.text) == LyricsCue.VOICE }?.text
+        LyricsFontSheet(
+            selected = lyricsFont,
+            sample = sample ?: stringResource(R.string.lyrics_font_sample),
+            onSelect = viewModel::setLyricsFont,
+            onDismiss = { showLyricsFont = false }
+        )
+    }
+
+    deletion?.let {
+        DeleteSongDialog(
+            state = it,
+            onConfirm = viewModel::confirmDeletion,
+            onConsent = viewModel::onDeletionConsent,
+            onDismiss = viewModel::cancelDeletion
+        )
+    }
+
+    lyricsToDelete?.let { song ->
+        AlertDialog(
+            onDismissRequest = { lyricsToDelete = null },
+            title = { Text(stringResource(R.string.lyrics_delete_title)) },
+            text = { Text(stringResource(R.string.lyrics_delete_desc, song.title)) },
             confirmButton = {
-                TextButton(onClick = { showSleepDialog = false }) { Text("Cerrar") }
+                TextButton(
+                    onClick = {
+                        lyricsToDelete = null
+                        viewModel.deleteLyrics(song)
+                    }
+                ) { Text(stringResource(R.string.delete).uppercase(), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { lyricsToDelete = null }) { Text(stringResource(R.string.cancel).uppercase()) }
             }
         )
     }
 
-    if (pendingOffsetSave != null) {
-        SaveTargetDialog(
-            formatLabel = track?.format?.displayLabel ?: "Audio",
-            onDismiss = viewModel::cancelSaveOffsetLyrics,
-            onSelectTarget = viewModel::confirmSaveOffsetLyrics
-        )
+    LyricsSavingDialogs(lyricsSaving, track?.title.orEmpty(), onAllowFolder = onRequestAddSafFolder, onCancel = viewModel::cancelSaving)
+}
+
+/** All that is done with the lyrics now and then, in words. What is null doesn't apply to them. */
+@Composable
+private fun LyricsMenu(
+    onSearch: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    onAdjustTiming: (() -> Unit)?,
+    onChooseFont: () -> Unit,
+    onUpload: (() -> Unit)?,
+    onDelete: (() -> Unit)?
+) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { isOpen = true }) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.lyrics_options))
+        }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            listOf(
+                R.string.lyrics_adjust_timing to onAdjustTiming,
+                R.string.lyrics_edit_or_sync to onEdit,
+                R.string.lyrics_search_other to onSearch,
+                R.string.lyrics_font to onChooseFont,
+                R.string.lyrics_upload_action to onUpload,
+                R.string.lyrics_delete to onDelete
+            ).forEach { (label, action) ->
+                if (action != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(label),
+                                color = if (label == R.string.lyrics_delete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        onClick = {
+                            isOpen = false
+                            action()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun translationStatus(translation: LyricsTranslation): String? = when (translation) {
+    LyricsTranslation.Off -> null
+    is LyricsTranslation.Working ->
+        stringResource(if (translation.isDownloading) R.string.translation_downloading else R.string.translation_working)
+    is LyricsTranslation.Ready -> translation.from
+        ?.let { stringResource(R.string.translation_credit_from, languageName(it)) }
+        ?: stringResource(R.string.translation_credit)
+    LyricsTranslation.AlreadySpanish -> stringResource(R.string.translation_already_spanish)
+    is LyricsTranslation.NotSupported -> stringResource(R.string.translation_not_supported, languageName(translation.language))
+    LyricsTranslation.NeedsDownload -> stringResource(R.string.translation_needs_download)
+    LyricsTranslation.Failed -> stringResource(R.string.translation_failed)
+}
+
+@Composable
+private fun languageName(code: String): String =
+    Locale.forLanguageTag(code).getDisplayLanguage(LocalConfiguration.current.locales[0])
+
+/** Turns around its vertical axis, also with the finger; only the side that faces the user exists at any moment. */
+@Composable
+private fun FlipCard(
+    flipped: Boolean,
+    onFlip: () -> Unit,
+    front: @Composable () -> Unit,
+    back: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    val turn = tween<Float>(durationMillis = 400, easing = FastOutSlowInEasing)
+    val rotation = remember { Animatable(if (flipped) 180f else 0f) }
+    val showsBack by remember { derivedStateOf { cos(Math.toRadians(rotation.value.toDouble())) < 0 } }
+    var width by remember { mutableIntStateOf(1) }
+    var dragStart by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(flipped) {
+        rotation.animateTo(restingAngle(rotation.value, flipped), turn)
+        rotation.snapTo(if (flipped) 180f else 0f)
+    }
+    Box(
+        modifier = modifier
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .draggable(
+                state = rememberDraggableState { delta ->
+                    scope.launch {
+                        rotation.snapTo((rotation.value + delta / width * 180f).coerceIn(dragStart - 170f, dragStart + 170f))
+                    }
+                },
+                orientation = Orientation.Horizontal,
+                onDragStarted = { dragStart = restingAngle(rotation.value, flipped) },
+                onDragStopped = { velocity ->
+                    val turned = rotation.value - dragStart
+                    val isFlick = abs(velocity) > width && velocity * turned > 0
+                    if (abs(turned) > 60f || isFlick) onFlip() else rotation.animateTo(dragStart, turn)
+                }
+            )
+            .graphicsLayer {
+                // The back starts mirrored, so it is turned the other half to be readable
+                rotationY = if (showsBack) rotation.value - 180f else rotation.value
+                cameraDistance = 16f * density
+            }
+    ) {
+        if (showsBack) back() else front()
+    }
+}
+
+/** The nearest angle that shows the wanted side: the front at 0 and each full turn, and the back half a turn away. */
+internal fun restingAngle(rotation: Float, flipped: Boolean): Float {
+    val side = if (flipped) 180f else 0f
+    return ((rotation - side) / 360f).roundToInt() * 360f + side
+}
+
+/** The largest framed square that fits, centered between the bar above and the title below. */
+@Composable
+private fun CoverArt(
+    albumArtUri: String?,
+    frame: CoverFrame,
+    frameStyle: FrameStyle,
+    onClick: () -> Unit,
+    overlay: @Composable BoxScope.() -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(minOf(maxWidth, maxHeight))
+                .drawBehind { drawCoverFrame(frame, frameStyle, frameStyle.width.toPx(), corner = 10.dp.toPx()) }
+                .padding(frameStyle.width)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = stringResource(R.string.show_lyrics), onClick = onClick)
+        ) {
+            TrackArtwork(
+                uri = albumArtUri,
+                size = 300.dp,
+                cornerRadius = 0.dp,
+                // Scanned covers often have a thin dark edge, which looked like a gap next to the frame
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.03f)
+            )
+            overlay()
+        }
     }
 }
