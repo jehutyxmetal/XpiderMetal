@@ -25,10 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
@@ -81,6 +83,8 @@ import com.xpidermetal.app.ui.library.LibraryDrillDown
 import com.xpidermetal.app.ui.library.LibraryTarget
 import com.xpidermetal.app.ui.library.PermissionGate
 import com.xpidermetal.app.ui.library.totalDuration
+import com.xpidermetal.app.ui.mood.icon
+import com.xpidermetal.app.ui.mood.label
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
 @Composable
@@ -92,6 +96,9 @@ fun HomeScreen(
     onOpenSleep: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenStats: () -> Unit,
+    onOpenMix: () -> Unit,
+    onOpenMood: () -> Unit,
+    onOpenMerge: () -> Unit,
     onOpenLibrary: (LibraryTarget) -> Unit
 ) {
     if (!hasAudioPermission) {
@@ -101,6 +108,7 @@ fun HomeScreen(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimerManager.state.collectAsStateWithLifecycle()
+    val mood by viewModel.mood.collectAsStateWithLifecycle()
     val eqPreset by viewModel.activeEqPreset.collectAsStateWithLifecycle()
     var showSurprise by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
@@ -164,6 +172,36 @@ fun HomeScreen(
             )
         }
 
+        SectionLabel(stringResource(R.string.home_modes))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = tokens.spaceMd)
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(tokens.spaceSm)
+        ) {
+            ModeCard(
+                icon = Icons.Outlined.GraphicEq,
+                title = stringResource(R.string.mix_title),
+                detail = stringResource(R.string.mix_card_desc),
+                onClick = onOpenMix
+            )
+            ModeCard(
+                icon = mood?.mood.icon,
+                title = stringResource(R.string.mood_title),
+                detail = stringResource(R.string.mood_current, stringResource(mood?.mood.label)),
+                note = stringResource(R.string.ai_badge).takeIf { mood?.source?.usesAi == true },
+                onClick = onOpenMood
+            )
+        }
+
+        SectionLabel(stringResource(R.string.home_tools))
+        OptionRow(
+            icon = Icons.AutoMirrored.Outlined.CallMerge,
+            title = stringResource(R.string.merge_title),
+            detail = stringResource(R.string.merge_desc),
+            onClick = onOpenMerge
+        )
         OptionRow(
             icon = Icons.Outlined.BarChart,
             title = stringResource(R.string.stats_title),
@@ -352,6 +390,33 @@ private fun RowScope.ActionCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.ModeCard(icon: ImageVector, title: String, detail: String, onClick: () -> Unit, note: String? = null) {
+    val tokens = LocalXpiderTokens.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(tokens.radiusCard),
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+    ) {
+        Column(modifier = Modifier.padding(tokens.spaceMd)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.weight(1f))
+                if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(tokens.spaceSm))
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }

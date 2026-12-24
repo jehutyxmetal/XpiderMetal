@@ -171,11 +171,7 @@ fun SettingsSectionScreen(
                 SettingsSection.FOLDERS -> FolderSettings(viewModel, onRequestFileAccess, onRequestAddSafFolder)
                 SettingsSection.JELLYFIN -> JellyfinSettings()
                 SettingsSection.LYRICS -> LyricsSettingsContent(viewModel)
-                SettingsSection.AI_SYNC -> {
-                    AiSyncSettingsContent(viewModel)
-                    GroupLabel(stringResource(R.string.settings_models), Modifier.padding(top = 16.dp))
-                    LocalModelSettings(viewModel)
-                }
+                SettingsSection.AI_SYNC -> AiSettingsContent(viewModel)
                 SettingsSection.ABOUT -> AboutContent()
             }
         }

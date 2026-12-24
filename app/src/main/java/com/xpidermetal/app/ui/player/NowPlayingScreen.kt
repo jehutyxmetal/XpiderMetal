@@ -132,6 +132,7 @@ fun NowPlayingScreen(
     onSavedLyricsShown: () -> Unit = {}
 ) {
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
+    val isMix by viewModel.mixMode.isOn.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimerManager.state.collectAsStateWithLifecycle()
     val activeLyrics by viewModel.activeLyrics.collectAsStateWithLifecycle()
     val serverLyrics by viewModel.serverLyrics.collectAsStateWithLifecycle()
@@ -206,6 +207,13 @@ fun NowPlayingScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (isMix && track != null) {
+                                Text(
+                                    text = stringResource(R.string.mix_on).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                             sleepTimerLabel(sleepTimer)?.let { label ->
                                 Text(
                                     text = stringResource(R.string.timer_remaining, label).uppercase(),
@@ -541,6 +549,8 @@ fun NowPlayingScreen(
 
     if (showOptions) {
         PlayerOptionsSheet(
+            isMix = isMix,
+            onChangeMix = viewModel.mixMode::set,
             effect = progressEffect,
             isPlaying = playback.isPlaying,
             onSelectEffect = viewModel::setProgressEffect,

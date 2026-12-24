@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         JellyfinCatalogEntity::class,
         PlayStatEntity::class,
         FavoriteAlbumEntity::class,
-        FavoriteArtistEntity::class
+        FavoriteArtistEntity::class,
+        TrackAnalysisEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -29,6 +30,7 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun jellyfinDao(): JellyfinDao
     abstract fun playStatsDao(): PlayStatsDao
     abstract fun collectionFavoritesDao(): CollectionFavoritesDao
+    abstract fun trackAnalysisDao(): TrackAnalysisDao
 
     companion object {
         /** Every schema change needs a migration here: there is no destructive fallback on purpose. */
@@ -95,6 +97,17 @@ abstract class XpiderDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE tracks ADD COLUMN tagYear INTEGER")
                     // Reads the files of the phone again, now for their names
                     db.execSQL("UPDATE tracks SET tagsReadModifiedSec = -1 WHERE id > 0")
+                }
+            },
+            object : Migration(6, 7) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS track_analysis (trackId INTEGER NOT NULL, durationMs INTEGER NOT NULL, " +
+                            "bpm REAL, energy REAL, brightness REAL NOT NULL, audibleStartMs INTEGER NOT NULL, " +
+                            "audibleEndMs INTEGER NOT NULL, introBpm REAL, introBeatMs REAL NOT NULL, " +
+                            "introConfidence REAL NOT NULL, outroBpm REAL, outroBeatMs REAL NOT NULL, " +
+                            "outroConfidence REAL NOT NULL, PRIMARY KEY(trackId))"
+                    )
                 }
             }
         )

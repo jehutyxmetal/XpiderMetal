@@ -6,6 +6,7 @@ import com.xpidermetal.app.R
 enum class AiSyncEngine(@StringRes val nameRes: Int, @StringRes val subtitleRes: Int) {
     GEMINI_AUDIO(R.string.engine_gemini, R.string.engine_gemini_desc),
     OPENAI_WHISPER(R.string.engine_openai, R.string.engine_openai_desc),
+    OLLAMA(R.string.engine_ollama, R.string.engine_ollama_desc),
     WHISPERX_SERVER(R.string.engine_whisperx, R.string.engine_whisperx_desc),
     LOCAL_ON_DEVICE(R.string.engine_local, R.string.engine_local_desc)
 }
@@ -44,6 +45,10 @@ data class AiSyncSettings(
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-2.5-flash",
     val openAiApiKey: String = "",
+    val ollamaUrl: String = "",
+    /** One that can listen. */
+    val ollamaLyricsModel: String = "",
+    val ollamaMoodModel: String = "",
     val whisperXServerUrl: String = "",
     val whisperXAuthToken: String = "",
     val generateEnhancedWordTimings: Boolean = true
@@ -52,7 +57,14 @@ data class AiSyncSettings(
     val isReady: Boolean get() = when (preferredEngine) {
         AiSyncEngine.GEMINI_AUDIO -> geminiApiKey.isNotBlank()
         AiSyncEngine.OPENAI_WHISPER -> openAiApiKey.isNotBlank()
+        AiSyncEngine.OLLAMA -> ollamaUrl.isNotBlank() && ollamaLyricsModel.isNotBlank()
         AiSyncEngine.WHISPERX_SERVER -> whisperXServerUrl.isNotBlank()
         AiSyncEngine.LOCAL_ON_DEVICE -> true
+    }
+
+    fun isReadyFor(source: MoodSource): Boolean = when (source) {
+        MoodSource.PHONE -> true
+        MoodSource.GEMINI -> geminiApiKey.isNotBlank()
+        MoodSource.OLLAMA -> ollamaUrl.isNotBlank() && ollamaMoodModel.isNotBlank()
     }
 }

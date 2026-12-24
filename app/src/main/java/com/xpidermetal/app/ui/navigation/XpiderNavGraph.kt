@@ -82,6 +82,9 @@ import com.xpidermetal.app.ui.tags.TagEditorViewModel
 import com.xpidermetal.app.ui.upload.SongUploadDialog
 import com.xpidermetal.app.ui.upload.SongUploadViewModel
 import com.xpidermetal.app.ui.lyrics.LyricsWebBrowserScreen
+import com.xpidermetal.app.ui.merge.MergeScreen
+import com.xpidermetal.app.ui.mix.MixScreen
+import com.xpidermetal.app.ui.mood.MoodScreen
 import com.xpidermetal.app.ui.player.NowPlayingScreen
 import com.xpidermetal.app.ui.player.NowPlayingViewModel
 import com.xpidermetal.app.ui.settings.SettingsScreen
@@ -105,6 +108,9 @@ object Routes {
     const val MEMBER_INFO = "member_info/{bandId}?name={name}&url={url}"
     const val ALBUM_INFO = "album_info/{bandId}?name={name}&url={url}"
     const val STATS = "stats"
+    const val MIX = "mix"
+    const val MOOD = "mood"
+    const val MERGE = "merge"
     const val TAG_EDITOR = "tag_editor/{trackId}"
     const val SLEEP = "sleep"
     const val LYRICS_SEARCH = "lyrics_search/{trackId}"
@@ -240,6 +246,9 @@ fun XpiderNavGraph(
                         onOpenSleep = openSleep,
                         onOpenEqualizer = openEqualizer,
                         onOpenStats = { navController.navigate(Routes.STATS) { launchSingleTop = true } },
+                        onOpenMix = { navController.navigate(Routes.MIX) { launchSingleTop = true } },
+                        onOpenMood = { navController.navigate(Routes.MOOD) { launchSingleTop = true } },
+                        onOpenMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } },
                         onOpenLibrary = openInLibrary
                     )
                 }
@@ -385,6 +394,19 @@ fun XpiderNavGraph(
                         onOpenNowPlaying = openNowPlaying,
                         onOpenArtist = openArtist
                     )
+                }
+                composable(Routes.MIX) {
+                    MixScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() }, onOpenNowPlaying = openNowPlaying)
+                }
+                composable(Routes.MOOD) {
+                    MoodScreen(
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() },
+                        onOpenNowPlaying = openNowPlaying
+                    )
+                }
+                composable(Routes.MERGE) {
+                    MergeScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() })
                 }
                 composable(Routes.SLEEP) {
                     val vm: SleepViewModel = hiltViewModel()

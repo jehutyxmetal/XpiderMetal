@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tune
@@ -95,6 +96,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val historyDay by viewModel.historyDay.collectAsStateWithLifecycle()
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
 
     val playAndOpen = { tracks: List<Track>, index: Int ->
@@ -145,7 +147,7 @@ fun LibraryScreen(
             if (selectedIds.isNotEmpty()) {
                 val shown = if (activeDrill != null) state.drillDownTracks else when (state.selectedTab) {
                     LibraryTab.FAVORITES -> state.favorites
-                    LibraryTab.HISTORY -> state.recentHistory
+                    LibraryTab.HISTORY -> state.historyTracks
                     else -> state.tracks
                 }
                 // Without those that a filter hides
@@ -241,7 +243,7 @@ fun LibraryScreen(
                     summary = {
                         val shownTracks = when (state.selectedTab) {
                             LibraryTab.FAVORITES -> state.sectionTracks()
-                            LibraryTab.HISTORY -> state.recentHistory
+                            LibraryTab.HISTORY -> state.historyTracks
                             else -> state.tracks
                         }
                         CountSummary(
@@ -328,6 +330,16 @@ fun LibraryScreen(
                 } else {
                     emptyList()
                 }
+                if ((activeDrill is LibraryDrillDown.AlbumDetail || activeDrill is LibraryDrillDown.PlaylistDetail) &&
+                    state.drillDownTracks.size > 1
+                ) {
+                    IconButton(onClick = {
+                        viewModel.playMix(state.drillDownTracks)
+                        onOpenNowPlaying()
+                    }) {
+                        Icon(Icons.Outlined.GraphicEq, contentDescription = stringResource(R.string.mix_play_as_mix))
+                    }
+                }
                 if (inServer.isNotEmpty()) {
                     TextButton(onClick = { onDownloadSongs(inServer) }) {
                         Icon(Icons.Outlined.DownloadForOffline, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -335,7 +347,7 @@ fun LibraryScreen(
                         Text(stringResource(R.string.download_action).uppercase(), style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (activeDrill == null && state.selectedTab == LibraryTab.HISTORY && state.recentHistory.isNotEmpty()) {
+                if (activeDrill == null && state.selectedTab == LibraryTab.HISTORY && !historyDay?.daysWithSongs.isNullOrEmpty()) {
                     TextButton(onClick = viewModel::clearHistory) { Text(stringResource(R.string.clear_history)) }
                 }
                 if (activeDrill == null && state.selectedTab == LibraryTab.FOLDERS && state.folders.isNotEmpty()) {
@@ -465,7 +477,14 @@ fun LibraryScreen(
                         else -> artistList(state.favoriteArtists)
                     }
 
-                    LibraryTab.HISTORY -> trackList(state.recentHistory, null)
+                    LibraryTab.HISTORY -> {
+                        historyDay?.let { HistoryDayHeader(it, viewModel::showHistoryOf) }
+                        if (historyDay?.tracks?.isEmpty() == true) {
+                            EmptyMessage(R.string.history_empty_day)
+                        } else {
+                            trackList(state.historyTracks, null)
+                        }
+                    }
                 }
             }
         }
@@ -620,7 +639,7 @@ private val FavoriteKind.tab: LibraryTab
     }
 
 @Composable
-private fun SelectableChip(isSelected: Boolean, label: String, onClick: () -> Unit) {
+internal fun SelectableChip(isSelected: Boolean, label: String, onClick: () -> Unit) {
     FilterChip(
         selected = isSelected,
         onClick = onClick,

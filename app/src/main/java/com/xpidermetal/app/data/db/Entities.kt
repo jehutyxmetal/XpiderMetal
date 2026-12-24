@@ -161,6 +161,25 @@ data class PlayStatEntity(
     val lastPlayedAtMs: Long
 )
 
+/** What was measured of a song, see [com.xpidermetal.app.core.audio.SongFeatures]. Without [energy] it could not be read. */
+@Entity(tableName = "track_analysis")
+data class TrackAnalysisEntity(
+    @PrimaryKey val trackId: Long,
+    /** Of the song that was measured: with another one it is no longer the same file. */
+    val durationMs: Long,
+    val bpm: Float?,
+    val energy: Float?,
+    val brightness: Float,
+    val audibleStartMs: Long,
+    val audibleEndMs: Long,
+    val introBpm: Float?,
+    val introBeatMs: Float,
+    val introConfidence: Float,
+    val outroBpm: Float?,
+    val outroBeatMs: Float,
+    val outroConfidence: Float
+)
+
 /** The id of an album can change when its files move, so its name also identifies it. */
 @Entity(tableName = "favorite_albums")
 data class FavoriteAlbumEntity(

@@ -87,6 +87,10 @@
             android:name=".data.download.SongDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".data.merge.SongMergeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- The covers of the lists in the car. Only Android Auto is let in, see CarCovers -->
         <provider
             android:name=".player.CarCoverProvider"

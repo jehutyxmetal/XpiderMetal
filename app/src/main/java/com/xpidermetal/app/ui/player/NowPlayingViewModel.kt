@@ -26,6 +26,7 @@ import com.xpidermetal.app.data.translate.MeteredDownloadException
 import com.xpidermetal.app.data.translate.TextTranslator
 import com.xpidermetal.app.data.translate.TranslationException
 import com.xpidermetal.app.player.AudioSpectrum
+import com.xpidermetal.app.player.MixMode
 import com.xpidermetal.app.player.PlayerController
 import com.xpidermetal.app.player.SleepTimerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -87,6 +88,7 @@ class NowPlayingViewModel @Inject constructor(
     private val songDeleter: SongDeleter,
     private val saver: LyricsSaver,
     val spectrum: AudioSpectrum,
+    val mixMode: MixMode,
     private val strings: AppStrings
 ) : ViewModel() {
 

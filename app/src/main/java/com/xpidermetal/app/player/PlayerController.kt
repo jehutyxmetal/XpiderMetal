@@ -64,6 +64,7 @@ class PlayerController @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val streaming: JellyfinStreaming,
     private val lastQueueStore: LastQueueStore,
+    private val mixMode: MixMode,
     private val strings: AppStrings
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -273,8 +274,16 @@ class PlayerController @Inject constructor(
         whenReady(tracks, tracks[startIndex.coerceIn(tracks.indices)]) { play(tracks, startIndex) }
     }
 
-    private fun play(tracks: List<Track>, startIndex: Int) {
+    /** In order, each song going into the next one. */
+    fun playMix(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        controller?.shuffleModeEnabled = false
+        whenReady(tracks, tracks.first()) { play(tracks, 0, isMix = true) }
+    }
+
+    private fun play(tracks: List<Track>, startIndex: Int, isMix: Boolean = false) {
         val mc = controller ?: return
+        if (isMix) mixMode.requestForNextQueue()
         val items = tracks.map(AutoMediaTree::trackToMediaItem)
         val safeIndex = startIndex.coerceIn(0, items.lastIndex)
         mc.setMediaItems(items, safeIndex, 0L)

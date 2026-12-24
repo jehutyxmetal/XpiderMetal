@@ -21,9 +21,14 @@ Reproductor de música local y descargador/sincronizador avanzado de letras para
   * Descarga por canción o por álbum, con el destino (`.lrc`, incrustar o ambos) elegido una vez en Ajustes.
 * **Visor karaoke y Editor de letras:** auto-scroll, resaltado palabra por palabra **Enhanced LRC (`<mm:ss.xx>`)**, tocar línea para saltar, ajuste del tiempo mientras suena, y un editor para sincronizar en automático o a mano, con una marca en la barra por cada línea. En el reproductor se pasa de la portada a las letras deslizando.
 * **Autosincronización con IA:**
-  * **Nube / Servidor propio:** Gemini Audio API (alineación forzada multimodal), OpenAI Whisper API y servidor propio WhisperX.
+  * **Nube / Servidor propio:** Gemini Audio API (alineación forzada multimodal), OpenAI Whisper API, **Ollama** (con un modelo que acepte audio, como `gemma4:e2b`) y servidor propio WhisperX. En Ajustes se elige el modo y solo aparece lo que ese necesita.
   * **On-Device (Offline):** descarga bajo demanda de modelos cuantizados ONNX (**ONNX Runtime Android**) + alineación forzada por envolvente vocal.
 * **Temas personalizables:** AMOLED + colores dinámicos de carátula, Material You, Oscuro Metálico Fijo y creador de paletas personalizadas (con tokens aislados en `ui/theme/DesignTokens.kt`).
+* **Modos y herramientas**:
+  * **Mix Mode**: tus canciones como un set de DJ, con fundido de 3 a 12 s y tempo ajustado cuando dos canciones se parecen.
+  * **Mood Mode**: detecta el mood de tus últimas 30 canciones y crea una playlist. Puede estimarlo en el teléfono (género y sonido, sin IA generativa) o con IA: **Gemini** o tu propio servidor **Ollama**, que reciben títulos, artistas y géneros solo si lo aceptas.
+  * **Unir canciones**: varias canciones en un solo archivo M4A, con fundido a compás, volumen igualado, recorte de cada canción y la opción de escuchar cada unión antes de crear el archivo.
+  * **Historial con calendario**: las canciones y el mood de cada día.
 
 ## Descargar APK compilado (GitHub Actions)
 

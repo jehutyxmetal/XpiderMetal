@@ -27,6 +27,7 @@ import com.xpidermetal.app.data.jellyfin.JellyfinLinks
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.core.util.CollectionFavorites
 import com.xpidermetal.app.core.util.FolderVisibility
+import com.xpidermetal.app.core.util.ListeningDays
 import com.xpidermetal.app.core.util.ListeningStats
 import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.scanner.ScanResult
@@ -42,6 +43,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -99,6 +102,18 @@ class LibraryRepository @Inject constructor(
 
     val recentHistory: Flow<List<Track>> =
         historyDao.observeRecentTracks(limit = 100).fromKnownTracks().withoutRemovedFolders()
+
+    /** The songs of each day in which something that is still in the library was heard. */
+    val historyByDay: Flow<Map<LocalDate, List<Track>>> = combine(
+        historyDao.observeAll().conflate(),
+        knownTracks,
+        settingsRepository.removedFolders
+    ) { plays, known, removed ->
+        val byId = known.filter { it.isRemote || it.folderPath !in removed }.associateBy { it.id }
+        ListeningDays.of(plays.map { it.trackId to it.playedAtMs }, ZoneId.systemDefault())
+            .mapValues { (_, ids) -> ids.mapNotNull(byId::get) }
+            .filterValues { it.isNotEmpty() }
+    }.flowOn(Dispatchers.Default)
 
     val collectionFavorites: Flow<CollectionFavorites> = combine(
         collectionFavoritesDao.observeAlbums(),
@@ -280,6 +295,14 @@ class LibraryRepository @Inject constructor(
 
     suspend fun createPlaylist(name: String): Long =
         playlistDao.insertPlaylist(PlaylistEntity(name = name.trim()))
+
+    /** With the songs in that order. The name gets a number if there is another one with it. Returns the name. */
+    suspend fun createPlaylist(name: String, tracks: List<Track>): String {
+        val taken = playlists.first().mapTo(HashSet()) { it.name.lowercase() }
+        val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.first { it.lowercase() !in taken }
+        playlistDao.createPlaylist(free, tracks.map { it.id })
+        return free
+    }
 
     suspend fun deletePlaylist(playlistId: Long) {
         playlistDao.deletePlaylist(playlistId)

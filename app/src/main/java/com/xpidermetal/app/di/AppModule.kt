@@ -8,6 +8,7 @@ import com.xpidermetal.app.data.db.JellyfinDao
 import com.xpidermetal.app.data.db.PlayStatsDao
 import com.xpidermetal.app.data.db.PlaylistDao
 import com.xpidermetal.app.data.db.SafFolderDao
+import com.xpidermetal.app.data.db.TrackAnalysisDao
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.db.XpiderDatabase
 import dagger.Module
@@ -52,6 +53,9 @@ object AppModule {
 
     @Provides
     fun provideCollectionFavoritesDao(db: XpiderDatabase): CollectionFavoritesDao = db.collectionFavoritesDao()
+
+    @Provides
+    fun provideTrackAnalysisDao(db: XpiderDatabase): TrackAnalysisDao = db.trackAnalysisDao()
 
     @Provides
     @Singleton

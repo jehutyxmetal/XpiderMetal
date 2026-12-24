@@ -73,6 +73,8 @@ import kotlin.math.sin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlayerOptionsSheet(
+    isMix: Boolean,
+    onChangeMix: (Boolean) -> Unit,
     effect: ProgressEffect,
     isPlaying: Boolean,
     onSelectEffect: (ProgressEffect) -> Unit,
@@ -95,6 +97,8 @@ internal fun PlayerOptionsSheet(
                 .navigationBarsPadding()
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
         ) {
+            SwitchRow(R.string.mix_title, isMix, onChangeMix)
+            Spacer(Modifier.height(16.dp))
             SectionTitle(R.string.player_background)
             StylePicker(BackgroundEffect.entries, background.effect, BackgroundEffect::label, {
                 onChangeBackground(background.copy(effect = it))

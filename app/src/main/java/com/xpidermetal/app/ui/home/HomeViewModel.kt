@@ -9,7 +9,9 @@ import com.xpidermetal.app.core.model.SurpriseEra
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
+import com.xpidermetal.app.data.repository.DetectedMood
 import com.xpidermetal.app.data.repository.LibraryRepository
+import com.xpidermetal.app.data.repository.MoodRepository
 import com.xpidermetal.app.player.PlayerController
 import com.xpidermetal.app.player.SleepTimerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -46,6 +48,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     libraryRepository: LibraryRepository,
     settingsRepository: AppSettingsRepository,
+    moodRepository: MoodRepository,
     val playerController: PlayerController,
     val sleepTimerManager: SleepTimerManager
 ) : ViewModel() {
@@ -88,6 +91,10 @@ class HomeViewModel @Inject constructor(
     /** The preset in use, or null while the equalizer is off. */
     val activeEqPreset: StateFlow<EqPreset?> = settingsRepository.audioSettings
         .map { settings -> settings.eqPreset.takeIf { settings.eqEnabled } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Null while there is nothing to know it from. */
+    val mood: StateFlow<DetectedMood?> = moodRepository.current
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun surprise(era: SurpriseEra) {

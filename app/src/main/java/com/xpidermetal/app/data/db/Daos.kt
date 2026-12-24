@@ -155,6 +155,7 @@ interface TrackDao {
         movePlaylistEntries(oldId, newId)
         moveHistory(oldId, newId)
         moveStats(oldId, newId)
+        moveAnalysis(oldId, newId)
         deleteTracksByIds(listOf(oldId))
     }
 
@@ -166,6 +167,9 @@ interface TrackDao {
 
     @Query("UPDATE OR IGNORE play_stats SET trackId = :newId WHERE trackId = :oldId")
     suspend fun moveStats(oldId: Long, newId: Long)
+
+    @Query("UPDATE OR IGNORE track_analysis SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveAnalysis(oldId: Long, newId: Long)
 
     @Query("UPDATE tracks SET isFavorite = :favorite WHERE id = :trackId")
     suspend fun setFavorite(trackId: Long, favorite: Boolean)
@@ -224,6 +228,13 @@ interface PlaylistDao {
         val nextPos = getMaxPosition(playlistId) + 1
         insertCrossRef(PlaylistTrackCrossRef(playlistId, trackId, nextPos))
     }
+
+    @Transaction
+    suspend fun createPlaylist(name: String, trackIds: List<Long>): Long {
+        val playlistId = insertPlaylist(PlaylistEntity(name = name))
+        trackIds.distinct().forEachIndexed { index, trackId -> insertCrossRef(PlaylistTrackCrossRef(playlistId, trackId, index)) }
+        return playlistId
+    }
 }
 
 @Dao
@@ -241,6 +252,9 @@ interface HistoryDao {
         """
     )
     fun observeRecentTracks(limit: Int = 100): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM playback_history")
+    fun observeAll(): Flow<List<HistoryEntity>>
 
     @Query("SELECT DISTINCT trackId FROM playback_history WHERE playedAtMs >= :sinceMs")
     suspend fun getTrackIdsPlayedSince(sinceMs: Long): List<Long>
@@ -267,6 +281,18 @@ interface PlayStatsDao {
     suspend fun countPlay(trackId: Long, nowMs: Long) {
         if (increment(trackId, nowMs) == 0) insert(PlayStatEntity(trackId, 1, nowMs))
     }
+}
+
+@Dao
+interface TrackAnalysisDao {
+    @Query("SELECT * FROM track_analysis")
+    fun observeAll(): Flow<List<TrackAnalysisEntity>>
+
+    @Query("SELECT * FROM track_analysis WHERE trackId = :trackId")
+    suspend fun get(trackId: Long): TrackAnalysisEntity?
+
+    @Upsert
+    suspend fun save(analysis: TrackAnalysisEntity)
 }
 
 /** Favorite songs are in `tracks`; albums and artists have no table of their own. */

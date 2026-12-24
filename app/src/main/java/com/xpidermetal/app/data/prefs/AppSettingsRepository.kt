@@ -26,6 +26,8 @@ import com.xpidermetal.app.core.model.LibraryTabs
 import com.xpidermetal.app.core.model.LyricsFont
 import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.LyricsSettings
+import com.xpidermetal.app.core.model.MixSettings
+import com.xpidermetal.app.core.model.MoodSource
 import com.xpidermetal.app.core.model.ProgressEffect
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.model.ScraperSiteConfig
@@ -38,6 +40,7 @@ import com.xpidermetal.app.core.model.FrameStyle
 import com.xpidermetal.app.core.model.VisualizerSettings
 import com.xpidermetal.app.core.model.VisualizerStyle
 import com.xpidermetal.app.core.util.FileNamePattern
+import com.xpidermetal.app.core.util.Mood
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -107,6 +110,12 @@ class AppSettingsRepository @Inject constructor(
         val REPLAY_GAIN_FALLBACK = floatPreferencesKey("replay_gain_fallback")
         val GAPLESS_ENABLED = booleanPreferencesKey("gapless_enabled")
 
+        val MIX_FADE = intPreferencesKey("mix_fade_seconds")
+        val MIX_MATCH_TEMPO = booleanPreferencesKey("mix_match_tempo")
+        val MOOD_SOURCE = stringPreferencesKey("mood_source")
+        val AI_MOOD_ACCEPTED = stringSetPreferencesKey("ai_moods_accepted")
+        val ANALYZE_LIBRARY = booleanPreferencesKey("analyze_library")
+
         // Phase 2: Lyrics sources, SYLT, and scraper sites (API keys are in SecretStore)
         val LYRICS_SAVE_TARGET = stringPreferencesKey("lyrics_save_target")
         val WRITE_ID3_SYLT = booleanPreferencesKey("write_id3_sylt")
@@ -116,6 +125,9 @@ class AppSettingsRepository @Inject constructor(
         // Phase 4: AI Auto-Sync (On-device ONNX + Gemini / OpenAI Whisper / WhisperX)
         val AI_ENGINE = stringPreferencesKey("ai_sync_engine")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
+        val OLLAMA_URL = stringPreferencesKey("ollama_url")
+        val OLLAMA_LYRICS_MODEL = stringPreferencesKey("ollama_lyrics_model")
+        val OLLAMA_MOOD_MODEL = stringPreferencesKey("ollama_mood_model")
         val WHISPERX_URL = stringPreferencesKey("whisperx_server_url")
         val AI_ENHANCED_WORDS = booleanPreferencesKey("ai_generate_enhanced_words")
     }
@@ -330,6 +342,60 @@ class AppSettingsRepository @Inject constructor(
         )
     }
 
+    val mixSettings: Flow<MixSettings> = context.settingsDataStore.data
+        .map { prefs ->
+            val default = MixSettings()
+            MixSettings(
+                fadeSeconds = (prefs[Keys.MIX_FADE] ?: default.fadeSeconds).coerceIn(MixSettings.FADES),
+                matchesTempo = prefs[Keys.MIX_MATCH_TEMPO] ?: default.matchesTempo
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setMixSettings(settings: MixSettings) {
+        context.settingsDataStore.edit {
+            it[Keys.MIX_FADE] = settings.fadeSeconds
+            it[Keys.MIX_MATCH_TEMPO] = settings.matchesTempo
+        }
+    }
+
+    val moodSource: Flow<MoodSource> = context.settingsDataStore.data
+        .map { prefs -> MoodSource.entries.find { it.name == prefs[Keys.MOOD_SOURCE] } ?: MoodSource.PHONE }
+        .distinctUntilChanged()
+
+    suspend fun setMoodSource(source: MoodSource) {
+        context.settingsDataStore.edit { it[Keys.MOOD_SOURCE] = source.name }
+    }
+
+    /** Each AI has its own. */
+    fun lastAiMood(source: MoodSource): Flow<Mood?> = context.settingsDataStore.data
+        .map { prefs -> Mood.entries.find { it.name == prefs[lastAiMoodKey(source)] } }
+        .distinctUntilChanged()
+
+    suspend fun setLastAiMood(source: MoodSource, mood: Mood) {
+        context.settingsDataStore.edit { it[lastAiMoodKey(source)] = mood.name }
+    }
+
+    private fun lastAiMoodKey(source: MoodSource) = stringPreferencesKey("last_ai_mood_${source.name}")
+
+    /** Those of which the user knows that they are AI and what is sent to them. */
+    val acceptedAiMoods: Flow<Set<MoodSource>> = context.settingsDataStore.data
+        .map { prefs -> prefs[Keys.AI_MOOD_ACCEPTED].orEmpty().mapNotNullTo(HashSet()) { name -> MoodSource.entries.find { it.name == name } } }
+        .distinctUntilChanged()
+
+    suspend fun acceptAiMood(source: MoodSource) {
+        context.settingsDataStore.edit { it[Keys.AI_MOOD_ACCEPTED] = it[Keys.AI_MOOD_ACCEPTED].orEmpty() + source.name }
+    }
+
+    /** Whether the whole library has to be measured, once the user has asked for a mood that needs it. */
+    val analyzesLibrary: Flow<Boolean> = context.settingsDataStore.data
+        .map { it[Keys.ANALYZE_LIBRARY] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setAnalyzesLibrary(isOn: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ANALYZE_LIBRARY] = isOn }
+    }
+
     val lyricsSettings: Flow<LyricsSettings> = combine(
         context.settingsDataStore.data,
         secretStore.secrets
@@ -362,6 +428,9 @@ class AppSettingsRepository @Inject constructor(
             geminiApiKey = secrets[Secret.GEMINI_API_KEY].orEmpty(),
             geminiModel = prefs[Keys.GEMINI_MODEL]?.takeIf { it.isNotBlank() } ?: "gemini-2.5-flash",
             openAiApiKey = secrets[Secret.OPENAI_API_KEY].orEmpty(),
+            ollamaUrl = prefs[Keys.OLLAMA_URL].orEmpty(),
+            ollamaLyricsModel = prefs[Keys.OLLAMA_LYRICS_MODEL].orEmpty(),
+            ollamaMoodModel = prefs[Keys.OLLAMA_MOOD_MODEL].orEmpty(),
             whisperXServerUrl = prefs[Keys.WHISPERX_URL].orEmpty(),
             whisperXAuthToken = secrets[Secret.WHISPERX_AUTH_TOKEN].orEmpty(),
             generateEnhancedWordTimings = prefs[Keys.AI_ENHANCED_WORDS] ?: true
@@ -463,6 +532,18 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setOpenAiApiKey(key: String) {
         secretStore.set(Secret.OPENAI_API_KEY, key)
+    }
+
+    suspend fun setOllamaUrl(url: String) {
+        context.settingsDataStore.edit { it[Keys.OLLAMA_URL] = url.trim() }
+    }
+
+    suspend fun setOllamaLyricsModel(model: String) {
+        context.settingsDataStore.edit { it[Keys.OLLAMA_LYRICS_MODEL] = model }
+    }
+
+    suspend fun setOllamaMoodModel(model: String) {
+        context.settingsDataStore.edit { it[Keys.OLLAMA_MOOD_MODEL] = model }
     }
 
     suspend fun setWhisperXServerUrl(url: String) {
