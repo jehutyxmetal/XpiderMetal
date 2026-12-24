@@ -241,7 +241,11 @@ fun LyricsEditorScreen(
         )
     }
     if (state.isAiSyncing) {
-        AiSyncDialog(engine = state.aiEngine?.let { stringResource(it.nameRes) }.orEmpty(), onCancel = viewModel::cancelAiSync)
+        AiSyncDialog(
+            engine = state.aiEngine?.let { stringResource(it.nameRes) }.orEmpty(),
+            onBackground = { if (viewModel.leaveAiSyncInBackground()) onBack() },
+            onCancel = viewModel::cancelAiSync
+        )
     }
     LyricsSavingDialogs(saving, state.track?.title.orEmpty(), onAllowFolder = onRequestAddSafFolder, onCancel = viewModel::cancelSave)
 }

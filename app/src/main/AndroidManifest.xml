@@ -54,6 +54,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:theme="@style/Theme.XpiderMetal">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -88,7 +89,19 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service
+            android:name=".data.youtube.YouTubeDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".data.merge.SongMergeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".data.tasks.TaskQueueService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".data.mood.MoodDetectionService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <!-- The covers of the lists in the car. Only Android Auto is let in, see CarCovers -->

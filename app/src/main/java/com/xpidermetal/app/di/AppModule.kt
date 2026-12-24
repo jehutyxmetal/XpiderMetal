@@ -8,6 +8,7 @@ import com.xpidermetal.app.data.db.JellyfinDao
 import com.xpidermetal.app.data.db.PlayStatsDao
 import com.xpidermetal.app.data.db.PlaylistDao
 import com.xpidermetal.app.data.db.SafFolderDao
+import com.xpidermetal.app.data.db.SleepDao
 import com.xpidermetal.app.data.db.TrackAnalysisDao
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.db.XpiderDatabase
@@ -56,6 +57,9 @@ object AppModule {
 
     @Provides
     fun provideTrackAnalysisDao(db: XpiderDatabase): TrackAnalysisDao = db.trackAnalysisDao()
+
+    @Provides
+    fun provideSleepDao(db: XpiderDatabase): SleepDao = db.sleepDao()
 
     @Provides
     @Singleton

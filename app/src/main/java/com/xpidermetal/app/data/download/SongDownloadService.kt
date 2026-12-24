@@ -48,16 +48,15 @@ class SongDownloadService : LifecycleService() {
                     if (state?.step == SongDownloadStep.RUNNING) {
                         notifications.notify(RUNNING_ID, running(state))
                     } else {
-                        finish(state)
+                        finish()
                     }
                 }
         }
         return START_NOT_STICKY
     }
 
-    private fun finish(state: SongDownloadState?) {
+    private fun finish() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        if (state != null && state.isHidden) notifications.notify(DONE_ID, done(state))
         stopSelf()
     }
 
@@ -80,10 +79,6 @@ class SongDownloadService : LifecycleService() {
         )
         .build()
 
-    private fun done(state: SongDownloadState): Notification = base(
-        strings.get(R.string.download_finished, state.downloaded, state.rows.size)
-    ).setContentText(state.error).setAutoCancel(true).build()
-
     private fun base(title: String) = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(android.R.drawable.stat_sys_download)
         .setContentTitle(title)
@@ -101,6 +96,5 @@ class SongDownloadService : LifecycleService() {
         private const val ACTION_STOP = "com.xpidermetal.app.STOP_DOWNLOAD"
         private const val CHANNEL = "downloads"
         private const val RUNNING_ID = 43
-        private const val DONE_ID = 44
     }
 }

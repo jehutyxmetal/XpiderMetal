@@ -78,7 +78,7 @@ object MoodAnalyzer {
     }
 
     /** At the beginning of a word, so that "rap" is not in "therapy". */
-    private fun hasWord(text: String, word: String): Boolean {
+    internal fun hasWord(text: String, word: String): Boolean {
         var index = text.indexOf(word)
         while (index >= 0) {
             if (index == 0 || !text[index - 1].isLetter()) return true

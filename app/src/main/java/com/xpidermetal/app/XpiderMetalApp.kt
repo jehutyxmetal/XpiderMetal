@@ -7,6 +7,7 @@ import com.xpidermetal.app.data.audio.SongAnalysisRepository
 import com.xpidermetal.app.data.jellyfin.JellyfinHttp
 import com.xpidermetal.app.data.scanner.LibraryWatcher
 import com.xpidermetal.app.data.tags.AudioFileWriter
+import com.xpidermetal.app.data.tasks.BackgroundTasks
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
     @Inject lateinit var audioFileWriter: AudioFileWriter
     @Inject lateinit var libraryWatcher: Lazy<LibraryWatcher>
     @Inject lateinit var songAnalysis: Lazy<SongAnalysisRepository>
+    @Inject lateinit var backgroundTasks: Lazy<BackgroundTasks>
     @Inject lateinit var jellyfinHttp: Lazy<JellyfinHttp>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -33,6 +35,7 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
         super.onCreate()
         appScope.launch { runCatching { audioFileWriter.recoverInterrupted() } }
         appScope.launch { libraryWatcher.get().watch() }
+        appScope.launch { backgroundTasks.get().watch() }
         appScope.launch { songAnalysis.get().analyzeLibraryWhenWanted() }
     }
 }

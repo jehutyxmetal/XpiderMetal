@@ -16,8 +16,8 @@ android {
         applicationId = "com.xpidermetal.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 26
+        versionName = "0.4.22"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -39,7 +39,8 @@ android {
             "JAUDIOTAGGER" to libs.versions.jaudiotagger,
             "ONNXRUNTIME" to libs.versions.onnxruntime,
             "JSCH" to libs.versions.jsch,
-            "BOUNCYCASTLE" to libs.versions.bouncycastle
+            "BOUNCYCASTLE" to libs.versions.bouncycastle,
+            "YOUTUBEDL" to libs.versions.youtubedlAndroid
         ).forEach { (name, version) ->
             buildConfigField("String", "VERSION_$name", "\"${version.get()}\"")
         }
@@ -87,6 +88,8 @@ android {
     }
 
     packaging {
+        // yt-dlp runs its own Python, and Android only lets run programs that are unpacked with the app
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/versions/*/OSGI-INF/MANIFEST.MF"
@@ -153,6 +156,8 @@ dependencies {
     implementation(libs.jsch)
     // JSch needs it for Ed25519, the usual kind of SSH key, and for the newer key exchanges
     implementation(libs.bouncycastle)
+    // yt-dlp with its Python. GPL 3.0
+    implementation(libs.youtubedl.android)
     // On the phone, without sending the text anywhere
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.language.id)

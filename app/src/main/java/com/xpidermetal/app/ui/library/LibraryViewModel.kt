@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.library
 
+import com.xpidermetal.app.core.model.ShuffleMethod
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,9 @@ import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
 import com.xpidermetal.app.core.model.FavoriteKind
 import com.xpidermetal.app.core.model.FolderItem
+import com.xpidermetal.app.core.audio.AutoEqualizer
+import com.xpidermetal.app.core.audio.EqRecommendation
+import com.xpidermetal.app.core.model.EqPreset
 import com.xpidermetal.app.core.model.Genre
 import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTab
@@ -35,9 +39,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+/** Enough to know how a genre sounds, without waiting much. */
+private const val SONGS_TO_RECOMMEND = 8
 
 data class HistoryDay(
     val day: LocalDate,
@@ -147,8 +155,32 @@ class LibraryViewModel @Inject constructor(
     sftpRepository: SftpRepository,
     val playerController: PlayerController,
     private val manualScan: ManualScan,
-    songAnalysis: SongAnalysisRepository
+    private val songAnalysis: SongAnalysisRepository
 ) : ViewModel() {
+
+    val genreEqualizers: StateFlow<Map<String, EqPreset>> = settingsRepository.genreEqualizers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val isAutoEq: StateFlow<Boolean> = settingsRepository.audioSettings.map { it.isAuto }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setAutoEq(isOn: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoEq(isOn) }
+    }
+
+    /** @param preset null to leave it to the automatic one */
+    fun setGenreEqualizer(genre: String, preset: EqPreset?) {
+        viewModelScope.launch { settingsRepository.setGenreEqualizer(genre, preset) }
+    }
+
+    /** With some songs of the genre, and more of those that are already measured. Null if nothing is known of it. */
+    suspend fun recommendEqualizer(genre: String): EqRecommendation? {
+        val songs = libraryRepository.getAllTracksOnce().filter { it.genre == genre }
+        val known = songAnalysis.features.first()
+        val measured = songs.mapNotNull { known[it.id] }
+        val others = songs.filter { it.id !in known }.take((SONGS_TO_RECOMMEND - measured.size).coerceAtLeast(0))
+        return AutoEqualizer.recommend(genre, measured + songAnalysis.quickFeaturesOf(others).values)
+    }
 
     val canUploadSongs: StateFlow<Boolean> = sftpRepository.canUpload
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -348,6 +380,17 @@ class LibraryViewModel @Inject constructor(
             }
         }
         if (isHidden) settingsRepository.setLibrarySource(LibrarySource.ALL)
+    }
+
+    val shuffleMethod: StateFlow<ShuffleMethod> = settingsRepository.shuffleMethod
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShuffleMethod.ROUNDS)
+
+    /** Shuffles the section in that way, which is also the one of the next times. */
+    fun shuffleSection(method: ShuffleMethod, onStarted: () -> Unit) {
+        viewModelScope.launch {
+            settingsRepository.setShuffleMethod(method)
+            playSection(isShuffled = true, onStarted)
+        }
     }
 
     /** Plays everything that the section shows. */

@@ -39,19 +39,14 @@ class SongMergeService : LifecycleService() {
         watcher?.cancel()
         watcher = lifecycleScope.launch {
             manager.state.collect { state ->
-                if (state is SongMergeState.Running) notifications.notify(RUNNING_ID, running(state)) else finish(state)
+                if (state is SongMergeState.Running) notifications.notify(RUNNING_ID, running(state)) else finish()
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun finish(state: SongMergeState?) {
+    private fun finish() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        when (state) {
-            is SongMergeState.Done -> notifications.notify(DONE_ID, done(strings.get(R.string.merge_done), state.path))
-            is SongMergeState.Failed -> notifications.notify(DONE_ID, done(strings.get(R.string.merge_failed), state.message))
-            else -> Unit
-        }
         stopSelf()
     }
 
@@ -68,8 +63,6 @@ class SongMergeService : LifecycleService() {
         )
         .build()
 
-    private fun done(title: String, text: String): Notification = base(title).setContentText(text).setAutoCancel(true).build()
-
     private fun base(title: String) = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(title)
@@ -83,6 +76,5 @@ class SongMergeService : LifecycleService() {
         const val ACTION_STOP = "com.xpidermetal.app.STOP_MERGE"
         const val CHANNEL = "merge"
         const val RUNNING_ID = 45
-        const val DONE_ID = 46
     }
 }

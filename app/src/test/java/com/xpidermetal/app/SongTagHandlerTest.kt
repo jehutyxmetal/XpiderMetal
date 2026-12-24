@@ -6,6 +6,7 @@ import com.xpidermetal.app.data.lyrics.TagNames
 import com.xpidermetal.app.data.tags.CoverImage
 import com.xpidermetal.app.data.tags.CoverSource
 import com.xpidermetal.app.data.tags.SongField
+import com.xpidermetal.app.data.tags.SongPicture
 import com.xpidermetal.app.data.tags.SongTagHandler
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -79,6 +80,34 @@ class SongTagHandlerTest {
             assertArrayEquals(image.bytes, handler.readCover(file, format))
         }
         assertEquals(info, lyrics.readTagInfo(file, format).copy(names = TagNames()))
+    }
+
+    private fun image(seed: Int) = CoverImage(
+        byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + Random(seed).nextBytes(40_000 + seed), "image/jpeg", 600, 600
+    )
+
+    @Test
+    fun keepsSeveralImagesAndChangesTheFront() = withEachFormat { file, format ->
+        val fields = handler.read(file, format)
+        val images = (1..3).map(::image)
+        fun check(vararg expected: CoverImage) {
+            val written = handler.readPictures(file, format)
+            assertEquals(expected.size, written.size)
+            expected.zip(written).forEach { (image, picture) -> assertArrayEquals(image.bytes, picture.image.bytes) }
+            assertArrayEquals(expected.first().bytes, handler.readCover(file, format))
+        }
+        handler.write(file, format, emptyMap(), images[0])
+        for (added in images.drop(1)) {
+            handler.writePictures(file, format, SongPicture.with(handler.readPictures(file, format), added))
+        }
+        check(images[0], images[1], images[2])
+
+        handler.writePictures(file, format, SongPicture.withFront(handler.readPictures(file, format), images[2]))
+        check(images[2], images[0], images[1])
+        if (format != AudioFormat.M4A) {
+            assertEquals(listOf(SongPicture.FRONT, SongPicture.OTHER, SongPicture.ILLUSTRATION), handler.readPictures(file, format).map { it.type })
+        }
+        assertEquals(fields, handler.read(file, format))
     }
 
     @Test

@@ -1,5 +1,8 @@
 package com.xpidermetal.app.ui.home
 
+import kotlinx.coroutines.launch
+import java.time.YearMonth
+import com.xpidermetal.app.data.repository.RecapRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xpidermetal.app.core.model.Album
@@ -49,6 +52,7 @@ class HomeViewModel @Inject constructor(
     libraryRepository: LibraryRepository,
     settingsRepository: AppSettingsRepository,
     moodRepository: MoodRepository,
+    private val recapRepository: RecapRepository,
     val playerController: PlayerController,
     val sleepTimerManager: SleepTimerManager
 ) : ViewModel() {
@@ -88,6 +92,9 @@ class HomeViewModel @Inject constructor(
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
+    val isAutoEq: StateFlow<Boolean> = settingsRepository.audioSettings.map { it.isAuto }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** The preset in use, or null while the equalizer is off. */
     val activeEqPreset: StateFlow<EqPreset?> = settingsRepository.audioSettings
         .map { settings -> settings.eqPreset.takeIf { settings.eqEnabled } }
@@ -96,6 +103,14 @@ class HomeViewModel @Inject constructor(
     /** Null while there is nothing to know it from. */
     val mood: StateFlow<DetectedMood?> = moodRepository.current
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The month whose summary is announced, or null. */
+    val recapMonth: StateFlow<YearMonth?> = recapRepository.toAnnounce
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun closeRecap(month: YearMonth) {
+        viewModelScope.launch { recapRepository.close(month) }
+    }
 
     fun surprise(era: SurpriseEra) {
         playerController.playShuffled(uiState.value.tracks.filter(era::matches))

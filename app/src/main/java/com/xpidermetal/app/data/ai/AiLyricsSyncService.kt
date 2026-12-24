@@ -14,6 +14,7 @@ import com.xpidermetal.app.core.audio.VoicePieces
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
 import com.xpidermetal.app.core.model.AudioFormat
+import com.xpidermetal.app.core.model.GeminiUsage
 import com.xpidermetal.app.core.model.LrcLine
 import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.model.Track
@@ -52,7 +53,9 @@ import javax.inject.Singleton
 data class AiSyncResult(
     val lines: List<LrcLine>,
     val engineUsed: AiSyncEngine,
-    val note: String
+    val note: String,
+    /** Only with Gemini, and only if it tells it. */
+    val usage: GeminiUsage? = null
 )
 
 /**
@@ -71,6 +74,7 @@ class AiLyricsSyncService @Inject constructor(
     private val pcmDecoder: AudioPcmDecoder,
     private val localModelManager: LocalModelManager,
     private val ollama: OllamaClient,
+    private val geminiUsage: GeminiUsageTracker,
     private val strings: AppStrings
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -178,7 +182,7 @@ class AiLyricsSyncService @Inject constructor(
         }
     }
 
-    private fun requestGeminiAlignment(
+    private suspend fun requestGeminiAlignment(
         audioPart: JsonObject,
         prompt: String,
         apiKey: String,
@@ -207,26 +211,29 @@ class AiLyricsSyncService @Inject constructor(
             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
-        aiHttpClient.newCall(req).execute().use { resp ->
+        val answer = aiHttpClient.newCall(req).execute().use { resp ->
             val bodyStr = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
                 error("Gemini API HTTP ${resp.code}: ${bodyStr.take(220)}")
             }
-            val text = extractGeminiText(bodyStr)
-                ?: error(strings.get(R.string.ai_error_gemini_empty))
-            val cleanedLrc = text
-                .removePrefix("```lrc").removePrefix("```")
-                .removeSuffix("```").trim()
-            val parsed = LrcParser.parse(cleanedLrc, LyricsSourceType.LOCAL_LRC)
-            require(parsed.isSynced && parsed.lines.isNotEmpty()) {
-                strings.get(R.string.ai_error_gemini_no_times)
-            }
-            return AiSyncResult(
-                lines = parsed.lines,
-                engineUsed = AiSyncEngine.GEMINI_AUDIO,
-                note = strings.get(R.string.ai_note_aligned, settings.geminiModel, parsed.lines.size)
-            )
+            bodyStr
         }
+        val usage = geminiUsage.count(answer)
+        val text = extractGeminiText(answer)
+            ?: error(strings.get(R.string.ai_error_gemini_empty))
+        val cleanedLrc = text
+            .removePrefix("```lrc").removePrefix("```")
+            .removeSuffix("```").trim()
+        val parsed = LrcParser.parse(cleanedLrc, LyricsSourceType.LOCAL_LRC)
+        require(parsed.isSynced && parsed.lines.isNotEmpty()) {
+            strings.get(R.string.ai_error_gemini_no_times)
+        }
+        return AiSyncResult(
+            lines = parsed.lines,
+            engineUsed = AiSyncEngine.GEMINI_AUDIO,
+            note = strings.get(R.string.ai_note_aligned, settings.geminiModel, parsed.lines.size),
+            usage = usage
+        )
     }
 
     // ---- 2. OpenAI Whisper API (Word Timestamps + Forced Alignment DP) ----

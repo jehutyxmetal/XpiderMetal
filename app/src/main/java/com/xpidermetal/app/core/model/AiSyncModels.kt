@@ -65,6 +65,7 @@ data class AiSyncSettings(
     fun isReadyFor(source: MoodSource): Boolean = when (source) {
         MoodSource.PHONE -> true
         MoodSource.GEMINI -> geminiApiKey.isNotBlank()
+        MoodSource.OPENAI -> openAiApiKey.isNotBlank()
         MoodSource.OLLAMA -> ollamaUrl.isNotBlank() && ollamaMoodModel.isNotBlank()
     }
 }

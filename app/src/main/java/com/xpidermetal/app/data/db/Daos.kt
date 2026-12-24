@@ -156,6 +156,8 @@ interface TrackDao {
         moveHistory(oldId, newId)
         moveStats(oldId, newId)
         moveAnalysis(oldId, newId)
+        moveMonthlyPlays(oldId, newId)
+        moveSleepSongs(oldId, newId)
         deleteTracksByIds(listOf(oldId))
     }
 
@@ -170,6 +172,12 @@ interface TrackDao {
 
     @Query("UPDATE OR IGNORE track_analysis SET trackId = :newId WHERE trackId = :oldId")
     suspend fun moveAnalysis(oldId: Long, newId: Long)
+
+    @Query("UPDATE OR IGNORE monthly_plays SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveMonthlyPlays(oldId: Long, newId: Long)
+
+    @Query("UPDATE sleep_songs SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveSleepSongs(oldId: Long, newId: Long)
 
     @Query("UPDATE tracks SET isFavorite = :favorite WHERE id = :trackId")
     suspend fun setFavorite(trackId: Long, favorite: Boolean)
@@ -256,6 +264,9 @@ interface HistoryDao {
     @Query("SELECT * FROM playback_history")
     fun observeAll(): Flow<List<HistoryEntity>>
 
+    @Insert
+    suspend fun addPlays(entries: List<HistoryEntity>)
+
     @Query("SELECT DISTINCT trackId FROM playback_history WHERE playedAtMs >= :sinceMs")
     suspend fun getTrackIdsPlayedSince(sinceMs: Long): List<Long>
 
@@ -280,7 +291,58 @@ interface PlayStatsDao {
     @Transaction
     suspend fun countPlay(trackId: Long, nowMs: Long) {
         if (increment(trackId, nowMs) == 0) insert(PlayStatEntity(trackId, 1, nowMs))
+        val month = MonthlyPlaysEntity.monthOf(nowMs)
+        if (incrementMonth(month, trackId) == 0) saveMonths(listOf(MonthlyPlaysEntity(month, trackId, 1)))
     }
+
+    @Upsert
+    suspend fun saveStats(stats: List<PlayStatEntity>)
+
+    @Query("UPDATE monthly_plays SET playCount = playCount + 1 WHERE month = :month AND trackId = :trackId")
+    suspend fun incrementMonth(month: String, trackId: Long): Int
+
+    @Upsert
+    suspend fun saveMonths(plays: List<MonthlyPlaysEntity>)
+
+    @Query("SELECT * FROM monthly_plays WHERE month = :month")
+    fun observeMonth(month: String): Flow<List<MonthlyPlaysEntity>>
+
+    /** Those with something in them. */
+    @Query("SELECT DISTINCT month FROM monthly_plays ORDER BY month")
+    fun observeMonths(): Flow<List<String>>
+
+    @Query("SELECT * FROM monthly_plays")
+    suspend fun getAllMonths(): List<MonthlyPlaysEntity>
+}
+
+@Dao
+interface SleepDao {
+    @Query("SELECT * FROM sleep_sessions ORDER BY startedAtMs DESC")
+    fun observeSessions(): Flow<List<SleepSessionEntity>>
+
+    @Query("SELECT * FROM sleep_songs")
+    fun observeSongs(): Flow<List<SleepSongEntity>>
+
+    @Upsert
+    suspend fun saveSession(session: SleepSessionEntity)
+
+    @Upsert
+    suspend fun addSong(song: SleepSongEntity)
+
+    @Upsert
+    suspend fun addSongs(songs: List<SleepSongEntity>)
+
+    @Transaction
+    suspend fun clear() {
+        clearSessions()
+        clearSongs()
+    }
+
+    @Query("DELETE FROM sleep_sessions")
+    suspend fun clearSessions()
+
+    @Query("DELETE FROM sleep_songs")
+    suspend fun clearSongs()
 }
 
 @Dao

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
+import com.xpidermetal.app.core.model.GeminiUsageTotals
 import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
@@ -119,6 +120,13 @@ class SettingsViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AiSyncSettings()
+    )
+
+    /** Null until it is read. */
+    val geminiUsage: StateFlow<GeminiUsageTotals?> = settingsRepository.geminiUsage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
     )
 
     val jellyfinAccount: StateFlow<JellyfinAccount?> = jellyfinRepository.account.stateIn(
@@ -303,9 +311,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun downloadLocalModel(modelId: String) {
-        viewModelScope.launch {
-            localModelManager.downloadModel(modelId)
-        }
+        localModelManager.startDownload(modelId)
     }
 
     fun deleteLocalModel(modelId: String) {

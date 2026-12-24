@@ -10,6 +10,9 @@ import com.xpidermetal.app.core.model.LyricsKind
 import com.xpidermetal.app.core.model.LyricsStatus
 import com.xpidermetal.app.core.model.SafFolder
 import com.xpidermetal.app.core.model.Track
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
 
 @Entity(
     tableName = "tracks",
@@ -159,6 +162,40 @@ data class PlayStatEntity(
     @PrimaryKey val trackId: Long,
     val playCount: Int,
     val lastPlayedAtMs: Long
+)
+
+/** Like [PlayStatEntity], for each month. */
+@Entity(tableName = "monthly_plays", primaryKeys = ["month", "trackId"], indices = [Index(value = ["trackId"])])
+data class MonthlyPlaysEntity(
+    /** Such as 2026-12, where the phone was then. */
+    val month: String,
+    val trackId: Long,
+    val playCount: Int
+) {
+    companion object {
+        fun monthOf(timeMs: Long): String =
+            YearMonth.from(Instant.ofEpochMilli(timeMs).atZone(ZoneId.systemDefault())).toString()
+    }
+}
+
+/** One time that the sleep timer was used. See [com.xpidermetal.app.core.model.SleepSession]. */
+@Entity(tableName = "sleep_sessions")
+data class SleepSessionEntity(
+    @PrimaryKey val startedAtMs: Long,
+    val endedAtMs: Long,
+    val listenedMs: Long,
+    val plannedMs: Long,
+    val plannedTracks: Int,
+    val finishesSong: Boolean,
+    val isComplete: Boolean
+)
+
+@Entity(tableName = "sleep_songs", primaryKeys = ["sessionMs", "position"], indices = [Index(value = ["trackId"])])
+data class SleepSongEntity(
+    /** When its [SleepSessionEntity] started. */
+    val sessionMs: Long,
+    val position: Int,
+    val trackId: Long
 )
 
 /** What was measured of a song, see [com.xpidermetal.app.core.audio.SongFeatures]. Without [energy] it could not be read. */

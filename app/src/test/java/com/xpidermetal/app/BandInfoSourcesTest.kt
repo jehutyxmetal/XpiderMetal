@@ -3,6 +3,10 @@ package com.xpidermetal.app
 import com.xpidermetal.app.core.util.MetalQueryNormalizer
 import com.xpidermetal.app.data.band.AudioDbBandSource
 import com.xpidermetal.app.data.band.BandLookup
+import com.xpidermetal.app.data.band.BandOption
+import com.xpidermetal.app.data.band.BandcampBandSource
+import com.xpidermetal.app.data.band.BandcampRelease
+import com.xpidermetal.app.data.band.matchOf
 import com.xpidermetal.app.data.band.BandMediaSource
 import com.xpidermetal.app.data.band.AlbumTrack
 import com.xpidermetal.app.data.band.BandMember
@@ -24,9 +28,9 @@ class BandInfoSourcesTest {
         """{"index":$index,"title":"$title","description":"$description","extract":"$extract","fullurl":"https://x/$index"}"""
 
     private fun pick(artist: String, album: String, vararg pages: String) =
-        WikipediaBandSource.pick("""{"query":{"pages":[${pages.joinToString(",")}]}}""", artist, album)
+        WikipediaBandSource.matches("""{"query":{"pages":[${pages.joinToString(",")}]}}""", artist, album)!!
 
-    private fun titleOf(result: BandLookup<WikipediaArticle>) = (result as BandLookup.Found).value.title
+    private fun titleOf(result: List<WikipediaArticle>) = result.first().title
 
     @Test
     fun wikipediaSkipsGenresFilmsAndAlbums() {
@@ -54,8 +58,8 @@ class BandInfoSourcesTest {
 
     @Test
     fun wikipediaWithoutResultsIsNotFound() {
-        assertEquals(BandLookup.NotFound, WikipediaBandSource.pick("""{"batchcomplete":true}""", "X", ""))
-        assertEquals(BandLookup.NotFound, pick("Opeth", "", page(1, "Heritage", "álbum de Opeth", "Heritage")))
+        assertEquals(emptyList<Any>(), WikipediaBandSource.matches("""{"batchcomplete":true}""", "X", ""))
+        assertEquals(emptyList<Any>(), pick("Opeth", "", page(1, "Heritage", "álbum de Opeth", "Heritage")))
     }
 
     @Test
@@ -164,14 +168,14 @@ class BandInfoSourcesTest {
     fun audioDbPrefersTheLanguageOfTheAppAndRepairsTheText() {
         val body = """{"artists":[{"idArtist":"1","strArtist":"Opeth","strBiography":"Mikael Ã…kerfeldt","strBiographyES":"Banda",
             "intFormedYear":"1990","strWebsite":"www.opeth.com","strArtistThumb":"https://x/1.jpg","strArtistFanart":null}]}"""
-        fun find(artist: String, language: String) = AudioDbBandSource.parseArtist(body, artist, language)
-        val english = (find("opeth", "en") as BandLookup.Found).value
+        fun find(artist: String, language: String) = AudioDbBandSource.parseArtists(body, artist, language)
+        val english = find("opeth", "en").single()
         assertEquals("Mikael Åkerfeldt", english.biography)
         assertEquals("https://www.opeth.com", english.website)
         assertEquals(listOf("https://x/1.jpg"), english.photos.map { it.imageUrl })
-        assertEquals("es" to "Banda", (find("Opeth", "es") as BandLookup.Found).value.let { it.language to it.biography })
-        assertEquals(BandLookup.NotFound, find("Death", "en"))
-        assertEquals(BandLookup.NotFound, AudioDbBandSource.parseArtist("""{"artists":null}""", "X", "en"))
+        assertEquals("es" to "Banda", find("Opeth", "es").single().let { it.language to it.biography })
+        assertEquals(emptyList<Any>(), find("Death", "en"))
+        assertEquals(emptyList<Any>(), AudioDbBandSource.parseArtists("""{"artists":null}""", "X", "en"))
     }
 
     @Test
@@ -218,5 +222,41 @@ class BandInfoSourcesTest {
         assertFalse(MetalQueryNormalizer.isSameArtistName("Death", "Death Angel"))
         assertTrue(MetalQueryNormalizer.isSameAlbum("Human (Remastered)", "Human"))
         assertFalse(MetalQueryNormalizer.isSameAlbum("", ""))
+    }
+
+    @Test
+    fun readsTheBandsAndThePageOfBandcamp() {
+        val found = BandcampBandSource.parseSearch(
+            """{"auto":{"results":[
+            {"type":"b","name":"Band","item_url_root":"https://band.bandcamp.com","location":"Oslo","is_label":false,"tag_names":["Metal","Doom"],"img":"https://x/1.jpg"},
+            {"type":"b","name":"Records","item_url_root":"https://r.bandcamp.com","is_label":true},
+            {"type":"b","name":"Odd","item_url_root":"javascript:x","is_label":false,"tag_names":null}]}}"""
+        )
+        val ref = found.single()
+        assertEquals(listOf("Metal", "Doom"), ref.tags)
+        val band = BandcampBandSource.parsePage(
+            """<div data-band='{"header_desktop":{"image":{"https_url":"https://x/logo.png"}}}'></div>
+            <p id="bio-text">One.<br>Two <span class="peekaboo-text">three</span><span class="peekaboo-link">...more</span></p>
+            <ol><li class="music-grid-item"><a href="/album/a"><img src="/img/0.gif" data-original="https://x/a.jpg">
+            <p class="title"> First <span class="artist-override">Other</span></p></a></li></ol>""",
+            ref
+        )
+        assertEquals("https://x/logo.png", band.logoUrl)
+        assertEquals("One.\nTwo three", band.biography)
+        assertEquals(BandcampRelease("First", "https://x/a.jpg", "https://band.bandcamp.com/album/a"), band.releases.single())
+        assertEquals(null, BandcampBandSource.parsePage("<html></html>", ref).logoUrl)
+        assertTrue(BandcampBandSource.sharesGenre(ref.tags, "Black Metal"))
+        assertFalse(BandcampBandSource.sharesGenre(listOf("hip-hop"), "Black Metal"))
+    }
+
+    @Test
+    fun theChoiceOfTheUserComesFirst() {
+        fun match(chosen: String?) = matchOf(listOf("a", "b"), chosen, { it }) { BandOption(it, it, "") }
+        assertEquals(BandLookup.Found("a"), match(null).lookup)
+        assertEquals(BandLookup.Found("b"), match("b").lookup)
+        assertEquals(BandLookup.Found("a"), match("gone").lookup)
+        val none = match(BandOption.NONE)
+        assertEquals(BandLookup.NotFound, none.lookup)
+        assertEquals(2, none.options.size)
     }
 }

@@ -4,8 +4,13 @@ import com.xpidermetal.app.R
 import com.xpidermetal.app.core.util.AppStrings
 import android.content.Context
 import com.xpidermetal.app.core.model.LocalAiModelSpec
+import com.xpidermetal.app.data.tasks.TaskFailure
+import com.xpidermetal.app.data.tasks.TaskKind
+import com.xpidermetal.app.data.tasks.TaskQueue
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +39,7 @@ data class LocalModelStatus(
 class LocalModelManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val okHttpClient: OkHttpClient,
+    private val queue: TaskQueue,
     private val strings: AppStrings
 ) {
     private val modelsDir: File
@@ -58,7 +64,18 @@ class LocalModelManager @Inject constructor(
         return file.takeIf { it.exists() && it.length() > 10_000L }
     }
 
-    suspend fun downloadModel(modelId: String): Result<File> = withContext(Dispatchers.IO) {
+    /** In the background: it is a big file. */
+    fun startDownload(modelId: String) {
+        val spec = LocalAiModelSpec.Catalog.firstOrNull { it.id == modelId } ?: return
+        queue.start(TaskKind.AI_MODEL, title = spec.displayName, key = modelId) {
+            downloadModel(modelId) { show("${(it * 100).toInt()} %", it) }.getOrElse { error ->
+                throw TaskFailure(error.localizedMessage ?: strings.get(R.string.model_download_error))
+            }
+            strings.get(R.string.task_model_ready)
+        }
+    }
+
+    private suspend fun downloadModel(modelId: String, onProgress: (Float) -> Unit): Result<File> = withContext(Dispatchers.IO) {
         val spec = LocalAiModelSpec.Catalog.firstOrNull { it.id == modelId }
             ?: return@withContext Result.failure(IllegalArgumentException("Unknown model: $modelId"))
 
@@ -85,12 +102,19 @@ class LocalModelManager @Inject constructor(
                     partFile.outputStream().use { output ->
                         val buf = ByteArray(16_384)
                         var read: Int
+                        var shown = -1
                         while (input.read(buf).also { read = it } != -1) {
+                            ensureActive()
                             output.write(buf, 0, read)
                             downloaded += read
                             if (totalBytes > 0L) {
                                 val pct = (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                                updateStatus(modelId) { it.copy(downloadProgress = pct) }
+                                // Whole percents: the screen draws each change
+                                if ((pct * 100).toInt() != shown) {
+                                    shown = (pct * 100).toInt()
+                                    updateStatus(modelId) { it.copy(downloadProgress = pct) }
+                                    onProgress(pct)
+                                }
                             }
                         }
                         output.flush()
@@ -114,6 +138,10 @@ class LocalModelManager @Inject constructor(
                 )
             }
             Result.success(finalFile)
+        } catch (e: CancellationException) {
+            partFile.delete()
+            updateStatus(modelId) { it.copy(isDownloading = false, downloadProgress = 0f) }
+            throw e
         } catch (e: Exception) {
             partFile.delete()
             val msg = e.localizedMessage ?: strings.get(R.string.model_download_error)

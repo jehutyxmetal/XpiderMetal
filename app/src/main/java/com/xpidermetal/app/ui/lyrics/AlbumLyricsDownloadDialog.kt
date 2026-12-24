@@ -33,6 +33,8 @@ fun AlbumLyricsDownloadDialog(
     state: AlbumDownloadUiState,
     onToggleUpgradePlain: (Boolean) -> Unit,
     onStart: () -> Unit,
+    onStop: () -> Unit,
+    onRetry: () -> Unit,
     onDismiss: () -> Unit,
     onOpenManualSearch: (Long) -> Unit,
     onRequestAddSafFolder: () -> Unit
@@ -41,7 +43,7 @@ fun AlbumLyricsDownloadDialog(
     val needsSaf = state.statuses.any { it.state == AlbumTrackOutcome.NEEDS_SAF }
 
     AlertDialog(
-        onDismissRequest = { if (!state.isRunning) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.album_download_title, state.albumName), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -142,14 +144,18 @@ fun AlbumLyricsDownloadDialog(
                     Text(stringResource(R.string.album_start, pluralStringResource(R.plurals.tracks, state.tracks.size, state.tracks.size)))
                 }
             } else {
-                TextButton(onClick = onDismiss, enabled = !state.isRunning) {
-                    Text(stringResource(R.string.close))
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(if (state.isRunning) R.string.upload_hide else R.string.close))
                 }
             }
         },
         dismissButton = {
             if (!state.hasStarted) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            } else if (state.isRunning) {
+                TextButton(onClick = onStop) { Text(stringResource(R.string.lyrics_upload_stop)) }
+            } else if (state.download?.missing.orEmpty().isNotEmpty()) {
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
             }
         }
     )

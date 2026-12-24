@@ -12,11 +12,18 @@ import com.xpidermetal.app.data.db.TrackAnalysisDao
 import com.xpidermetal.app.data.db.TrackAnalysisEntity
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
+import com.xpidermetal.app.data.tasks.TaskIds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
@@ -27,7 +34,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.concurrent.thread
@@ -36,6 +46,9 @@ import kotlin.math.abs
 data class AnalysisProgress(val done: Int, val total: Int) {
     val isComplete: Boolean get() = done >= total
 }
+
+/** The songs that are being measured by themselves. */
+data class LibraryAnalysis(val id: Long, val done: Int, val total: Int)
 
 /** Measures the songs of the phone, only once each. Those of the server are not measured. */
 @Singleton
@@ -47,6 +60,10 @@ class SongAnalysisRepository @Inject constructor(
 ) {
     /** One for what somebody waits for, and another one, with little priority, for the rest. */
     private val urgent = Dispatchers.IO.limitedParallelism(1)
+    private val quick = Dispatchers.IO.limitedParallelism(QUICK_SONGS)
+
+    /** Those of the quick way, until the whole song is measured. */
+    private val recent = ConcurrentHashMap<Long, SongFeatures>()
     private val background = Executors.newSingleThreadExecutor { work ->
         thread(start = false, name = "song-analysis") {
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
@@ -73,14 +90,72 @@ class SongAnalysisRepository @Inject constructor(
         return withContext(urgent) { analyze(track) }
     }
 
+    /**
+     * For what can't wait: several at the same time, and of the new ones only the middle, which is what tells how they
+     * sound. The beginning and the end, which a mix needs, stay for later.
+     */
+    suspend fun quickFeaturesOf(
+        tracks: List<Track>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
+    ): Map<Long, SongFeatures> = coroutineScope {
+        val songs = tracks.distinctBy { it.id }.filter(::canAnalyze)
+        val done = AtomicInteger()
+        songs.map { track ->
+            async(quick) {
+                val features = quickFeaturesOf(track)
+                onProgress(done.incrementAndGet(), songs.size)
+                features?.let { track.id to it }
+            }
+        }.awaitAll().filterNotNull().toMap()
+    }
+
+    private suspend fun quickFeaturesOf(track: Track): SongFeatures? {
+        dao.get(track.id)?.takeIf { isKnown(track, it.durationMs) }?.let { return it.toFeatures() }
+        recent[track.id]?.let { return it }
+        return try {
+            PcmDecoder(context, Uri.parse(track.contentUri)).use { decoder ->
+                val duration = decoder.durationMs.takeIf { it > 0L } ?: track.durationMs
+                val length = WINDOW_MS.coerceAtMost(duration)
+                val middle = decoder.readMono((duration - length) / 2, length)
+                val character = SoundMeter.character(middle)
+                SongFeatures(TempoDetector.detect(middle)?.bpm, character.energy, character.brightness, 0L, duration, null, null)
+            }.also { recent[track.id] = it }
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalStateException) {
+            // Of a codec that stopped working
+            null
+        }
+    }
+
+    private val _libraryAnalysis = MutableStateFlow<LibraryAnalysis?>(null)
+
+    /** Null if there was nothing to measure, or it is not wanted. */
+    val libraryAnalysis: StateFlow<LibraryAnalysis?> = _libraryAnalysis.asStateFlow()
+
     /** Goes on for as long as the app is alive. What is already measured stays. */
     suspend fun analyzeLibraryWhenWanted() {
         settingsRepository.analyzesLibrary
-            .flatMapLatest { if (it) libraryRepository.allTracks else flowOf(emptyList()) }
+            .flatMapLatest { if (it) libraryRepository.allTracks else flowOf(null) }
             .collectLatest { tracks ->
+                if (tracks == null) {
+                    _libraryAnalysis.value = null
+                    return@collectLatest
+                }
                 withContext(background) {
                     val known = dao.observeAll().first().associate { it.trackId to it.durationMs }
-                    tracks.filter { canAnalyze(it) && !isKnown(it, known[it.id]) }.forEach { analyze(it) }
+                    val pending = tracks.filter { canAnalyze(it) && !isKnown(it, known[it.id]) }
+                    // Any change in the library begins this again: it is still the same run
+                    val current = _libraryAnalysis.value?.takeIf { it.done < it.total }
+                    if (pending.isEmpty() && current == null) return@withContext
+                    val id = current?.id ?: TaskIds.next()
+                    val before = current?.done ?: 0
+                    val total = before + pending.size
+                    pending.forEachIndexed { index, track ->
+                        _libraryAnalysis.value = LibraryAnalysis(id, before + index, total)
+                        analyze(track)
+                    }
+                    _libraryAnalysis.value = LibraryAnalysis(id, total, total).takeIf { total > 0 }
                 }
             }
     }
@@ -153,5 +228,8 @@ class SongAnalysisRepository @Inject constructor(
     private companion object {
         /** Of the beginning, of the middle and of the end. */
         const val WINDOW_MS = 20_000L
+
+        /** Phones have few decoders, and the player needs its own. */
+        const val QUICK_SONGS = 4
     }
 }

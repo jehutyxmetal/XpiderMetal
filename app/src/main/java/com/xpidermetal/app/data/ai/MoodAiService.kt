@@ -2,6 +2,7 @@ package com.xpidermetal.app.data.ai
 
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AiSyncSettings
+import com.xpidermetal.app.core.model.GeminiUsage
 import com.xpidermetal.app.core.model.MoodSource
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
@@ -30,7 +31,8 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class AiMood(val mood: Mood, val reason: String)
+/** [usage] is only of Gemini, and only if it tells it. */
+data class AiMood(val mood: Mood, val reason: String, val usage: GeminiUsage? = null)
 
 /** With a message for the user. */
 class MoodAiException(message: String) : Exception(message)
@@ -41,19 +43,24 @@ class MoodAiService @Inject constructor(
     baseHttpClient: OkHttpClient,
     private val settingsRepository: AppSettingsRepository,
     private val ollama: OllamaClient,
+    private val geminiUsage: GeminiUsageTracker,
     private val strings: AppStrings
 ) {
     private val client by lazy { baseHttpClient.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() }
 
     suspend fun moodOf(source: MoodSource, tracks: List<Track>, locale: Locale): AiMood {
         val settings = settingsRepository.aiSyncSettings.first()
-        return if (source == MoodSource.OLLAMA) askOllama(tracks, locale, settings) else askGemini(tracks, locale, settings)
+        return when (source) {
+            MoodSource.OLLAMA -> askOllama(tracks, locale, settings)
+            MoodSource.OPENAI -> askOpenAi(tracks, locale, settings)
+            else -> askGemini(tracks, locale, settings)
+        }
     }
 
     private suspend fun askOllama(tracks: List<Track>, locale: Locale, settings: AiSyncSettings): AiMood {
         if (!settings.isReadyFor(MoodSource.OLLAMA)) throw MoodAiException(strings.get(R.string.ollama_error_setup))
         val answer = try {
-            ollama.ask(settings.ollamaUrl, settings.ollamaMoodModel, question(tracks, locale), OLLAMA_SCHEMA)
+            ollama.ask(settings.ollamaUrl, settings.ollamaMoodModel, question(tracks, locale), SCHEMA)
         } catch (e: OllamaException) {
             throw MoodAiException(e.message.orEmpty())
         }
@@ -68,22 +75,43 @@ class MoodAiService @Inject constructor(
             .header("x-goog-api-key", key)
             .post(requestBody(tracks, locale).toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
-        val answer = try {
-            runInterruptible(Dispatchers.IO) {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw MoodAiException(strings.get(R.string.mood_error_ai, response.code))
-                    response.body?.string().orEmpty()
-                }
+        val name = strings.get(R.string.engine_gemini_short)
+        val answer = send(request, name)
+        val usage = geminiUsage.count(answer)
+        return parse(answer)?.copy(usage = usage) ?: throw MoodAiException(strings.get(R.string.mood_error_answer, name))
+    }
+
+    private suspend fun askOpenAi(tracks: List<Track>, locale: Locale, settings: AiSyncSettings): AiMood {
+        val key = settings.openAiApiKey.trim()
+        if (key.isEmpty()) throw MoodAiException(strings.get(R.string.ai_error_openai_key))
+        val request = Request.Builder()
+            .url("https://api.openai.com/v1/chat/completions")
+            .header("Authorization", "Bearer $key")
+            .post(openAiBody(tracks, locale).toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        val name = strings.get(R.string.engine_openai_short)
+        return parseOpenAi(send(request, name)) ?: throw MoodAiException(strings.get(R.string.mood_error_answer, name))
+    }
+
+    /** @param name of the AI, for the message if something goes wrong */
+    private suspend fun send(request: Request, name: String): String = try {
+        runInterruptible(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw MoodAiException(strings.get(R.string.mood_error_ai, name, response.code))
+                response.body?.string().orEmpty()
             }
-        } catch (_: IOException) {
-            throw MoodAiException(strings.get(R.string.mood_error_network))
         }
-        return parse(answer) ?: throw MoodAiException(strings.get(R.string.ai_error_gemini_empty))
+    } catch (_: IOException) {
+        throw MoodAiException(strings.get(R.string.mood_error_network, name))
     }
 
     internal companion object {
-        private val OLLAMA_SCHEMA = buildJsonObject {
+        /** The small one of those that OpenAI offers. */
+        private const val OPENAI_MODEL = "gpt-6-luna"
+
+        private val SCHEMA = buildJsonObject {
             put("type", "object")
+            put("additionalProperties", false)
             putJsonObject("properties") {
                 putJsonObject("mood") {
                     put("type", "string")
@@ -136,6 +164,29 @@ class MoodAiService @Inject constructor(
                 }
             }
         }.toString()
+
+        fun openAiBody(tracks: List<Track>, locale: Locale): String = buildJsonObject {
+            put("model", OPENAI_MODEL)
+            putJsonArray("messages") {
+                addJsonObject {
+                    put("role", "user")
+                    put("content", question(tracks, locale))
+                }
+            }
+            putJsonObject("response_format") {
+                put("type", "json_schema")
+                putJsonObject("json_schema") {
+                    put("name", "mood")
+                    put("strict", true)
+                    put("schema", SCHEMA)
+                }
+            }
+        }.toString()
+
+        fun parseOpenAi(answer: String): AiMood? = runCatching {
+            val message = Json.parseToJsonElement(answer).jsonObject["choices"]!!.jsonArray.first().jsonObject["message"]!!.jsonObject
+            parseMood(message["content"]!!.jsonPrimitive.content)
+        }.getOrNull()
 
         /** Null if it is not an answer to what was asked. */
         fun parse(answer: String): AiMood? = runCatching {

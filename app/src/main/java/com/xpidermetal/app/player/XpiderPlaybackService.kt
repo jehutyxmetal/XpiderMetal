@@ -49,7 +49,6 @@ import com.xpidermetal.app.core.model.HeadsetKind
 import com.xpidermetal.app.core.model.HeadsetSettings
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.util.AppStrings
-import com.xpidermetal.app.core.util.FairShuffle
 import com.xpidermetal.app.core.util.PlayCounter
 import com.xpidermetal.app.data.audio.SongAnalysisRepository
 import com.xpidermetal.app.data.jellyfin.JellyfinException
@@ -66,6 +65,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -81,12 +81,15 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var settingsRepository: AppSettingsRepository
     @Inject lateinit var autoMediaTree: AutoMediaTree
     @Inject lateinit var equalizerController: EqualizerController
+    @Inject lateinit var autoEqualizer: AutoEqualizerMode
     @Inject lateinit var sleepTimerManager: SleepTimerManager
+    @Inject lateinit var sleepHistory: SleepHistoryRecorder
     @Inject lateinit var jellyfinHttp: JellyfinHttp
     @Inject lateinit var jellyfinStreaming: JellyfinStreaming
     @Inject lateinit var audioSpectrum: AudioSpectrum
     @Inject lateinit var lastQueueStore: LastQueueStore
     @Inject lateinit var mixMode: MixMode
+    @Inject lateinit var queueShuffler: QueueShuffler
     @Inject lateinit var songAnalysis: SongAnalysisRepository
     @Inject lateinit var strings: AppStrings
 
@@ -194,8 +197,10 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
         }
 
-        sleepTimerManager.setPauseCallback {
-            player?.pause()
+        sleepTimerManager.setPauseCallback(isPlaying = { exoPlayer.isPlaying }) {
+            // Between two songs it is already paused, about to go on
+            trackGapJob?.cancel()
+            exoPlayer.pause()
         }
 
         exoPlayer.addListener(object : Player.Listener {
@@ -262,6 +267,7 @@ class XpiderPlaybackService : MediaLibraryService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 playCounter.reset()
+                sleepHistory.onNewSong()
                 currentTrackId.value = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
                 if (isRestoring) return
                 savePlace(exoPlayer)
@@ -315,6 +321,10 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
         }
         serviceScope.launch {
+            // Another way of shuffling is for the songs that are already in the queue too
+            settingsRepository.shuffleMethod.drop(1).collect { refreshShuffleOrder(exoPlayer) }
+        }
+        serviceScope.launch {
             settingsRepository.headsetSettings.collect { settings ->
                 headsetSettings = settings
                 exoPlayer.setHandleAudioBecomingNoisy(settings.pauseOnDisconnect)
@@ -335,6 +345,9 @@ class XpiderPlaybackService : MediaLibraryService() {
                 updatePauseAtTrackEnd(exoPlayer)
             }
         }
+
+        serviceScope.launch { autoEqualizer.follow(currentTrackId) }
+        serviceScope.launch { autoEqualizer.curve.collect { equalizerController.setAutoLevels(it?.levelsMb) } }
 
         serviceScope.launch {
             settingsRepository.audioSettings.collectLatest { settings ->
@@ -541,6 +554,7 @@ class XpiderPlaybackService : MediaLibraryService() {
                     // Not lost if the player is paused at that very moment
                     ?.let { trackId -> serviceScope.launch { libraryRepository.countPlay(trackId) } }
             }
+            player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)?.let { sleepHistory.onListening(it, now - last) }
             last = now
             // Android can end the app without notice
             if (now - savedAt >= SAVE_PLACE_MS) {
@@ -567,12 +581,18 @@ class XpiderPlaybackService : MediaLibraryService() {
     private fun refreshShuffleOrder(player: ExoPlayer) {
         shuffleJob?.cancel()
         shuffleJob = serviceScope.launch {
-            val heard = libraryRepository.getHeardInShuffleRound()
-            if (!player.shuffleModeEnabled || player.mediaItemCount == 0) return@launch
-            val ids = (0 until player.mediaItemCount).map { index ->
+            fun queue() = (0 until player.mediaItemCount).map { index ->
                 AutoMediaTree.extractTrackId(player.getMediaItemAt(index).mediaId) ?: -1L
             }
-            player.setShuffleOrder(QueueShuffleOrder(FairShuffle.order(ids, player.currentMediaItemIndex, heard)))
+            while (player.shuffleModeEnabled && player.mediaItemCount > 0) {
+                val ids = queue()
+                val current = player.currentMediaItemIndex
+                val order = queueShuffler.order(ids, current)
+                // The queue can change in the meantime, and then that order is of no use
+                if (current != player.currentMediaItemIndex || ids != queue()) continue
+                if (player.shuffleModeEnabled) player.setShuffleOrder(QueueShuffleOrder(order))
+                return@launch
+            }
         }
     }
 

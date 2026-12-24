@@ -19,6 +19,7 @@ import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.tags.CoverImages
 import com.xpidermetal.app.data.tags.SongField
 import com.xpidermetal.app.data.tags.SongTagHandler
+import com.xpidermetal.app.data.tasks.TaskIds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -70,10 +71,18 @@ class SongMergeManager @Inject constructor(
     /** Null while there is nothing to show. */
     val state: StateFlow<SongMergeState?> = _state.asStateFlow()
 
+    /** Of the last one that was started. */
+    @Volatile var runId = 0L
+        private set
+    @Volatile var title = ""
+        private set
+
     @Synchronized
     fun start(parts: List<MergePart>, title: String, options: MergeOptions) {
         if (parts.size < 2 || _state.value is SongMergeState.Running) return
         val previous = job
+        runId = TaskIds.next()
+        this.title = title
         _state.value = SongMergeState.Running(0f, title)
         ContextCompat.startForegroundService(context, Intent(context, SongMergeService::class.java))
         job = scope.launch {

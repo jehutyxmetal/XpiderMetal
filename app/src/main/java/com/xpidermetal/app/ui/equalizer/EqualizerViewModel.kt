@@ -6,6 +6,8 @@ import com.xpidermetal.app.core.model.AudioSettings
 import com.xpidermetal.app.core.model.EqPreset
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
+import com.xpidermetal.app.core.audio.AutoEqCurve
+import com.xpidermetal.app.player.AutoEqualizerMode
 import com.xpidermetal.app.player.EqualizerController
 import com.xpidermetal.app.player.EqualizerHardwareInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,7 +20,8 @@ import javax.inject.Inject
 @HiltViewModel
 class EqualizerViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
-    equalizerController: EqualizerController
+    equalizerController: EqualizerController,
+    autoEqualizer: AutoEqualizerMode
 ) : ViewModel() {
 
     val audioSettings: StateFlow<AudioSettings> = settingsRepository.audioSettings.stateIn(
@@ -28,6 +31,12 @@ class EqualizerViewModel @Inject constructor(
     )
 
     val hardwareInfo: StateFlow<EqualizerHardwareInfo> = equalizerController.hardwareInfo
+
+    val autoEqCurve: StateFlow<AutoEqCurve?> = autoEqualizer.curve
+
+    fun setAutoEq(isOn: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoEq(isOn) }
+    }
 
     fun setEqEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setEqEnabled(enabled) }

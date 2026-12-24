@@ -1,5 +1,11 @@
 package com.xpidermetal.app.ui.player
 
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Checkbox
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -53,6 +59,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -119,11 +126,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun NowPlayingScreen(
     viewModel: NowPlayingViewModel,
+    songImages: SongImagesViewModel,
     onOpenEqualizer: () -> Unit,
     onOpenLyricsSearch: (Long) -> Unit,
     onOpenLyricsEditor: (Long) -> Unit,
     onOpenTrackInfo: (Long) -> Unit,
     onOpenSleep: () -> Unit,
+    onOpenSleepHistory: () -> Unit,
     onUploadLyrics: (Track) -> Unit,
     onDownloadSong: (Track) -> Unit,
     onRequestAddSafFolder: () -> Unit,
@@ -135,6 +144,7 @@ fun NowPlayingScreen(
     val isMix by viewModel.mixMode.isOn.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimerManager.state.collectAsStateWithLifecycle()
     val activeLyrics by viewModel.activeLyrics.collectAsStateWithLifecycle()
+    val isDownloadingLyrics by viewModel.isDownloadingLyrics.collectAsStateWithLifecycle()
     val serverLyrics by viewModel.serverLyrics.collectAsStateWithLifecycle()
     val canUploadLyrics by viewModel.canUploadLyrics.collectAsStateWithLifecycle()
     val translation by viewModel.translation.collectAsStateWithLifecycle()
@@ -155,6 +165,9 @@ fun NowPlayingScreen(
     val visualizer by viewModel.visualizer.collectAsStateWithLifecycle()
     val deletion by viewModel.deletion.collectAsStateWithLifecycle()
     val progressEffect by viewModel.progressEffect.collectAsStateWithLifecycle()
+
+    val isAutoEq by viewModel.isAutoEq.collectAsStateWithLifecycle()
+    val autoEqCurve by viewModel.autoEqCurve.collectAsStateWithLifecycle()
 
     val track = playback.currentTrack
     // New lyrics are loaded once the times are saved, and that closes it
@@ -199,7 +212,9 @@ fun NowPlayingScreen(
             contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 if (!isLyricsMaximized) TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent, actionIconContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
                     title = {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
@@ -214,6 +229,16 @@ fun NowPlayingScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
+                            if (isAutoEq && track != null) {
+                                Text(
+                                    text = listOfNotNull(stringResource(R.string.auto_eq_short), autoEqCurve?.genre)
+                                        .joinToString(" · ").uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             sleepTimerLabel(sleepTimer)?.let { label ->
                                 Text(
                                     text = stringResource(R.string.timer_remaining, label).uppercase(),
@@ -224,18 +249,52 @@ fun NowPlayingScreen(
                         }
                     },
                     actions = {
-                        // Only in the server: one that is also on the phone plays from there
-                        if (track != null && track.isRemote && track.isStreamed) {
-                            IconButton(onClick = { onDownloadSong(track) }) {
-                                Icon(Icons.Outlined.DownloadForOffline, contentDescription = stringResource(R.string.download_song))
-                            }
-                        }
                         IconButton(onClick = { showLyricsPane = !showLyricsPane }) {
                             Icon(
                                 imageVector = Icons.Default.Lyrics,
                                 contentDescription = stringResource(R.string.lyrics),
                                 tint = if (showLyricsPane) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                        if (track != null) {
+                            IconButton(onClick = { showQueue = true }) {
+                                Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(R.string.queue))
+                            }
+                            IconButton(onClick = { if (sleepTimer.isActive) onOpenSleep() else showSleepTimer = true }) {
+                                Icon(
+                                    Icons.Outlined.Bedtime,
+                                    contentDescription = stringResource(R.string.sleep_timer),
+                                    tint = if (sleepTimer.isActive) LocalXpiderTokens.current.signal else LocalContentColor.current
+                                )
+                            }
+                            IconButton(onClick = onOpenEqualizer) {
+                                Icon(Icons.Default.Equalizer, contentDescription = stringResource(R.string.nav_equalizer))
+                            }
+                            PlayerMenu { close ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.auto_eq)) },
+                                    leadingIcon = { Icon(Icons.Outlined.AutoFixHigh, contentDescription = null) },
+                                    trailingIcon = { Checkbox(checked = isAutoEq, onCheckedChange = null) },
+                                    onClick = { viewModel.setAutoEq(!isAutoEq) },
+                                    modifier = Modifier.semantics { toggleableState = ToggleableState(isAutoEq) }
+                                )
+                                SongImageItems(track, activeLyrics, songImages, close)
+                                // Only in the server: one that is also on the phone plays from there
+                                if (track.isRemote && track.isStreamed) {
+                                    PlayerMenuItem(Icons.Outlined.DownloadForOffline, R.string.download_song) {
+                                        close()
+                                        onDownloadSong(track)
+                                    }
+                                }
+                                PlayerMenuItem(Icons.Outlined.Info, R.string.track_info) {
+                                    close()
+                                    onOpenTrackInfo(track.id)
+                                }
+                                PlayerMenuItem(Icons.Outlined.Tune, R.string.player_options) {
+                                    close()
+                                    showOptions = true
+                                }
+                            }
                         }
                     }
                 )
@@ -364,11 +423,14 @@ fun NowPlayingScreen(
                                     modifier = Modifier.padding(bottom = 4.dp)
                                 )
                             }
+                            val readyTranslation = (translation as? LyricsTranslation.Ready)?.takeIf { it.lyrics === activeLyrics }
                             SyncedLyricsViewer(
                                 track = track,
                                 parsedLyrics = activeLyrics,
                                 serverLyrics = serverLyrics,
                                 onRetry = viewModel::reloadCurrentLyrics,
+                                isDownloading = isDownloadingLyrics,
+                                onDownload = { viewModel.downloadLyrics(track) },
                                 positionMs = viewModel.playerController.positionMs,
                                 exactPositionMs = viewModel.playerController::currentPositionMs,
                                 onSeekTo = viewModel.playerController::seekTo,
@@ -380,7 +442,8 @@ fun NowPlayingScreen(
                                 canUpload = canUploadLyrics,
                                 isLarge = isLyricsMaximized,
                                 font = lyricsFont,
-                                translation = (translation as? LyricsTranslation.Ready)?.takeIf { it.lyrics === activeLyrics }?.lines,
+                                translation = readyTranslation?.lines,
+                                translatedTitle = readyTranslation?.title,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
@@ -488,34 +551,6 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-
-                Spacer(Modifier.height(14.dp))
-
-                // Bottom utility row: Queue, Sleep timer, Equalizer, Track info, Options
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    IconButton(onClick = { showQueue = true }) {
-                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = stringResource(R.string.queue))
-                    }
-                    IconButton(onClick = { if (sleepTimer.isActive) onOpenSleep() else showSleepTimer = true }) {
-                        Icon(
-                            Icons.Outlined.Bedtime,
-                            contentDescription = stringResource(R.string.sleep_timer),
-                            tint = if (sleepTimer.isActive) LocalXpiderTokens.current.signal else LocalContentColor.current
-                        )
-                    }
-                    IconButton(onClick = onOpenEqualizer) {
-                        Icon(Icons.Default.Equalizer, contentDescription = stringResource(R.string.nav_equalizer))
-                    }
-                    IconButton(onClick = { onOpenTrackInfo(track.id) }) {
-                        Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.track_info))
-                    }
-                    IconButton(onClick = { showOptions = true }) {
-                        Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.player_options))
-                    }
-                }
             }
         }
     }
@@ -538,10 +573,13 @@ fun NowPlayingScreen(
 
     if (showSleepTimer) {
         SleepTimerSheet(
-            manager = viewModel.sleepTimerManager,
             onStarted = {
                 showSleepTimer = false
                 onOpenSleep()
+            },
+            onOpenHistory = {
+                showSleepTimer = false
+                onOpenSleepHistory()
             },
             onDismiss = { showSleepTimer = false }
         )
@@ -608,8 +646,29 @@ fun NowPlayingScreen(
         )
     }
 
+    SongImageScreens(track?.id, songImages)
+
     LyricsSavingDialogs(lyricsSaving, track?.title.orEmpty(), onAllowFolder = onRequestAddSafFolder, onCancel = viewModel::cancelSaving)
 }
+
+/** What is done with a song now and then, in words. */
+@Composable
+private fun PlayerMenu(items: @Composable (close: () -> Unit) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { isOpen = true }) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.more_options))
+        }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) { items { isOpen = false } }
+    }
+}
+
+@Composable
+internal fun PlayerMenuItem(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit) = DropdownMenuItem(
+    text = { Text(stringResource(label)) },
+    leadingIcon = { Icon(icon, contentDescription = null) },
+    onClick = onClick
+)
 
 /** All that is done with the lyrics now and then, in words. What is null doesn't apply to them. */
 @Composable

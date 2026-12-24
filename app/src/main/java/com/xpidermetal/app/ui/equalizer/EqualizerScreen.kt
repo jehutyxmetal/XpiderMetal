@@ -37,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.EqPreset
 import com.xpidermetal.app.core.model.ReplayGainMode
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -47,6 +49,9 @@ fun EqualizerScreen(
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.audioSettings.collectAsStateWithLifecycle()
+    val autoEqCurve by viewModel.autoEqCurve.collectAsStateWithLifecycle()
+    // While the automatic one is on, the one by hand waits
+    val isByHand = settings.eqEnabled && !settings.isAuto
     val hwInfo by viewModel.hardwareInfo.collectAsStateWithLifecycle()
 
     Column(
@@ -83,6 +88,17 @@ fun EqualizerScreen(
             // Equalizer card
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().toggleable(settings.isAuto, role = Role.Switch, onValueChange = viewModel::setAutoEq)
+                            .padding(bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                            Text(stringResource(R.string.auto_eq), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.auto_eq_desc), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = settings.isAuto, onCheckedChange = null)
+                    }
                     Text(stringResource(R.string.eq_presets), style = MaterialTheme.typography.labelSmall)
                     FlowRow(
                         modifier = Modifier
@@ -92,15 +108,17 @@ fun EqualizerScreen(
                     ) {
                         EqPreset.entries.forEach { preset ->
                             FilterChip(
-                                selected = settings.eqPreset == preset,
+                                selected = !settings.isAuto && settings.eqPreset == preset,
                                 onClick = { viewModel.selectPreset(preset) },
-                                enabled = settings.eqEnabled,
+                                enabled = isByHand,
                                 label = { Text(preset.label()) }
                             )
                         }
                     }
 
-                    val activeLevels = if (settings.eqPreset == EqPreset.CUSTOM) {
+                    val activeLevels = if (settings.isAuto) {
+                        autoEqCurve?.levelsMb ?: EqPreset.FLAT.bandLevelsMb
+                    } else if (settings.eqPreset == EqPreset.CUSTOM) {
                         settings.customBandLevelsMb
                     } else {
                         settings.eqPreset.bandLevelsMb
@@ -127,7 +145,7 @@ fun EqualizerScreen(
                             value = levelMb.toFloat(),
                             onValueChange = { viewModel.setBandLevel(idx, it.toInt()) },
                             valueRange = hwInfo.minLevelMb.toFloat()..hwInfo.maxLevelMb.toFloat(),
-                            enabled = settings.eqEnabled
+                            enabled = isByHand
                         )
                     }
 
@@ -143,7 +161,7 @@ fun EqualizerScreen(
                         value = settings.bassBoostStrength.toFloat(),
                         onValueChange = { viewModel.setBassBoost(it.toInt()) },
                         valueRange = 0f..1000f,
-                        enabled = settings.eqEnabled
+                        enabled = isByHand
                     )
                 }
             }

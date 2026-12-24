@@ -33,6 +33,7 @@
     <string name="empty_library">No se encontraron canciones. Toca escanear o revisa tus carpetas.</string>
 
     <!-- Player -->
+    <string name="nav_now_playing">Sonando</string>
     <string name="now_playing">Reproduciendo</string>
     <string name="queue_title">Cola de reproducción</string>
     <string name="sleep_timer">Temporizador</string>
@@ -281,7 +282,7 @@
         <item quantity="one">canción restante</item>
         <item quantity="other">canciones restantes</item>
     </plurals>
-    <string name="sleep_scene">Un perro y un panda durmiendo bajo la luna y las estrellas</string>
+    <string name="sleep_scene">Un gato negro, un cordero y un panda durmiendo bajo la luna y las estrellas</string>
     <string name="hours">Horas</string>
     <string name="minutes_label">Minutos</string>
     <string name="less_of">Menos: %1$s</string>
@@ -362,7 +363,6 @@
     <string name="band_years_active">Años activos</string>
     <string name="band_lineup">Alineación</string>
     <string name="band_discography">Discografía</string>
-    <string name="band_same_name">¿No es esta banda? Otras con el mismo nombre:</string>
 
     <!-- Jellyfin -->
     <string name="jellyfin_not_connected">Sin conectar</string>
@@ -838,7 +838,7 @@
     <string name="picker_done">Listo (%1$d)</string>
     <string name="mood_title">Mood Mode</string>
     <string name="mood_source_phone">Género + audio</string>
-    <string name="mood_source_ai">IA (Gemini)</string>
+    <string name="mood_source_ai">IA (%1$s)</string>
     <string name="mood_source_phone_desc">Analiza el género, el tempo y la energía de tus últimas 30 canciones. Nada sale del teléfono.</string>
     <string name="mood_detect">Detectar mi mood</string>
     <string name="mood_again">Otra playlist</string>
@@ -851,9 +851,9 @@
     <string name="mood_measured">Biblioteca medida: %1$,d de %2$,d canciones. Sigue sola, y las playlists mejoran.</string>
     <string name="mood_save">Guardar</string>
     <string name="mood_saved">Guardada en Playlists como «%1$s»</string>
-    <string name="mood_open_ai_settings">Configurar Gemini</string>
-    <string name="mood_error_ai">Gemini respondió con un error (%1$d).</string>
-    <string name="mood_error_network">No hay conexión con Gemini.</string>
+    <string name="mood_open_ai_settings">Configuración de IA</string>
+    <string name="mood_error_ai">%1$s respondió con un error (%2$d).</string>
+    <string name="mood_error_network">No hay conexión con %1$s.</string>
     <string name="mood_rage">Furia</string>
     <string name="mood_epic">Épico</string>
     <string name="mood_energy">Energía</string>
@@ -919,8 +919,6 @@
     <string name="ollama_error_server">Ollama respondió: %1$s</string>
     <string name="ollama_error_answer">La respuesta de Ollama no se entiende. Prueba otro modelo.</string>
     <string name="ollama_error_no_words">Ollama no encontró palabras en la canción.</string>
-    <string name="mood_source_ollama">IA (Ollama)</string>
-    <string name="mood_open_ollama">Configurar Ollama</string>
     <string name="mood_ollama_warning">Esta función usa inteligencia artificial. Tu servidor Ollama recibe los títulos, artistas y géneros de tus últimas 30 canciones. Puede equivocarse y no es un diagnóstico de cómo estás.</string>
     <string name="merge_even">Igualar el volumen</string>
     <string name="merge_even_desc">Baja un poco las canciones más fuertes para que el cambio no se sienta de golpe.</string>
@@ -944,4 +942,279 @@
         <item quantity="many">Conectado: %d modelos</item>
         <item quantity="other">Conectado: %d modelos</item>
     </plurals>
+    <string name="gemini_tokens_used">Tokens: %1$,d (entrada %2$,d, salida %3$,d)</string>
+    <string name="gemini_usage">Uso de tokens</string>
+    <string name="gemini_usage_none">Todavía no hay nada contado. Aparecerá aquí cuando uses Gemini.</string>
+    <string name="gemini_usage_last">Última petición contada</string>
+    <string name="gemini_usage_desc">Son los tokens que Gemini comunica a esta app en este teléfono. La salida incluye lo que piensa el modelo. El crédito que te queda no se puede consultar desde una app con tu clave: míralo en Google AI Studio.</string>
+    <string name="gemini_usage_open">Ver uso</string>
+    <string name="gemini_credits_open">Ver créditos</string>
+    <plurals name="gemini_usage_since">
+        <item quantity="one">%1$,d petición desde el %2$s</item>
+        <item quantity="many">%1$,d peticiones desde el %2$s</item>
+        <item quantity="other">%1$,d peticiones desde el %2$s</item>
+    </plurals>
+
+    <!-- Sleep history, tools, shuffles and the summary of the month -->
+    <string name="sleep_ending">Al terminar</string>
+    <string name="sleep_finish_song">Terminar la canción</string>
+    <string name="sleep_cut_song">Cortar</string>
+    <string name="sleep_finish_song_desc">Al cumplirse el tiempo, la canción que suena sigue hasta su final.</string>
+    <string name="sleep_cut_song_desc">La música se apaga justo al cumplirse el tiempo, aunque sea a mitad de una canción.</string>
+    <string name="sleep_songs_desc">La música se apaga al terminar la última, sin cortarla.</string>
+    <string name="sleep_history">Historial de sueño</string>
+    <string name="sleep_history_empty">Todavía no hay nada. Cada vez que uses el temporizador aparecerá aquí con las canciones que sonaron.</string>
+    <string name="sleep_history_clear">Limpiar</string>
+    <string name="sleep_history_clear_title">¿Limpiar el historial de sueño?</string>
+    <string name="sleep_history_clear_desc">Se borrarán todas las veces que usaste el temporizador y sus canciones. No se puede deshacer.</string>
+    <string name="sleep_planned">Puesto a %1$s</string>
+    <string name="sleep_listened">%1$s de música</string>
+    <string name="sleep_closed_before">Cerrado antes</string>
+    <string name="sleep_ended_cut">Terminó a su hora</string>
+    <string name="sleep_ended_song">Terminó con la canción</string>
+    <string name="sleep_under_a_minute">Menos de 1 min</string>
+    <string name="sleep_show_songs">Mostrar las canciones</string>
+    <string name="sleep_hide_songs">Ocultar las canciones</string>
+    <string name="web_open_browser">Abrir en el navegador</string>
+    <string name="web_sign_in_rejected">Google no deja iniciar sesión dentro de otras apps con esta cuenta. Abre la página en tu navegador, donde quizá ya tengas la sesión iniciada.</string>
+    <string name="web_not_loaded">No se pudo abrir la página. Revisa la conexión y recarga.</string>
+    <string name="settings_tools">Tools</string>
+    <string name="settings_tools_desc">Unir canciones, respaldo y restauración</string>
+    <string name="backup_title">Respaldo y restauración</string>
+    <string name="backup_desc">Configuraciones, histórico y claves de IA en un archivo</string>
+    <string name="backup_create">Crear un respaldo</string>
+    <string name="backup_create_action">Guardar respaldo</string>
+    <string name="backup_settings">Configuraciones</string>
+    <string name="backup_settings_desc">Aspecto, reproducción, letras, IA y demás opciones. Sin las cuentas de Jellyfin y SFTP ni las claves de las letras.</string>
+    <string name="backup_history">Histórico</string>
+    <string name="backup_history_desc">Canciones reproducidas, estadísticas, reproducciones por mes e historial de sueño.</string>
+    <string name="backup_keys">Guardar las claves de las IAs</string>
+    <string name="backup_keys_desc">Las de Gemini, OpenAI y WhisperX.</string>
+    <string name="backup_no_keys">No hay claves de IA guardadas en este teléfono.</string>
+    <string name="backup_password">Contraseña</string>
+    <string name="backup_password_hint">Todo el respaldo se cifra con ella. Al menos %1$d caracteres. Si la olvidas, el respaldo no se podrá abrir.</string>
+    <string name="backup_password_repeat">Repite la contraseña</string>
+    <string name="backup_password_different">Las dos contraseñas no son iguales.</string>
+    <string name="backup_unlock_action">Abrir</string>
+    <string name="backup_keys_part">Claves de las IAs</string>
+    <string name="backup_password_wrong">Esa no es la contraseña de este respaldo.</string>
+    <string name="backup_restore">Restaurar un respaldo</string>
+    <string name="backup_restore_desc">Te pide su contraseña y eliges qué restaurar antes de que cambie nada.</string>
+    <string name="backup_choose_file">Elegir archivo</string>
+    <string name="backup_restore_action">Restaurar</string>
+    <string name="backup_from">Respaldo del %1$s</string>
+    <string name="backup_restore_settings_desc">Reemplaza las actuales.</string>
+    <string name="backup_restore_history_desc">Se suma al actual, sin repetir nada.</string>
+    <string name="backup_restore_keys_desc">Reemplaza las que estén en el respaldo.</string>
+    <string name="backup_saved">Respaldo guardado.</string>
+    <string name="backup_restored">Respaldo restaurado.</string>
+    <string name="backup_not_valid">Ese archivo no es un respaldo de esta app, o es de una versión más nueva.</string>
+    <string name="backup_file_error">No se pudo leer o escribir el archivo.</string>
+    <string name="shuffle_methods">Formas de mezclar</string>
+    <string name="shuffle_methods_desc">Elige una para reproducir esta sección con ella. Se queda para las próximas veces.</string>
+    <string name="shuffle_rounds">Sin repetir</string>
+    <string name="shuffle_rounds_desc">Primero lo que no has oído, hasta que salga toda tu biblioteca.</string>
+    <string name="shuffle_random">Puro azar</string>
+    <string name="shuffle_random_desc">Cualquier orden es igual de probable, sin mirar lo que ya oíste.</string>
+    <string name="shuffle_artists">Artistas variados</string>
+    <string name="shuffle_artists_desc">Evita dos canciones seguidas del mismo artista.</string>
+    <string name="shuffle_albums">Álbumes completos</string>
+    <string name="shuffle_albums_desc">Álbumes al azar, cada uno con sus canciones en orden.</string>
+    <string name="shuffle_least_played">Redescubrir</string>
+    <string name="shuffle_least_played_desc">Primero las canciones que menos has reproducido.</string>
+    <string name="shuffle_favorites">Tus favoritas primero</string>
+    <string name="shuffle_favorites_desc">Las favoritas y las más reproducidas suelen salir antes.</string>
+    <string name="recap_title">Reproducciones del mes</string>
+    <string name="recap_desc">Canciones, artistas, moods y sueño de cada mes</string>
+    <string name="recap_notice">%1$s: tus canciones, artistas, moods y sueño</string>
+    <string name="recap_moods">Tus moods</string>
+    <string name="recap_sleep">Modo sueño</string>
+    <string name="recap_previous_month">Mes anterior</string>
+    <string name="recap_next_month">Mes siguiente</string>
+    <string name="recap_empty">No se reprodujeron canciones este mes.</string>
+    <plurals name="sleep_total">
+        <item quantity="one">de música en %d vez</item>
+        <item quantity="many">de música en %d veces</item>
+        <item quantity="other">de música en %d veces</item>
+    </plurals>
+    <plurals name="backup_missing_songs">
+        <item quantity="one">%d canción del histórico no está en este teléfono y se omitió.</item>
+        <item quantity="many">%d canciones del histórico no están en este teléfono y se omitieron.</item>
+        <item quantity="other">%d canciones del histórico no están en este teléfono y se omitieron.</item>
+    </plurals>
+    <plurals name="recap_sleep_times">
+        <item quantity="one">de música, en %d vez</item>
+        <item quantity="many">de música, en %d veces</item>
+        <item quantity="other">de música, en %d veces</item>
+    </plurals>
+
+    <!-- Mood en segundo plano, ecualizador automático y ecualizador de cada género -->
+    <string name="mood_openai_warning">Esta función usa inteligencia artificial. OpenAI recibe los títulos, artistas y géneros de tus últimas 30 canciones. Puede equivocarse y no es un diagnóstico de cómo estás.</string>
+    <string name="mood_ai_only_listens">La IA elegida en Configuraciones solo transcribe canciones y no puede detectar un mood. Elige Gemini, OpenAI u Ollama en la configuración de IA.</string>
+    <string name="mood_error_answer">La respuesta de %1$s no se entiende. Inténtalo de nuevo.</string>
+    <string name="mood_can_leave">Puedes seguir usando la app: te aviso cuando esté listo.</string>
+    <string name="mood_songs_done">%1$d de %2$d canciones</string>
+    <string name="mood_ready_channel">Mood listo</string>
+    <string name="mood_ready">Tu mood: %1$s</string>
+    <string name="mood_ready_short">Tu mood está listo</string>
+    <string name="mood_ready_open">Tu playlist está lista. Toca para verla.</string>
+    <string name="mood_failed">No se pudo detectar tu mood</string>
+    <string name="eq_preset_electronic">Electrónica / Dance</string>
+    <string name="eq_preset_acoustic">Acústica / Clásica</string>
+    <string name="eq_auto">Automático</string>
+    <string name="auto_eq">Ecualizador automático</string>
+    <string name="auto_eq_short">Auto EQ</string>
+    <string name="auto_eq_desc">Se adapta a cada canción según su género y cómo suena. Tus ajustes manuales se conservan para cuando lo apagues.</string>
+    <string name="genre_eq_title">Ecualizador del género</string>
+    <string name="genre_eq_row">Ecualizador: %1$s</string>
+    <string name="genre_eq_recommend">Recomendar uno</string>
+    <string name="genre_eq_automatic">Automático</string>
+    <string name="genre_eq_needs_auto">Debe estar activo para que cada género use su ecualizador.</string>
+    <string name="genre_eq_by_genre">Recomendado: %1$s, por el género.</string>
+    <string name="genre_eq_unknown">No se sabe nada de este género y no tiene canciones en el teléfono para medir.</string>
+    <plurals name="genre_eq_by_both">
+        <item quantity="one">Recomendado: %1$s, por el género y cómo suena %2$d canción.</item>
+        <item quantity="many">Recomendado: %1$s, por el género y cómo suenan %2$d de canciones.</item>
+        <item quantity="other">Recomendado: %1$s, por el género y cómo suenan %2$d canciones.</item>
+    </plurals>
+    <plurals name="genre_eq_by_sound">
+        <item quantity="one">Recomendado: %1$s, por cómo suena %2$d canción.</item>
+        <item quantity="many">Recomendado: %1$s, por cómo suenan %2$d de canciones.</item>
+        <item quantity="other">Recomendado: %1$s, por cómo suenan %2$d canciones.</item>
+    </plurals>
+
+    <!-- Qué banda es -->
+    <string name="band_not_this">No es esta banda</string>
+    <string name="band_choose_title">¿Cuál es %1$s?</string>
+    <string name="band_choose_desc">Estas tienen el mismo nombre. Tu elección se guarda para las próximas veces.</string>
+    <string name="band_choose_none">Ninguna de ellas</string>
+    <string name="band_sources_failed">Sin respuesta de: %1$s. Revisa tu conexión.</string>
+    <string name="band_open_bandcamp">Abrir en Bandcamp</string>
+    <string name="band_logo_of">Logo de %1$s</string>
+
+    <!-- YouTube -->
+    <string name="youtube_downloads">Descargas de YouTube</string>
+    <string name="youtube_downloads_desc">Carpeta para videos y audio, yt-dlp</string>
+    <string name="youtube_folder">Carpeta de descargas</string>
+    <string name="youtube_folder_none">Toca para elegir una</string>
+    <string name="youtube_folder_needed">Elige la carpeta donde se guardan los videos y el audio. Puedes cambiarla después en Configuración.</string>
+    <string name="youtube_folder_choose">Elegir carpeta</string>
+    <string name="youtube_no_picker">Ninguna app de este teléfono puede elegir una carpeta</string>
+    <string name="youtube_mobile_data">Estás usando datos móviles. ¿Descargar de todos modos?</string>
+    <string name="youtube_searching">Buscando… La primera vez tarda más: se está preparando yt-dlp.</string>
+    <string name="youtube_search_failed">No se pudo buscar en YouTube.</string>
+    <string name="youtube_nothing">No se encontró nada</string>
+    <string name="youtube_views">%1$s vistas</string>
+    <string name="youtube_audio">Audio</string>
+    <string name="youtube_video">Video</string>
+    <string name="youtube_download_audio">Descargar el audio de %1$s</string>
+    <string name="youtube_download_video">Descargar el video %1$s</string>
+    <string name="youtube_waiting">En espera</string>
+    <string name="youtube_saved">Guardado</string>
+    <string name="youtube_already_there">Ya está en la carpeta</string>
+    <string name="youtube_downloading">Descargando de YouTube</string>
+    <string name="youtube_finished">Descarga terminada</string>
+    <string name="youtube_failed">No se pudo descargar</string>
+    <string name="youtube_not_a_bot">YouTube quiere comprobar que no eres un robot y no permite la descarga. Inténtalo más tarde o con otra red.</string>
+    <string name="youtube_get_video">Descargar video</string>
+    <string name="youtube_get_audio">Descargar audio</string>
+    <string name="youtube_open">Abrir en YouTube</string>
+    <string name="youtube_player_failed">Este video no se puede ver aquí. Puede que YouTube o su dueño no lo permitan, o que no haya conexión.</string>
+    <string name="youtube_more">Más videos</string>
+    <string name="youtube_rights">Descarga solo lo que es tuyo o para lo que tienes permiso. Puede que las condiciones de YouTube no lo permitan.</string>
+    <string name="youtube_ytdlp_desc">Las búsquedas y descargas las hace yt-dlp. YouTube cambia a menudo, así que la app busca una versión más nueva una vez al día cuando lo usas.</string>
+    <string name="youtube_ytdlp_version">Versión de yt-dlp: %1$s</string>
+    <string name="youtube_update">Actualizar yt-dlp</string>
+    <string name="youtube_updating">Actualizando…</string>
+    <string name="youtube_update_failed">No se pudo actualizar. Revisa tu conexión.</string>
+
+    <!-- Images of a song -->
+    <string name="song_images">Imágenes de la canción</string>
+    <string name="song_image_create">Crear una imagen a partir de la letra</string>
+    <string name="song_image_ask">¿Crear una imagen con Gemini?</string>
+    <string name="song_image_ask_desc">El título, el artista y la letra de «%1$s» se enviarán a Gemini para crear una imagen basada en ellos. Google cobra cada imagen a tu API key: este modelo no tiene nivel gratuito.</string>
+    <string name="song_image_accept">Crear</string>
+    <string name="song_image_working">Pintando la letra…</string>
+    <string name="song_image_none">Gemini no creó una imagen con esta letra. Inténtalo de nuevo.</string>
+    <string name="song_image_quota">Gemini no aceptó la solicitud (%1$d). Tu API key necesita facturación para crear imágenes, o llegó a su límite.</string>
+    <string name="song_image_of">Imagen de %1$s</string>
+    <string name="song_image_download">Descargar</string>
+    <string name="song_image_add">Agregar a la canción</string>
+    <string name="song_image_downloaded">Guardada en %1$s</string>
+    <string name="song_image_adding">Guardando en la canción…</string>
+    <string name="song_image_added">Agregada a las imágenes de la canción</string>
+    <string name="song_image_not_local">Esta canción no está en el teléfono: solo puedes descargar la imagen.</string>
+    <string name="song_image_leave">La imagen no se ha guardado. ¿Descartarla?</string>
+    <string name="song_image_discard">Descartar</string>
+    <string name="song_image_position">%1$d de %2$d</string>
+    <string name="song_image_front">Portada (front)</string>
+    <string name="song_image_set_cover">Usar como portada de todo el álbum</string>
+    <string name="song_image_set_cover_accept">Usar</string>
+    <plurals name="song_image_set_cover_desc">
+        <item quantity="one">Se escribirá en %,d canción. Su portada actual queda dentro como otra imagen.</item>
+        <item quantity="many">Se escribirá en las %,d canciones del álbum. Sus portadas actuales quedan dentro como otra imagen.</item>
+        <item quantity="other">Se escribirá en las %,d canciones del álbum. Sus portadas actuales quedan dentro como otra imagen.</item>
+    </plurals>
+
+    <!-- Tareas en segundo plano -->
+    <string name="tasks_title">Tareas en segundo plano</string>
+    <string name="tasks_desc">Aquí aparecen las descargas de letras, videos y audio, la sincronización con Jellyfin y todo lo demás que lleva tiempo. Puedes seguir usando la app, y se te avisa cuando termina cada una.</string>
+    <string name="tasks_none">Nada pendiente</string>
+    <string name="tasks_group_active">Activas (%1$d)</string>
+    <string name="tasks_group_ended">Terminadas</string>
+    <string name="tasks_clear">Limpiar</string>
+    <string name="tasks_running">%1$d en proceso</string>
+    <plurals name="tasks_waiting">
+        <item quantity="one">%d pendiente</item>
+        <item quantity="many">%d pendientes</item>
+        <item quantity="other">%d pendientes</item>
+    </plurals>
+    <plurals name="tasks_active">
+        <item quantity="one">%d tarea activa</item>
+        <item quantity="many">%d tareas activas</item>
+        <item quantity="other">%d tareas activas</item>
+    </plurals>
+    <string name="tasks_no_notifications">Las notificaciones están apagadas, así que la app no puede avisarte cuando termina una tarea.</string>
+    <string name="tasks_allow_notifications">Permitir notificaciones</string>
+    <string name="tasks_channel">Tareas en proceso</string>
+    <string name="tasks_done_channel">Tareas terminadas</string>
+    <string name="tasks_quiet_channel">Tareas automáticas</string>
+    <string name="task_lyrics">Descarga de letras</string>
+    <string name="task_video">Descarga de video</string>
+    <string name="task_audio">Descarga de audio</string>
+    <string name="task_song_download">Descarga de canciones</string>
+    <string name="task_jellyfin_sync">Sincronización con Jellyfin</string>
+    <string name="task_song_upload">Subida de canciones</string>
+    <string name="task_lyrics_upload">Subida de letras</string>
+    <string name="task_ai_sync">Sincronizar letra con IA</string>
+    <string name="task_ai_model">Descarga de modelo de IA</string>
+    <string name="task_mood">Mood</string>
+    <string name="task_merge">Unión de canciones</string>
+    <string name="task_organize">Organización de archivos</string>
+    <string name="task_tags">Edición de tags</string>
+    <string name="task_scan">Escaneo de la biblioteca</string>
+    <string name="task_analysis">Análisis de canciones</string>
+    <string name="task_analysis_title">Tempo y energía de tu biblioteca</string>
+    <string name="task_started">%1$s: sigue en segundo plano</string>
+    <string name="task_done">%1$s: terminó</string>
+    <string name="task_failed">%1$s: no se completó</string>
+    <string name="task_waiting">Pendiente</string>
+    <string name="task_running">En proceso</string>
+    <string name="task_finished">Terminada</string>
+    <string name="task_not_finished">No se completó</string>
+    <string name="task_of">%1$d de %2$d</string>
+    <string name="task_attempt">intento %1$d de %2$d</string>
+    <string name="task_retrying">Se reintentará en unos segundos: intento %1$d de %2$d</string>
+    <string name="task_unknown_error">Algo salió mal</string>
+    <string name="task_stop">Detener %1$s</string>
+    <string name="task_retry">Reintentar %1$s</string>
+    <string name="task_model_ready">Listo para usarse</string>
+    <string name="task_lyrics_ready">%1$d de %2$d canciones con letra</string>
+    <plurals name="task_lyrics_missing">
+        <item quantity="one">%d sin encontrar</item>
+        <item quantity="many">%d sin encontrar</item>
+        <item quantity="other">%d sin encontrar</item>
+    </plurals>
+    <string name="lyrics_download">Descargar letra</string>
+    <string name="lyrics_downloading">Buscando la letra en segundo plano…</string>
 </resources>

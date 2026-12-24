@@ -131,6 +131,33 @@ class LibraryRepository @Inject constructor(
         ListeningStats.of(tracks, rows.associate { it.trackId to it.playCount }, links.localIds)
     }.flowOn(Dispatchers.Default)
 
+    /** Such as 2026-12. */
+    val playedMonths: Flow<List<String>> = playStatsDao.observeMonths()
+
+    /** Like [listeningStats], only of what was heard in that month. */
+    fun statsOfMonth(month: String): Flow<ListeningStats> = combine(
+        allTracks,
+        playStatsDao.observeMonth(month),
+        jellyfinCatalog.links
+    ) { tracks, rows, links ->
+        ListeningStats.of(tracks, rows.associate { it.trackId to it.playCount }, links.localIds)
+    }.flowOn(Dispatchers.Default)
+
+    /** How many times each song was heard in that month. */
+    fun playsOfMonth(month: String): Flow<List<Pair<Track, Int>>> =
+        combine(knownTracks, playStatsDao.observeMonth(month)) { known, rows ->
+            val byId = known.associateBy { it.id }
+            rows.mapNotNull { row -> byId[row.trackId]?.let { it to row.playCount } }
+        }.flowOn(Dispatchers.Default)
+
+    /** For [ids]. A song that is on the phone and in Jellyfin has the plays of both. */
+    suspend fun getPlayCounts(ids: List<Long>): Map<Long, Int> {
+        val localIds = jellyfinCatalog.links.value.localIds
+        val bySong = HashMap<Long, Int>()
+        playStatsDao.observeAll().first().forEach { bySong.merge(localIds[it.trackId] ?: it.trackId, it.playCount, Int::plus) }
+        return ids.associateWith { bySong[localIds[it] ?: it] ?: 0 }
+    }
+
     val playlists: Flow<List<Playlist>> =
         playlistDao.observePlaylists().map { rows ->
             rows.map { Playlist(it.id, it.name, it.createdAtMs, it.trackCount) }

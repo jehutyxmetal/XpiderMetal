@@ -1,5 +1,7 @@
 package com.xpidermetal.app.data.repository
 
+import com.xpidermetal.app.core.audio.SongFeatures
+import com.xpidermetal.app.core.model.GeminiUsage
 import com.xpidermetal.app.core.model.MoodSource
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.Mood
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -23,7 +26,13 @@ import javax.inject.Singleton
 data class DetectedMood(val mood: Mood, val source: MoodSource)
 
 /** A mood and the songs that go with it. */
-data class MoodPlaylist(val detected: DetectedMood, val songsHeard: Int, val tracks: List<Track>, val reason: String? = null)
+data class MoodPlaylist(
+    val detected: DetectedMood,
+    val songsHeard: Int,
+    val tracks: List<Track>,
+    val reason: String? = null,
+    val usage: GeminiUsage? = null
+)
 
 @Singleton
 class MoodRepository @Inject constructor(
@@ -37,35 +46,46 @@ class MoodRepository @Inject constructor(
      * answered: looking at it never sends anything.
      */
     val current: Flow<DetectedMood?> = combine(
-        settingsRepository.moodSource.flatMapLatest { source -> settingsRepository.lastAiMood(source).map { source to it } },
+        settingsRepository.moodSource.flatMapLatest { source ->
+            if (source == null) flowOf(null to null) else settingsRepository.lastAiMood(source).map { source to it }
+        },
         libraryRepository.recentHistory,
         songAnalysis.features
     ) { (source, aiMood), recent, features ->
         when {
-            recent.isEmpty() -> null
+            source == null || recent.isEmpty() -> null
             source.usesAi -> aiMood?.let { DetectedMood(it, source) }
             else -> MoodAnalyzer.ofRecent(recent, features)?.let { DetectedMood(it.strongest, source) }
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     /** Null if the last songs say nothing. With AI it can fail with a [com.xpidermetal.app.data.ai.MoodAiException]. */
-    suspend fun createPlaylist(source: MoodSource, locale: Locale): MoodPlaylist? {
+    suspend fun createPlaylist(
+        source: MoodSource,
+        locale: Locale,
+        /** How many of the last songs are measured, and of how many. */
+        onProgress: (Int, Int) -> Unit
+    ): MoodPlaylist? {
         val recent = libraryRepository.recentHistory.first().take(MoodAnalyzer.RECENT_SONGS)
         if (recent.isEmpty()) return null
         var reason: String? = null
+        var usage: GeminiUsage? = null
+        var measured = emptyMap<Long, SongFeatures>()
         val mood = if (source.usesAi) {
             val answer = ai.moodOf(source, recent, locale)
             settingsRepository.setLastAiMood(source, answer.mood)
             reason = answer.reason
+            usage = answer.usage
             answer.mood
         } else {
-            recent.forEach { songAnalysis.featuresOf(it) }
+            measured = songAnalysis.quickFeaturesOf(recent, onProgress)
+            // Only now: otherwise both would work at the same time
             settingsRepository.setAnalyzesLibrary(true)
-            MoodAnalyzer.ofRecent(recent, songAnalysis.features.first())?.strongest ?: return null
+            MoodAnalyzer.ofRecent(recent, measured)?.strongest ?: return null
         }
         return withContext(Dispatchers.Default) {
-            val tracks = MoodAnalyzer.playlist(mood, libraryRepository.getAllTracksOnce(), recent, songAnalysis.features.first())
-            MoodPlaylist(DetectedMood(mood, source), recent.size, tracks, reason)
+            val tracks = MoodAnalyzer.playlist(mood, libraryRepository.getAllTracksOnce(), recent, songAnalysis.features.first() + measured)
+            MoodPlaylist(DetectedMood(mood, source), recent.size, tracks, reason, usage)
         }
     }
 }

@@ -15,9 +15,19 @@ enum class MoodSource {
     /** With the genres and what the songs sound like, without sending anything anywhere. */
     PHONE,
     GEMINI,
+    OPENAI,
 
     /** In the server of the user. */
     OLLAMA;
 
     val usesAi: Boolean get() = this != PHONE
 }
+
+/** The same AI for the mood. Null for those that only know how to listen to a song. */
+val AiSyncEngine.moodSource: MoodSource?
+    get() = when (this) {
+        AiSyncEngine.GEMINI_AUDIO -> MoodSource.GEMINI
+        AiSyncEngine.OPENAI_WHISPER -> MoodSource.OPENAI
+        AiSyncEngine.OLLAMA -> MoodSource.OLLAMA
+        AiSyncEngine.WHISPERX_SERVER, AiSyncEngine.LOCAL_ON_DEVICE -> null
+    }

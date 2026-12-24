@@ -1,5 +1,10 @@
 package com.xpidermetal.app.ui.home
 
+import java.time.YearMonth
+import com.xpidermetal.app.ui.recap.monthName
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CalendarMonth
 import com.xpidermetal.app.ui.library.CoverMark
 import com.xpidermetal.app.ui.components.DownloadedIcon
 import com.xpidermetal.app.ui.components.SongTitle
@@ -25,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Casino
@@ -94,11 +98,12 @@ fun HomeScreen(
     onRequestAudioPermission: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onOpenSleep: () -> Unit,
+    onOpenSleepHistory: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenMix: () -> Unit,
     onOpenMood: () -> Unit,
-    onOpenMerge: () -> Unit,
+    onOpenRecap: (YearMonth) -> Unit,
     onOpenLibrary: (LibraryTarget) -> Unit
 ) {
     if (!hasAudioPermission) {
@@ -108,7 +113,9 @@ fun HomeScreen(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sleepTimer by viewModel.sleepTimerManager.state.collectAsStateWithLifecycle()
+    val recapMonth by viewModel.recapMonth.collectAsStateWithLifecycle()
     val mood by viewModel.mood.collectAsStateWithLifecycle()
+    val isAutoEq by viewModel.isAutoEq.collectAsStateWithLifecycle()
     val eqPreset by viewModel.activeEqPreset.collectAsStateWithLifecycle()
     var showSurprise by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
@@ -123,6 +130,13 @@ fun HomeScreen(
             .padding(bottom = tokens.floatingPlayerSpace)
     ) {
         AppHeader()
+        recapMonth?.let { month ->
+            RecapNotice(
+                month = month,
+                onOpen = { onOpenRecap(month) },
+                onClose = { viewModel.closeRecap(month) }
+            )
+        }
         LibraryTotals(state)
 
         Row(
@@ -148,7 +162,7 @@ fun HomeScreen(
             ActionCard(
                 icon = Icons.Outlined.Equalizer,
                 title = stringResource(R.string.nav_equalizer),
-                value = eqPreset?.label() ?: stringResource(R.string.eq_off),
+                value = if (isAutoEq) stringResource(R.string.eq_auto) else eqPreset?.label() ?: stringResource(R.string.eq_off),
                 onClick = onOpenEqualizer
             )
             ActionCard(
@@ -196,12 +210,6 @@ fun HomeScreen(
         }
 
         SectionLabel(stringResource(R.string.home_tools))
-        OptionRow(
-            icon = Icons.AutoMirrored.Outlined.CallMerge,
-            title = stringResource(R.string.merge_title),
-            detail = stringResource(R.string.merge_desc),
-            onClick = onOpenMerge
-        )
         OptionRow(
             icon = Icons.Outlined.BarChart,
             title = stringResource(R.string.stats_title),
@@ -307,10 +315,13 @@ fun HomeScreen(
 
     if (showSleepTimer) {
         SleepTimerSheet(
-            manager = viewModel.sleepTimerManager,
             onStarted = {
                 showSleepTimer = false
                 onOpenSleep()
+            },
+            onOpenHistory = {
+                showSleepTimer = false
+                onOpenSleepHistory()
             },
             onDismiss = { showSleepTimer = false }
         )
@@ -339,6 +350,37 @@ private fun AppHeader() {
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground
         )
+    }
+}
+
+/** Once a month, until it is closed. */
+@Composable
+private fun RecapNotice(month: YearMonth, onOpen: () -> Unit, onClose: () -> Unit) {
+    val tokens = LocalXpiderTokens.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(tokens.radiusCard),
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.onSurface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = tokens.spaceMd, end = tokens.spaceMd, top = tokens.spaceMd)
+    ) {
+        Row(modifier = Modifier.padding(start = tokens.spaceMd), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.CalendarMonth, contentDescription = null)
+            Spacer(Modifier.width(tokens.spaceMd))
+            Column(modifier = Modifier.weight(1f).padding(vertical = 12.dp)) {
+                Text(stringResource(R.string.recap_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(R.string.recap_notice, monthName(month)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close)) }
+        }
     }
 }
 

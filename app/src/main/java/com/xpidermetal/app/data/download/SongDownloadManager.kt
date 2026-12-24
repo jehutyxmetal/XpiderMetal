@@ -21,6 +21,7 @@ import com.xpidermetal.app.data.tags.CoverImage
 import com.xpidermetal.app.data.tags.CoverImages
 import com.xpidermetal.app.data.tags.SongField
 import com.xpidermetal.app.data.tags.SongTagHandler
+import com.xpidermetal.app.data.tasks.TaskIds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,8 @@ data class SongDownloadState(
     val rows: List<SongDownloadRow>,
     /** It goes on without the dialog, only with its notification. */
     val isHidden: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val id: Long = TaskIds.next()
 ) {
     val totalBytes: Long get() = rows.sumOf { it.track.sizeBytes }
     val receivedBytes: Long get() = rows.sumOf { if (it.isFinished) it.track.sizeBytes else it.receivedBytes }
@@ -117,9 +119,10 @@ class SongDownloadManager @Inject constructor(
         val updated = _state.updateAndGet { current ->
             if (current != null && current.step != SongDownloadStep.DONE) {
                 val known = current.rows.mapTo(HashSet()) { it.itemId }
-                current.copy(rows = current.rows + rows.filter { it.itemId !in known }, isHidden = false)
+                current.copy(rows = current.rows + rows.filter { it.itemId !in known })
             } else {
-                SongDownloadState(if (isMetered) SongDownloadStep.CONFIRM else SongDownloadStep.RUNNING, rows)
+                // Nobody has to look at it, unless there is something to answer
+                SongDownloadState(if (isMetered) SongDownloadStep.CONFIRM else SongDownloadStep.RUNNING, rows, isHidden = !isMetered)
             }
         }
         if (updated?.step == SongDownloadStep.RUNNING && !isUnderWay) start()
@@ -128,7 +131,7 @@ class SongDownloadManager @Inject constructor(
     @Synchronized
     fun confirm() {
         if (_state.value?.step != SongDownloadStep.CONFIRM) return
-        _state.update { it?.copy(step = SongDownloadStep.RUNNING) }
+        _state.update { it?.copy(step = SongDownloadStep.RUNNING, isHidden = true) }
         start()
     }
 
@@ -138,7 +141,9 @@ class SongDownloadManager @Inject constructor(
         val current = _state.value ?: return
         if (current.step != SongDownloadStep.DONE || !current.hasFailed) return
         _state.value = current.copy(
+            id = TaskIds.next(),
             step = SongDownloadStep.RUNNING,
+            isHidden = true,
             error = null,
             rows = current.rows.map { row ->
                 if (row.outcome == SongDownloadOutcome.ERROR) SongDownloadRow(row.track, row.itemId) else row

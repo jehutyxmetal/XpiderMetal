@@ -14,7 +14,6 @@ import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.StreamQuality
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
-import com.xpidermetal.app.core.util.FairShuffle
 import com.xpidermetal.app.data.jellyfin.JellyfinException
 import com.xpidermetal.app.data.jellyfin.JellyfinFailure
 import com.xpidermetal.app.data.repository.LibraryRepository
@@ -65,6 +64,7 @@ class PlayerController @Inject constructor(
     private val streaming: JellyfinStreaming,
     private val lastQueueStore: LastQueueStore,
     private val mixMode: MixMode,
+    private val shuffler: QueueShuffler,
     private val strings: AppStrings
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -219,12 +219,11 @@ class PlayerController @Inject constructor(
         }.take(timeline.windowCount).toList()
     }
 
-    /** Turns the shuffle on and plays all of [tracks], beginning with one that is due in this round. */
+    /** Turns the shuffle on and plays all of [tracks], beginning with one that the chosen method puts first. */
     fun playShuffled(tracks: List<Track>) {
         if (tracks.isEmpty()) return
         scope.launch {
-            val heard = libraryRepository.getHeardInShuffleRound()
-            val start = FairShuffle.firstIndex(tracks.map { it.id }, state.value.currentTrack?.id, heard)
+            val start = shuffler.firstIndex(tracks, avoid = state.value.currentTrack?.id)
             controller?.shuffleModeEnabled = true
             playTracks(tracks, start)
         }
@@ -319,6 +318,10 @@ class PlayerController @Inject constructor(
             mc.prepare()
             mc.play()
         }
+    }
+
+    fun pause() {
+        controller?.pause()
     }
 
     /** Puts back what was playing the last time, without starting it. */

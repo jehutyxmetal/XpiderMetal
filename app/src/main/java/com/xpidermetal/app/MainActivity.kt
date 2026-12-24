@@ -32,6 +32,8 @@ import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.download.SongDownloadManager
 import com.xpidermetal.app.data.download.SongDownloadService
+import com.xpidermetal.app.data.tasks.BackgroundTasks
+import com.xpidermetal.app.data.tasks.TaskNotifications
 import com.xpidermetal.app.data.upload.SongUploadManager
 import com.xpidermetal.app.data.upload.SongUploadService
 import com.xpidermetal.app.player.PlayerController
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var jellyfinCatalog: JellyfinCatalogRepository
     @Inject lateinit var songUploads: SongUploadManager
     @Inject lateinit var songDownloads: SongDownloadManager
+    @Inject lateinit var backgroundTasks: BackgroundTasks
 
     private var hasAudioPermissionState by mutableStateOf(false)
 
@@ -87,8 +90,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (intent.action == SongUploadService.ACTION_SHOW) songUploads.show()
-        if (intent.action == SongDownloadService.ACTION_SHOW) songDownloads.show()
+        // Not again when the activity is made anew
+        if (savedInstanceState == null) showWhatWasTouched(intent)
 
         hasAudioPermissionState = hasAudioPermission()
 
@@ -147,8 +150,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == SongUploadService.ACTION_SHOW) songUploads.show()
-        if (intent.action == SongDownloadService.ACTION_SHOW) songDownloads.show()
+        showWhatWasTouched(intent)
+    }
+
+    /** One of the notifications. */
+    private fun showWhatWasTouched(intent: Intent) {
+        when (intent.action) {
+            SongUploadService.ACTION_SHOW -> songUploads.show()
+            SongDownloadService.ACTION_SHOW -> songDownloads.show()
+            TaskNotifications.ACTION_SHOW -> backgroundTasks.askForScreen()
+        }
     }
 
     override fun onStart() {

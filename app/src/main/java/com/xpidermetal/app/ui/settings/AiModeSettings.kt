@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.settings
 
+import com.xpidermetal.app.ui.web.GeminiPage
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,13 +47,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.AiSyncEngine
+import com.xpidermetal.app.core.model.GeminiUsage
 import com.xpidermetal.app.data.ai.OllamaModel
 import com.xpidermetal.app.ui.library.SelectableChip
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** First which AI, and then only what that one needs. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiSettingsContent(viewModel: SettingsViewModel) {
+internal fun AiSettingsContent(viewModel: SettingsViewModel, onOpenGemini: (GeminiPage) -> Unit) {
     val settings by viewModel.aiSyncSettings.collectAsStateWithLifecycle()
     val engine = settings.preferredEngine
 
@@ -72,7 +79,7 @@ internal fun AiSettingsContent(viewModel: SettingsViewModel) {
         )
     }
     AiNotice(text = stringResource(engine.notice), isAi = engine != AiSyncEngine.LOCAL_ON_DEVICE)
-    AiEngineFields(engine, viewModel)
+    AiEngineFields(engine, viewModel, onOpenGemini)
 
     Row(
         modifier = Modifier
@@ -87,14 +94,15 @@ internal fun AiSettingsContent(viewModel: SettingsViewModel) {
     }
 }
 
-/** What [engine] needs to work. Also for those who only use it in Mood Mode. */
+/** What [engine] needs to work. */
 @Composable
-internal fun AiEngineFields(engine: AiSyncEngine, viewModel: SettingsViewModel) {
+private fun AiEngineFields(engine: AiSyncEngine, viewModel: SettingsViewModel, onOpenGemini: (GeminiPage) -> Unit) {
     val settings by viewModel.aiSyncSettings.collectAsStateWithLifecycle()
     when (engine) {
         AiSyncEngine.GEMINI_AUDIO -> {
             SecretTextField(settings.geminiApiKey, viewModel::setGeminiApiKey, stringResource(R.string.settings_gemini_key))
             SettingTextField(settings.geminiModel, viewModel::setGeminiModel, stringResource(R.string.settings_gemini_model))
+            GeminiUsageSection(viewModel, onOpenGemini)
         }
         AiSyncEngine.OPENAI_WHISPER ->
             SecretTextField(settings.openAiApiKey, viewModel::setOpenAiApiKey, stringResource(R.string.settings_openai_key))
@@ -107,6 +115,48 @@ internal fun AiEngineFields(engine: AiSyncEngine, viewModel: SettingsViewModel) 
             GroupLabel(stringResource(R.string.settings_models))
             LocalModelSettings(viewModel)
         }
+    }
+}
+
+/** The tokens that Gemini has told. The credit left is only on its website: Google documents no API for it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GeminiUsageSection(viewModel: SettingsViewModel, onOpenGemini: (GeminiPage) -> Unit) {
+    val usage by viewModel.geminiUsage.collectAsStateWithLifecycle()
+    val locale = LocalConfiguration.current.locales[0]
+
+    GroupLabel(stringResource(R.string.gemini_usage))
+    usage?.let { totals ->
+        val last = totals.last
+        if (last == null) {
+            Text(stringResource(R.string.gemini_usage_none), style = MaterialTheme.typography.bodyMedium)
+        } else {
+            val since = Instant.ofEpochMilli(totals.sinceMs).atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+            TokenCount(stringResource(R.string.gemini_usage_last), last)
+            TokenCount(pluralStringResource(R.plurals.gemini_usage_since, totals.requests, totals.requests, since), totals.tokens)
+        }
+    }
+    Text(
+        text = stringResource(R.string.gemini_usage_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GeminiPage.entries.forEach { page ->
+            OutlinedButton(onClick = { onOpenGemini(page) }) { Text(stringResource(page.title)) }
+        }
+    }
+}
+
+@Composable
+private fun TokenCount(label: String, usage: GeminiUsage) {
+    Column {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(R.string.gemini_tokens_used, usage.total, usage.input, usage.output),
+            style = MaterialTheme.typography.bodyLarge
+        )
     }
 }
 
@@ -224,7 +274,7 @@ internal fun AiNotice(text: String, isAi: Boolean) {
 }
 
 @get:StringRes
-private val AiSyncEngine.shortName: Int
+internal val AiSyncEngine.shortName: Int
     get() = when (this) {
         AiSyncEngine.GEMINI_AUDIO -> R.string.engine_gemini_short
         AiSyncEngine.OPENAI_WHISPER -> R.string.engine_openai_short

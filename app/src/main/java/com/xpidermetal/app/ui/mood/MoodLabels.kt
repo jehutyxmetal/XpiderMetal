@@ -12,16 +12,7 @@ import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.xpidermetal.app.R
-import com.xpidermetal.app.core.model.MoodSource
 import com.xpidermetal.app.core.util.Mood
-
-@get:StringRes
-internal val MoodSource.label: Int
-    get() = when (this) {
-        MoodSource.PHONE -> R.string.mood_source_phone
-        MoodSource.GEMINI -> R.string.mood_source_ai
-        MoodSource.OLLAMA -> R.string.mood_source_ollama
-    }
 
 /** Without a mood, a neutral one. */
 @get:StringRes

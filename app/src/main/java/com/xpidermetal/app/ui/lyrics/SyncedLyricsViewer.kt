@@ -27,11 +27,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +93,9 @@ fun SyncedLyricsViewer(
     parsedLyrics: ParsedLyrics?,
     serverLyrics: ServerLyricsState,
     onRetry: () -> Unit,
+    /** They are being looked for in the background. */
+    isDownloading: Boolean,
+    onDownload: () -> Unit,
     positionMs: StateFlow<Long>,
     /** Not limited to how often [positionMs] changes. */
     exactPositionMs: () -> Long,
@@ -102,6 +109,8 @@ fun SyncedLyricsViewer(
     canUpload: Boolean,
     /** One for each line, or null when they are not wanted. */
     translation: List<String>?,
+    /** The name of the song, also when it has a translation. */
+    translatedTitle: String?,
     /** For reading them from farther away, when they have the whole screen. */
     isLarge: Boolean = false,
     font: LyricsFont = LyricsFont.GROTESK,
@@ -127,6 +136,7 @@ fun SyncedLyricsViewer(
                     Text(
                         text = stringResource(
                             when {
+                                isDownloading -> R.string.lyrics_downloading
                                 serverLyrics == ServerLyricsState.LOADING -> R.string.lyrics_remote_loading
                                 serverLyrics == ServerLyricsState.FAILED -> R.string.lyrics_remote_failed
                                 track.isRemote -> R.string.no_lyrics_remote
@@ -137,6 +147,10 @@ fun SyncedLyricsViewer(
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (isDownloading) {
+                        LinearProgressIndicator()
+                        return@Column
+                    }
                     if (serverLyrics == ServerLyricsState.FAILED) {
                         TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                     }
@@ -153,7 +167,12 @@ fun SyncedLyricsViewer(
                             return@Column
                         }
                     }
-                    Button(onClick = onOpenSearch) { Text(stringResource(R.string.lyrics_search_short).uppercase()) }
+                    if (track.isRemote) {
+                        Button(onClick = onOpenSearch) { Text(stringResource(R.string.lyrics_search_short).uppercase()) }
+                    } else {
+                        Button(onClick = onDownload) { Text(stringResource(R.string.lyrics_download).uppercase()) }
+                        OutlinedButton(onClick = onOpenSearch) { Text(stringResource(R.string.lyrics_search_short).uppercase()) }
+                    }
                     // The editor saves next to the file
                     if (!track.isRemote) {
                         TextButton(onClick = onOpenEditor) { Text(stringResource(R.string.write_lyrics_manually).uppercase()) }
@@ -233,6 +252,9 @@ fun SyncedLyricsViewer(
                 }
             }
 
+            // It stays in its place while the lyrics move
+            if (translatedTitle != null) TranslatedTitle(translatedTitle, font)
+
             // Lyrics scrolling list
             ProvideTextStyle(TextStyle(fontFamily = font.family)) {
                 LazyColumn(
@@ -287,6 +309,25 @@ fun SyncedLyricsViewer(
                 }
             }
         }
+    }
+}
+
+/** Without the original one, which is always on the screen too. */
+@Composable
+private fun TranslatedTitle(title: String, font: LyricsFont) {
+    Column(modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontFamily = font.family,
+            fontStyle = FontStyle.Italic,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

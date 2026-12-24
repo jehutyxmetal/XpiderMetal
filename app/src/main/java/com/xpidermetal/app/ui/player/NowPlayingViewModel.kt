@@ -16,17 +16,21 @@ import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.data.jellyfin.JellyfinCatalogRepository
 import com.xpidermetal.app.data.jellyfin.JellyfinException
 import com.xpidermetal.app.data.jellyfin.JellyfinLyricsRepository
+import com.xpidermetal.app.data.lyrics.LyricsDownloads
 import com.xpidermetal.app.data.lyrics.LyricsRepository
 import com.xpidermetal.app.data.lyrics.LyricsSaveResult
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.repository.SongDeleteResult
 import com.xpidermetal.app.data.repository.SongDeleter
+import com.xpidermetal.app.core.util.TranslationText
 import com.xpidermetal.app.data.translate.MeteredDownloadException
 import com.xpidermetal.app.data.translate.TextTranslator
 import com.xpidermetal.app.data.translate.TranslationException
 import com.xpidermetal.app.player.AudioSpectrum
 import com.xpidermetal.app.player.MixMode
+import com.xpidermetal.app.core.audio.AutoEqCurve
+import com.xpidermetal.app.player.AutoEqualizerMode
 import com.xpidermetal.app.player.PlayerController
 import com.xpidermetal.app.player.SleepTimerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,8 +54,11 @@ sealed interface LyricsTranslation {
     /** [isDownloading] the Spanish model, only the first time. */
     data class Working(val isDownloading: Boolean = false) : LyricsTranslation
 
-    /** One text for each line of [lyrics], which are in the language [from] if it is known. */
-    data class Ready(val lyrics: ParsedLyrics, val lines: List<String>, val from: String?) : LyricsTranslation
+    /**
+     * One text for each line of [lyrics], which are in the language [from] if it is known.
+     * [title] is that of the song, or null if it stays the same.
+     */
+    data class Ready(val lyrics: ParsedLyrics, val lines: List<String>, val title: String?, val from: String?) : LyricsTranslation
     data object AlreadySpanish : LyricsTranslation
 
     /** The phone can't translate from [language], a code such as `la`. */
@@ -81,6 +88,7 @@ class NowPlayingViewModel @Inject constructor(
     val sleepTimerManager: SleepTimerManager,
     private val libraryRepository: LibraryRepository,
     private val lyricsRepository: LyricsRepository,
+    private val lyricsDownloads: LyricsDownloads,
     private val jellyfinLyricsRepository: JellyfinLyricsRepository,
     jellyfinCatalog: JellyfinCatalogRepository,
     private val settingsRepository: AppSettingsRepository,
@@ -89,8 +97,18 @@ class NowPlayingViewModel @Inject constructor(
     private val saver: LyricsSaver,
     val spectrum: AudioSpectrum,
     val mixMode: MixMode,
+    autoEqualizer: AutoEqualizerMode,
     private val strings: AppStrings
 ) : ViewModel() {
+
+    val isAutoEq: StateFlow<Boolean> = settingsRepository.audioSettings.map { it.isAuto }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val autoEqCurve: StateFlow<AutoEqCurve?> = autoEqualizer.curve
+
+    fun setAutoEq(isOn: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoEq(isOn) }
+    }
 
     val progressEffect: StateFlow<ProgressEffect> = settingsRepository.progressEffect
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressEffect.SEGMENTS)
@@ -187,6 +205,7 @@ class NowPlayingViewModel @Inject constructor(
     private suspend fun translate(lyrics: ParsedLyrics, allowMetered: Boolean) {
         if ((_translation.value as? LyricsTranslation.Ready)?.lyrics === lyrics) return
         val lines = lyrics.lines.map { it.text.trim() }
+        val title = TranslationText.titleToTranslate(playerController.state.value.currentTrack?.title.orEmpty())
         _translation.value = LyricsTranslation.Working()
         // Short or unusual lyrics may not be recognized: then they are taken as English
         val language = translator.languageOf(lines.joinToString("\n"))
@@ -195,10 +214,15 @@ class NowPlayingViewModel @Inject constructor(
             return _translation.update { LyricsTranslation.NotSupported(language) }
         }
         _translation.value = try {
-            val translated = translator.translate(lines, from = language ?: "en", to = "es", allowMetered) {
+            val translated = translator.translate(lines + title, from = language ?: "en", to = "es", allowMetered) {
                 _translation.value = LyricsTranslation.Working(isDownloading = true)
             }
-            LyricsTranslation.Ready(lyrics, translated, language)
+            LyricsTranslation.Ready(
+                lyrics = lyrics,
+                lines = translated.dropLast(1),
+                title = translated.last().trim().takeIf { it.isNotEmpty() && !it.equals(title, ignoreCase = true) },
+                from = language
+            )
         } catch (_: MeteredDownloadException) {
             LyricsTranslation.NeedsDownload
         } catch (_: TranslationException) {
@@ -231,6 +255,7 @@ class NowPlayingViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch { showSavedLyrics() }
         viewModelScope.launch {
             var shownId: Long? = null
             combine(playerController.state.map { it.currentTrack?.id }, links) { id, links ->
@@ -246,6 +271,14 @@ class NowPlayingViewModel @Inject constructor(
             }
         }
     }
+
+    /** Whether the lyrics of this song are being looked for in the background. */
+    val isDownloadingLyrics: StateFlow<Boolean> =
+        combine(playerController.state.map { it.currentTrack?.id }, links, lyricsDownloads.pendingTracks) { id, links, pending ->
+            id != null && (links.localIds[id] ?: id) in pending
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun downloadLyrics(track: Track) = lyricsDownloads.start(track.title, listOf(track))
 
     fun reloadCurrentLyrics() {
         val id = playerController.state.value.currentTrack?.id ?: return
@@ -309,6 +342,14 @@ class NowPlayingViewModel @Inject constructor(
             } catch (_: JellyfinException) {
                 _serverLyrics.value = ServerLyricsState.FAILED
             }
+        }
+    }
+
+    /** They may have been downloaded in the background, or saved in another screen. */
+    private suspend fun showSavedLyrics() {
+        lyricsRepository.saved.collect { savedId ->
+            val current = playerController.state.value.currentTrack?.id ?: return@collect
+            if (savedId == (links.value.localIds[current] ?: current)) loadLyrics(current)
         }
     }
 

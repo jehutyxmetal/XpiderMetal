@@ -15,6 +15,9 @@ import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.MediaFileIndex
 import com.xpidermetal.app.data.scanner.SafFolderManager
 import com.xpidermetal.app.data.scanner.SafTree
+import com.xpidermetal.app.data.tasks.TaskFailure
+import com.xpidermetal.app.data.tasks.TaskKind
+import com.xpidermetal.app.data.tasks.TaskQueue
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +55,9 @@ data class OrganizeState(
     val missingPermission: String? = null,
     val finished: Int = 0,
     /** By the id of the song. */
-    val errors: Map<Long, String> = emptyMap()
+    val errors: Map<Long, String> = emptyMap(),
+    /** It goes on without the dialog, among the tasks. */
+    val isHidden: Boolean = false
 ) {
     val isRename: Boolean get() = pattern != null
     val pending: List<FileMove> get() = moves.filter { it.problem == null }
@@ -71,10 +76,12 @@ class FileOrganizer @Inject constructor(
     private val audioFileWriter: AudioFileWriter,
     private val tagRepository: SongTagRepository,
     private val mediaIndex: MediaFileIndex,
+    private val queue: TaskQueue,
     private val strings: AppStrings
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    private var taskId = ""
 
     private val _state = MutableStateFlow<OrganizeState?>(null)
 
@@ -88,7 +95,7 @@ class FileOrganizer @Inject constructor(
     fun openRestructure(tracks: List<Track>) = open(tracks) { local -> OrganizeState(pattern = null, tracks = local) }
 
     private fun open(tracks: List<Track>, initial: suspend (List<Track>) -> OrganizeState) {
-        if (_state.value?.step == OrganizeStep.RUNNING) return
+        if (_state.value?.step == OrganizeStep.RUNNING) return show()
         val local = tracks.filterNot { it.isRemote }
         if (local.isEmpty()) return
         job?.cancel()
@@ -174,16 +181,30 @@ class FileOrganizer @Inject constructor(
     fun start() {
         val current = _state.value ?: return
         if (current.step != OrganizeStep.REVIEW || current.pending.isEmpty()) return
-        _state.value = current.copy(step = OrganizeStep.RUNNING, finished = 0)
-        job = scope.launch {
+        _state.value = current.copy(step = OrganizeStep.RUNNING, finished = 0, isHidden = true)
+        taskId = queue.start(
+            kind = TaskKind.ORGANIZE,
+            title = strings.get(if (current.isRename) R.string.rename_files else R.string.restructure_folders),
+            open = ::show
+        ) {
             current.pattern?.let { settingsRepository.setFileNamePattern(it) }
-            libraryRepository.whileMovingFiles { run(current) }
+            libraryRepository.whileMovingFiles {
+                run(current) { done -> show(strings.get(R.string.task_of, done, current.pending.size), done.toFloat() / current.pending.size) }
+            }
+            val end = _state.value
+            val summary = strings.get(R.string.organize_done, end?.finished ?: 0, current.pending.size)
+            if (!end?.errors.isNullOrEmpty()) throw TaskFailure(summary)
+            summary
         }
     }
 
+    fun hide() = _state.update { it?.copy(isHidden = true) }
+
+    fun show() = _state.update { it?.copy(isHidden = false) }
+
     /** Between two songs. What was already done stays done. */
     fun stop() {
-        if (_state.value?.step == OrganizeStep.RUNNING) job?.cancel()
+        if (_state.value?.step == OrganizeStep.RUNNING) queue.cancel(taskId)
     }
 
     fun close() {
@@ -192,7 +213,7 @@ class FileOrganizer @Inject constructor(
         _state.value = null
     }
 
-    private suspend fun run(plan: OrganizeState) {
+    private suspend fun run(plan: OrganizeState, onProgress: (Int) -> Unit) {
         val pending = plan.pending
         val paths = mediaIndex.paths(pending.map { it.track.id })
         val done = mutableListOf<FileMove>()
@@ -215,6 +236,7 @@ class FileOrganizer @Inject constructor(
                         errors[move.track.id] = e.localizedMessage ?: e.javaClass.simpleName
                     }
                     _state.update { it?.copy(finished = done.size + errors.size, errors = errors.toMap()) }
+                    onProgress(done.size + errors.size)
                 }
                 if (!plan.isRename) {
                     for (folder in done.map { it.track.folderPath }.distinct()) {

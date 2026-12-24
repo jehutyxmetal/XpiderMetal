@@ -35,6 +35,7 @@ class EqualizerController @Inject constructor() {
     private var bassBoost: BassBoost? = null
     private var currentSessionId: Int = 0
     private var latestSettings: AudioSettings = AudioSettings()
+    private var autoLevels: List<Int>? = null
 
     private val _hardwareInfo = MutableStateFlow(EqualizerHardwareInfo())
     val hardwareInfo: StateFlow<EqualizerHardwareInfo> = _hardwareInfo.asStateFlow()
@@ -71,6 +72,14 @@ class EqualizerController @Inject constructor() {
         applySettings(latestSettings)
     }
 
+    /** Those of the song that plays, while the automatic mode is on. */
+    @Synchronized
+    fun setAutoLevels(levelsMb: List<Int>?) {
+        if (levelsMb == autoLevels) return
+        autoLevels = levelsMb
+        applySettings(latestSettings)
+    }
+
     @Synchronized
     fun applySettings(settings: AudioSettings) {
         latestSettings = settings
@@ -78,12 +87,14 @@ class EqualizerController @Inject constructor() {
         val eq = equalizer
         if (eq != null) {
             runCatching {
-                eq.enabled = settings.eqEnabled
+                eq.enabled = settings.eqEnabled || settings.isAuto
                 val range = eq.bandLevelRange
                 val minMb = range[0].toInt()
                 val maxMb = range[1].toInt()
                 val bandCount = eq.numberOfBands.toInt()
-                val sourceLevels = if (settings.eqPreset == EqPreset.CUSTOM) {
+                val sourceLevels = if (settings.isAuto) {
+                    autoLevels ?: EqPreset.FLAT.bandLevelsMb
+                } else if (settings.eqPreset == EqPreset.CUSTOM) {
                     settings.customBandLevelsMb
                 } else {
                     settings.eqPreset.bandLevelsMb
@@ -105,7 +116,8 @@ class EqualizerController @Inject constructor() {
         val bb = bassBoost
         if (bb != null) {
             runCatching {
-                val active = settings.eqEnabled && settings.bassBoostStrength > 0
+                // The automatic one already has its own bass
+                val active = settings.eqEnabled && !settings.isAuto && settings.bassBoostStrength > 0
                 bb.enabled = active
                 if (active && bb.strengthSupported) {
                     bb.setStrength(settings.bassBoostStrength.coerceIn(0, 1000).toShort())

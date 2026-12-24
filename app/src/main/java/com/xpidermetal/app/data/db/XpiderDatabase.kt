@@ -17,9 +17,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlayStatEntity::class,
         FavoriteAlbumEntity::class,
         FavoriteArtistEntity::class,
-        TrackAnalysisEntity::class
+        TrackAnalysisEntity::class,
+        MonthlyPlaysEntity::class,
+        SleepSessionEntity::class,
+        SleepSongEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -31,6 +34,7 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun playStatsDao(): PlayStatsDao
     abstract fun collectionFavoritesDao(): CollectionFavoritesDao
     abstract fun trackAnalysisDao(): TrackAnalysisDao
+    abstract fun sleepDao(): SleepDao
 
     companion object {
         /** Every schema change needs a migration here: there is no destructive fallback on purpose. */
@@ -107,6 +111,31 @@ abstract class XpiderDatabase : RoomDatabase() {
                             "audibleEndMs INTEGER NOT NULL, introBpm REAL, introBeatMs REAL NOT NULL, " +
                             "introConfidence REAL NOT NULL, outroBpm REAL, outroBeatMs REAL NOT NULL, " +
                             "outroConfidence REAL NOT NULL, PRIMARY KEY(trackId))"
+                    )
+                }
+            },
+            object : Migration(7, 8) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS monthly_plays (month TEXT NOT NULL, trackId INTEGER NOT NULL, " +
+                            "playCount INTEGER NOT NULL, PRIMARY KEY(month, trackId))"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_monthly_plays_trackId ON monthly_plays (trackId)")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS sleep_sessions (startedAtMs INTEGER NOT NULL, endedAtMs INTEGER NOT NULL, " +
+                            "listenedMs INTEGER NOT NULL, plannedMs INTEGER NOT NULL, plannedTracks INTEGER NOT NULL, " +
+                            "finishesSong INTEGER NOT NULL, isComplete INTEGER NOT NULL, PRIMARY KEY(startedAtMs))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS sleep_songs (sessionMs INTEGER NOT NULL, position INTEGER NOT NULL, " +
+                            "trackId INTEGER NOT NULL, PRIMARY KEY(sessionMs, position))"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_sleep_songs_trackId ON sleep_songs (trackId)")
+                    // The months begin with what the history remembers
+                    db.execSQL(
+                        "INSERT INTO monthly_plays (month, trackId, playCount) " +
+                            "SELECT strftime('%Y-%m', playedAtMs / 1000, 'unixepoch', 'localtime') AS month, trackId, COUNT(*) " +
+                            "FROM playback_history GROUP BY month, trackId"
                     )
                 }
             }

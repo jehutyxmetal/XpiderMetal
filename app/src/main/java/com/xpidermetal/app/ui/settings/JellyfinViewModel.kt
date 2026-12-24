@@ -88,14 +88,11 @@ class JellyfinViewModel @Inject constructor(
 
     fun login(address: String, userName: String, password: String) = run {
         repository.login(address, userName, password)
-        catalogRepository.sync()
+        catalogRepository.startSync()
         null
     }
 
-    fun syncCatalog() = run {
-        catalogRepository.sync()
-        null
-    }
+    fun syncCatalog() = catalogRepository.startSync()
 
     fun setAddresses(home: String, away: String) = run {
         val allAnswer = repository.setAddresses(home, away)
