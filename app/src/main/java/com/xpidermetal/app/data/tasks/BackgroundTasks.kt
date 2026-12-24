@@ -88,17 +88,15 @@ class BackgroundTasks @Inject constructor(
             val update = history.next(snapshot)
             _tasks.value = update.tasks
             update.started.filterNot { it.isAutomatic }.forEach(_started::tryEmit)
-            update.ended.filter(::mustTell).forEach(notifications::tell)
+            update.ended.filter(::mustTell).forEach(notifications::tellFailure)
         }
     }
 
-    private fun mustTell(task: BackgroundTask) = when {
+    private fun mustTell(task: BackgroundTask) = task.status == TaskStatus.FAILED &&
         // It tells it by itself, and opens its screen
-        task.kind == TaskKind.MOOD -> false
+        task.kind != TaskKind.MOOD &&
         // It is tried again the next time, and without a connection it would fail each time that the app opens
-        task.isAutomatic -> task.status == TaskStatus.DONE
-        else -> true
-    }
+        !task.isAutomatic
 
     fun clearEnded() {
         _tasks.value.filterNot { it.isActive }.forEach { queue.forget(it.id) }
@@ -108,6 +106,7 @@ class BackgroundTasks @Inject constructor(
 
     fun retry(task: BackgroundTask) {
         history.forget(task.id)
+        notifications.forget(task)
         _tasks.update { all -> all.filterNot { it.id == task.id && !it.isActive } }
         task.retry?.invoke()
     }

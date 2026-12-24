@@ -270,6 +270,8 @@ fun XpiderNavGraph(
     val openSleepHistory = { navController.navigate(Routes.SLEEP_HISTORY) { launchSingleTop = true } }
     val openRecap = { month: YearMonth -> navController.navigate(Routes.recap(month)) { launchSingleTop = true } }
     val openGemini = { page: GeminiPage -> navController.navigate(Routes.geminiWeb(page)) { launchSingleTop = true } }
+    val openMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } }
+    val openYouTube = { navController.navigate(Routes.youTube("")) { launchSingleTop = true } }
     val openSleep = { navController.navigate(Routes.SLEEP) { launchSingleTop = true } }
 
     Scaffold(
@@ -320,6 +322,11 @@ fun XpiderNavGraph(
                         onOpenMix = { navController.navigate(Routes.MIX) { launchSingleTop = true } },
                         onOpenMood = { navController.navigate(Routes.MOOD) { launchSingleTop = true } },
                         onOpenRecap = openRecap,
+                        onOpenYouTube = openYouTube,
+                        onOpenMerge = openMerge,
+                        onOpenBackup = {
+                            navController.navigate(Routes.settingsSection(SettingsSection.BACKUP)) { launchSingleTop = true }
+                        },
                         onOpenLibrary = openInLibrary
                     )
                 }
@@ -370,7 +377,8 @@ fun XpiderNavGraph(
                         onRequestFileAccess = onRequestFileAccess,
                         onRequestAddSafFolder = onChooseFolder,
                         onOpenSection = { navController.navigate(Routes.settingsSection(it)) { launchSingleTop = true } },
-                        onOpenMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } },
+                        onOpenMerge = openMerge,
+                        onOpenYouTube = openYouTube,
                         onOpenGemini = openGemini,
                         onBack = { navController.popBackStack() }
                     )
@@ -382,7 +390,6 @@ fun XpiderNavGraph(
                     NowPlayingScreen(
                         viewModel = vm,
                         songImages = hiltViewModel(),
-                        onOpenEqualizer = openEqualizer,
                         onOpenLyricsSearch = { id -> navController.navigate(Routes.lyricsSearch(id)) },
                         onOpenLyricsEditor = { id -> navController.navigate(Routes.lyricsEditor(id)) },
                         onOpenTrackInfo = { id ->

@@ -107,7 +107,10 @@ class XpiderPlaybackService : MediaLibraryService() {
 
     /** Running while there is sound. */
     private var listeningJob: Job? = null
-    private val playCounter = PlayCounter()
+    private val playCounter = PlayCounter(PlayCounter.ENOUGH_MS)
+
+    /** For the history, which only has the songs that were heard for at least half of their length. */
+    private val historyCounter = PlayCounter()
 
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private var headsetMonitor: HeadsetMonitor? = null
@@ -267,6 +270,7 @@ class XpiderPlaybackService : MediaLibraryService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 playCounter.reset()
+                historyCounter.reset()
                 sleepHistory.onNewSong()
                 currentTrackId.value = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
                 if (isRestoring) return
@@ -283,7 +287,6 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
                 val trackId = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return
                 serviceScope.launch {
-                    libraryRepository.recordPlay(trackId)
                     adaptTo(trackId, exoPlayer)
                 }
             }
@@ -549,12 +552,15 @@ class XpiderPlaybackService : MediaLibraryService() {
         while (currentCoroutineContext().isActive) {
             delay(1_000L)
             val now = SystemClock.elapsedRealtime()
-            if (playCounter.listen(now - last, player.duration)) {
-                player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
-                    // Not lost if the player is paused at that very moment
-                    ?.let { trackId -> serviceScope.launch { libraryRepository.countPlay(trackId) } }
+            val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
+            val isPlay = playCounter.listen(now - last, player.duration)
+            val isHeard = historyCounter.listen(now - last, player.duration)
+            if (trackId != null) {
+                // In the scope of the service: not lost if the player is paused at that very moment
+                if (isPlay) serviceScope.launch { libraryRepository.countPlay(trackId) }
+                if (isHeard) serviceScope.launch { libraryRepository.recordPlay(trackId) }
+                sleepHistory.onListening(trackId, now - last)
             }
-            player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)?.let { sleepHistory.onListening(it, now - last) }
             last = now
             // Android can end the app without notice
             if (now - savedAt >= SAVE_PLACE_MS) {

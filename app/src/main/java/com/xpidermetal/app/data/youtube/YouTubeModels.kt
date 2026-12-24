@@ -40,21 +40,31 @@ data class YouTubeVideo(
             RegexOption.IGNORE_CASE
         )
 
-        /** Null if [url] is not the page of a video. */
-        fun idOf(url: String): String? = Regex("""[?&]v=([\w-]{11})(?![\w-])""").find(url)?.groupValues?.get(1)
+        private val PAGE = Regex(
+            """(?<![\w-])(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^\s#]*&)?v=|(?:shorts|embed|live|v)/)|youtu\.be/)([\w-]{11})(?![\w-])""",
+            RegexOption.IGNORE_CASE
+        )
+
+        /** Null if [url] is not the page of a video, in any of the forms that YouTube shares. */
+        fun idOf(url: String): String? = PAGE.find(url)?.groupValues?.get(1)
+
+        /** What yt-dlp answers about one video. */
+        internal fun parseOne(body: String): YouTubeVideo? = of(lenientJson.parseToJsonElement(body).jsonObject)
 
         /** What yt-dlp answers to a search. Channels and playlists are left out. */
         internal fun parseSearch(body: String): List<YouTubeVideo> =
-            (lenientJson.parseToJsonElement(body).jsonObject["entries"] as? JsonArray).orEmpty().mapNotNull { item ->
-                val entry = item as? JsonObject ?: return@mapNotNull null
-                YouTubeVideo(
-                    id = entry.textOrNull("id")?.takeIf(ID::matches) ?: return@mapNotNull null,
-                    title = entry.textOrNull("title") ?: return@mapNotNull null,
-                    channel = entry.textOrNull("channel") ?: entry.textOrNull("uploader").orEmpty(),
-                    durationSec = (entry["duration"] as? JsonPrimitive)?.doubleOrNull?.toLong(),
-                    views = (entry["view_count"] as? JsonPrimitive)?.doubleOrNull?.toLong()
-                )
-            }.distinctBy { it.id }
+            (lenientJson.parseToJsonElement(body).jsonObject["entries"] as? JsonArray).orEmpty()
+                .mapNotNull { (it as? JsonObject)?.let(::of) }.distinctBy { it.id }
+
+        private fun of(entry: JsonObject): YouTubeVideo? {
+            return YouTubeVideo(
+                id = entry.textOrNull("id")?.takeIf(ID::matches) ?: return null,
+                title = entry.textOrNull("title") ?: return null,
+                channel = entry.textOrNull("channel") ?: entry.textOrNull("uploader").orEmpty(),
+                durationSec = (entry["duration"] as? JsonPrimitive)?.doubleOrNull?.toLong(),
+                views = (entry["view_count"] as? JsonPrimitive)?.doubleOrNull?.toLong()
+            )
+        }
     }
 }
 

@@ -139,6 +139,7 @@ fun SettingsSectionScreen(
     onRequestAddSafFolder: () -> Unit,
     onOpenSection: (SettingsSection) -> Unit,
     onOpenMerge: () -> Unit,
+    onOpenYouTube: () -> Unit,
     onOpenGemini: (GeminiPage) -> Unit,
     onBack: () -> Unit
 ) {
@@ -161,7 +162,7 @@ fun SettingsSectionScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (section) {
-                SettingsSection.TOOLS -> ToolsContent(onOpenMerge, onOpenBackup = { onOpenSection(SettingsSection.BACKUP) })
+                SettingsSection.TOOLS -> ToolsContent(onOpenYouTube, onOpenMerge, onOpenBackup = { onOpenSection(SettingsSection.BACKUP) })
                 SettingsSection.TASKS -> BackgroundTasksContent()
                 SettingsSection.BACKUP -> BackupSettings()
                 SettingsSection.APPEARANCE -> AppearanceSettings(viewModel)
@@ -205,8 +206,15 @@ fun SettingsSectionScreen(
 }
 
 @Composable
-private fun ToolsContent(onOpenMerge: () -> Unit, onOpenBackup: () -> Unit) {
+private fun ToolsContent(onOpenYouTube: () -> Unit, onOpenMerge: () -> Unit, onOpenBackup: () -> Unit) {
     Column {
+        OptionRow(
+            icon = SettingsSection.YOUTUBE.icon,
+            title = stringResource(R.string.tool_youtube),
+            detail = stringResource(R.string.tool_youtube_desc),
+            onClick = onOpenYouTube,
+            contentPadding = PaddingValues(0.dp)
+        )
         OptionRow(
             icon = Icons.AutoMirrored.Outlined.CallMerge,
             title = stringResource(R.string.merge_title),

@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.player
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xpidermetal.app.R
@@ -18,7 +19,9 @@ import com.xpidermetal.app.data.tags.ImageSaver
 import com.xpidermetal.app.data.tags.SongPicture
 import com.xpidermetal.app.data.tags.SongTagRepository
 import com.xpidermetal.app.data.tags.TagSaveResult
+import com.xpidermetal.app.ui.theme.AlbumArtPaletteExtractor
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,16 +33,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import javax.inject.Inject
 
-/** The picture that is asked of Gemini, from the question to what is done with it. */
+/** The picture of a song, from the words that ask for it to what is done with it. */
 sealed interface SongImageStep {
     val track: Track
 
-    data class Asking(override val track: Track, val lyrics: String) : SongImageStep
-    data class Working(override val track: Track, val lyrics: String) : SongImageStep
-    data class Failed(override val track: Track, val lyrics: String, val message: String) : SongImageStep
+    /** For the AI that the user prefers, or to go on with Gemini. */
+    data class Prompt(override val track: Track, val prompt: String) : SongImageStep
+    data class Asking(override val track: Track, val prompt: String) : SongImageStep
+    data class Working(override val track: Track, val prompt: String) : SongImageStep
+    data class Failed(override val track: Track, val prompt: String, val message: String) : SongImageStep
     class Ready(override val track: Track, val image: ByteArray) : SongImageStep
 }
 
@@ -63,6 +69,7 @@ data class SongImagesUiState(
 
 @HiltViewModel
 class SongImagesViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val service: SongImageAiService,
     private val tagRepository: SongTagRepository,
     private val imageSaver: ImageSaver,
@@ -126,21 +133,34 @@ class SongImagesViewModel @Inject constructor(
         }
     }
 
-    fun ask(track: Track, lyrics: String) =
-        _uiState.update { it.copy(step = SongImageStep.Asking(track, lyrics), message = null, isDownloaded = false, isAdded = false) }
+    fun writePrompt(track: Track, lyrics: String) {
+        imageJob?.cancel()
+        imageJob = viewModelScope.launch {
+            // A cover of the server may take long, or never come
+            val colors = withTimeoutOrNull(COVER_WAIT_MS) { AlbumArtPaletteExtractor.mainColors(context, track.albumArtUri) }.orEmpty()
+            val step = SongImageStep.Prompt(track, SongImageAiService.prompt(track, lyrics, colors))
+            _uiState.update { it.copy(step = step, message = null, isDownloaded = false, isAdded = false) }
+        }
+    }
+
+    /** It costs money, so it asks first. */
+    fun askToCreate() {
+        val step = _uiState.value.step as? SongImageStep.Prompt ?: return
+        _uiState.update { it.copy(step = SongImageStep.Asking(step.track, step.prompt)) }
+    }
 
     fun create() {
-        val (track, lyrics) = when (val step = _uiState.value.step) {
-            is SongImageStep.Asking -> step.track to step.lyrics
-            is SongImageStep.Failed -> step.track to step.lyrics
+        val (track, prompt) = when (val step = _uiState.value.step) {
+            is SongImageStep.Asking -> step.track to step.prompt
+            is SongImageStep.Failed -> step.track to step.prompt
             else -> return
         }
-        _uiState.update { it.copy(step = SongImageStep.Working(track, lyrics)) }
+        _uiState.update { it.copy(step = SongImageStep.Working(track, prompt)) }
         imageJob = viewModelScope.launch {
             val step = try {
-                SongImageStep.Ready(track, service.imageOf(track, lyrics))
+                SongImageStep.Ready(track, service.imageOf(prompt))
             } catch (e: SongImageException) {
-                SongImageStep.Failed(track, lyrics, e.message.orEmpty())
+                SongImageStep.Failed(track, prompt, e.message.orEmpty())
             }
             _uiState.update { it.copy(step = step) }
         }
@@ -202,5 +222,9 @@ class SongImagesViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private companion object {
+        const val COVER_WAIT_MS = 1_500L
     }
 }

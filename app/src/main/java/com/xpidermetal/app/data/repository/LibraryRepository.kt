@@ -293,14 +293,14 @@ class LibraryRepository @Inject constructor(
         }
     }
 
-    /** For the statistics, once it has been listened to for long enough. See [recordPlay]. */
+    /** For the statistics, once it has been listened to for long enough. The history asks for more: see [recordPlay]. */
     suspend fun countPlay(trackId: Long) {
         playStatsDao.countPlay(trackId, System.currentTimeMillis())
     }
 
-    /** For the history, as soon as it begins to play. */
     suspend fun getLastPlayed(): Track? = recentHistory.first().firstOrNull()
 
+    /** For the history, once half of it has been heard. */
     suspend fun recordPlay(trackId: Long) {
         historyDao.recordPlay(HistoryEntity(trackId = trackId))
     }

@@ -43,6 +43,19 @@ class YtDlp @Inject constructor(
         }
     }
 
+    /** What is known of a single video, such as its title. */
+    @Throws(IOException::class)
+    suspend fun find(id: String): YouTubeVideo {
+        prepare()
+        val request = YoutubeDLRequest("https://www.youtube.com/watch?v=$id").addOption("--no-playlist").addOption("--dump-single-json")
+        val answer = run(request).out
+        return try {
+            YouTubeVideo.parseOne(answer.substring(answer.indexOf('{').coerceAtLeast(0)))
+        } catch (e: IllegalArgumentException) {
+            throw IOException(e)
+        } ?: throw IOException()
+    }
+
     /**
      * The files that make up what was asked for, in [folder]: of a video, its picture and its sound come apart.
      * They are the kinds that Android can put together without FFmpeg, which would double the size of the app.

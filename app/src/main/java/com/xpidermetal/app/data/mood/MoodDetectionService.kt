@@ -86,6 +86,8 @@ class MoodDetectionService : LifecycleService() {
             .setContentText(state.error ?: strings.get(R.string.mood_ready_open))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            // Seen for a moment if it went well. An error stays
+            .apply { if (playlist != null) setTimeoutAfter(READY_MS) }
             .build()
     }
 
@@ -104,6 +106,7 @@ class MoodDetectionService : LifecycleService() {
         private const val CHANNEL = "mood"
         private const val READY_CHANNEL = "mood_ready"
         private const val RUNNING_ID = 47
+        private const val READY_MS = 10_000L
         internal const val DONE_ID = 48
     }
 }

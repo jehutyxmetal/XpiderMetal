@@ -8,15 +8,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -42,9 +48,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,7 +72,6 @@ import java.nio.ByteBuffer
 @Composable
 internal fun SongImageItems(track: Track, lyrics: ParsedLyrics?, viewModel: SongImagesViewModel, onClose: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val isGeminiActive by viewModel.isGeminiActive.collectAsStateWithLifecycle()
     if (state.pictures.size > 1) {
         PlayerMenuItem(Icons.Outlined.PhotoLibrary, R.string.song_images) {
             onClose()
@@ -72,11 +79,9 @@ internal fun SongImageItems(track: Track, lyrics: ParsedLyrics?, viewModel: Song
         }
     }
     val text = remember(lyrics) { lyrics?.lines?.joinToString("\n") { it.text.trim() }?.trim().orEmpty() }
-    if (isGeminiActive && text.isNotEmpty()) {
-        PlayerMenuItem(Icons.Outlined.Brush, R.string.song_image_create) {
-            onClose()
-            viewModel.ask(track, text)
-        }
+    PlayerMenuItem(Icons.Outlined.Brush, R.string.song_image_create) {
+        onClose()
+        viewModel.writePrompt(track, text)
     }
 }
 
@@ -84,8 +89,14 @@ internal fun SongImageItems(track: Track, lyrics: ParsedLyrics?, viewModel: Song
 @Composable
 internal fun SongImageScreens(trackId: Long?, viewModel: SongImagesViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isGeminiActive by viewModel.isGeminiActive.collectAsStateWithLifecycle()
     LaunchedEffect(trackId) { trackId?.let(viewModel::follow) }
     when (val step = state.step) {
+        is SongImageStep.Prompt -> PromptDialog(
+            prompt = step.prompt,
+            onCreate = viewModel::askToCreate.takeIf { isGeminiActive },
+            onDismiss = viewModel::closeImage
+        )
         is SongImageStep.Asking -> AlertDialog(
             onDismissRequest = viewModel::closeImage,
             icon = { Icon(Icons.Outlined.Brush, contentDescription = null) },
@@ -104,6 +115,53 @@ internal fun SongImageScreens(trackId: Long?, viewModel: SongImagesViewModel) {
         is SongImageStep.Ready -> ImageResult(step, state, viewModel)
         null -> if (state.isGalleryOpen && state.pictures.isNotEmpty()) Gallery(state, viewModel)
     }
+}
+
+/** [onCreate] is null without Gemini, which is the only one that makes the image here. */
+@Composable
+private fun PromptDialog(prompt: String, onCreate: (() -> Unit)?, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var isCopied by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Brush, contentDescription = null) },
+        title = { Text(stringResource(R.string.song_image_prompt)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.song_image_prompt_desc))
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(LocalXpiderTokens.current.radiusCard),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    SelectionContainer(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                        Text(prompt, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                    }
+                }
+                Button(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(prompt))
+                        isCopied = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = if (isCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp).size(18.dp)
+                    )
+                    Text(stringResource(if (isCopied) R.string.song_image_prompt_copied else R.string.song_image_prompt_copy))
+                }
+                if (onCreate != null) {
+                    OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.song_image_create_gemini))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } }
+    )
 }
 
 @Composable

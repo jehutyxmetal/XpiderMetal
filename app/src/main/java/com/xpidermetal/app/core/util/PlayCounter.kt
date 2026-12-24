@@ -1,7 +1,7 @@
 package com.xpidermetal.app.core.util
 
-/** Decides when a song counts as played: after half of it, or [ENOUGH_MS] if that comes first. */
-class PlayCounter {
+/** Decides when a song counts as heard: after half of it, or [enoughMs] if there is one and it comes first. */
+class PlayCounter(private val enoughMs: Long? = null) {
     private var listenedMs = 0L
     private var isCounted = false
 
@@ -15,12 +15,13 @@ class PlayCounter {
     fun listen(elapsedMs: Long, durationMs: Long): Boolean {
         if (isCounted) return false
         listenedMs += elapsedMs
-        val enough = if (durationMs > 0L) minOf(durationMs / 2, ENOUGH_MS) else ENOUGH_MS
-        isCounted = listenedMs >= enough
+        val isHalf = durationMs > 0L && listenedMs * 2 >= durationMs
+        isCounted = isHalf || enoughMs != null && listenedMs >= enoughMs
         return isCounted
     }
 
-    private companion object {
+    companion object {
+        /** For the statistics. */
         const val ENOUGH_MS = 30_000L
     }
 }

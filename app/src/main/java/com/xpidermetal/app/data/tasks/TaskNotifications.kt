@@ -12,33 +12,32 @@ import com.xpidermetal.app.core.util.AppStrings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
-/** Tells the user how each task ended. */
+/** Tells the user which tasks failed. Of those that went well nothing stays: they are in the list of the app. */
 class TaskNotifications @Inject constructor(@ApplicationContext private val context: Context, private val strings: AppStrings) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     val areAllowed: Boolean get() = manager.areNotificationsEnabled()
 
-    fun tell(task: BackgroundTask) {
-        val channel = if (task.isAutomatic) QUIET_CHANNEL else CHANNEL
-        manager.createNotificationChannels(
-            listOf(
-                NotificationChannel(CHANNEL, strings.get(R.string.tasks_done_channel), NotificationManager.IMPORTANCE_DEFAULT),
-                NotificationChannel(QUIET_CHANNEL, strings.get(R.string.tasks_quiet_channel), NotificationManager.IMPORTANCE_LOW)
-            )
+    fun tellFailure(task: BackgroundTask) {
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, strings.get(R.string.tasks_done_channel), NotificationManager.IMPORTANCE_DEFAULT)
         )
-        val title = if (task.status == TaskStatus.FAILED) R.string.task_failed else R.string.task_done
+        // Of older versions
+        manager.deleteNotificationChannel(QUIET_CHANNEL)
         val text = listOf(task.title, task.detail).filter { it.isNotBlank() }.joinToString("\n")
-        val notification = NotificationCompat.Builder(context, channel)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(strings.get(title, strings.get(task.kind.label)))
+            .setContentTitle(strings.get(R.string.task_failed, strings.get(task.kind.label)))
             .setContentText(text.replace("\n", " · "))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openTasks(context))
             .setAutoCancel(true)
             .build()
-        // Of what repeats by itself, only the last one
-        manager.notify(if (task.isAutomatic) task.kind.name else task.id, DONE_ID, notification)
+        manager.notify(task.id, DONE_ID, notification)
     }
+
+    /** It is being tried again. */
+    fun forget(task: BackgroundTask) = manager.cancel(task.id, DONE_ID)
 
     companion object {
         /** Opens the app with the list of tasks. */

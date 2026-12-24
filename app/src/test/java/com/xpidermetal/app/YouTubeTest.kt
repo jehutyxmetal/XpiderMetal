@@ -58,6 +58,12 @@ class YouTubeTest {
         assertEquals("AY5LRReFYus", YouTubeVideo.idOf("https://www.youtube.com/watch?t=5&v=AY5LRReFYus&list=x"))
         assertEquals(null, YouTubeVideo.idOf("https://www.youtube.com/results?search_query=Opeth%20Harvest"))
         assertEquals(null, YouTubeVideo.idOf("https://www.youtube.com/watch?v=AY5LRReFYusTooLong"))
+        listOf(
+            "https://youtu.be/AY5LRReFYus?si=abc", "youtube.com/shorts/AY5LRReFYus", "https://m.youtube.com/watch?app=desktop&v=AY5LRReFYus",
+            "https://music.youtube.com/watch?v=AY5LRReFYus&list=x", "Look: https://www.youtube.com/live/AY5LRReFYus"
+        ).forEach { assertEquals(it, "AY5LRReFYus", YouTubeVideo.idOf(it)) }
+        listOf("Opeth Harvest", "https://example.com/watch?v=AY5LRReFYus", "https://notyoutube.com/watch?v=AY5LRReFYus")
+            .forEach { assertEquals(it, null, YouTubeVideo.idOf(it)) }
     }
 
     @Test

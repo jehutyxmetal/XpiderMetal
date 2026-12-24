@@ -979,7 +979,7 @@
     <string name="web_sign_in_rejected">Google no deja iniciar sesión dentro de otras apps con esta cuenta. Abre la página en tu navegador, donde quizá ya tengas la sesión iniciada.</string>
     <string name="web_not_loaded">No se pudo abrir la página. Revisa la conexión y recarga.</string>
     <string name="settings_tools">Tools</string>
-    <string name="settings_tools_desc">Unir canciones, respaldo y restauración</string>
+    <string name="settings_tools_desc">Descargar de YouTube, unir canciones, respaldo y restauración</string>
     <string name="backup_title">Respaldo y restauración</string>
     <string name="backup_desc">Configuraciones, histórico y claves de IA en un archivo</string>
     <string name="backup_create">Crear un respaldo</string>
@@ -1013,7 +1013,7 @@
     <string name="shuffle_methods">Formas de mezclar</string>
     <string name="shuffle_methods_desc">Elige una para reproducir esta sección con ella. Se queda para las próximas veces.</string>
     <string name="shuffle_rounds">Sin repetir</string>
-    <string name="shuffle_rounds_desc">Primero lo que no has oído, hasta que salga toda tu biblioteca.</string>
+    <string name="shuffle_rounds_desc">Primero lo que no has oído al menos hasta la mitad, hasta que salga toda tu biblioteca.</string>
     <string name="shuffle_random">Puro azar</string>
     <string name="shuffle_random_desc">Cualquier orden es igual de probable, sin mirar lo que ya oíste.</string>
     <string name="shuffle_artists">Artistas variados</string>
@@ -1130,9 +1130,9 @@
 
     <!-- Images of a song -->
     <string name="song_images">Imágenes de la canción</string>
-    <string name="song_image_create">Crear una imagen a partir de la letra</string>
+    <string name="song_image_create">Crear imagen</string>
     <string name="song_image_ask">¿Crear una imagen con Gemini?</string>
-    <string name="song_image_ask_desc">El título, el artista y la letra de «%1$s» se enviarán a Gemini para crear una imagen basada en ellos. Google cobra cada imagen a tu API key: este modelo no tiene nivel gratuito.</string>
+    <string name="song_image_ask_desc">El título, el artista, el álbum, el género, el año, los colores de la portada y la letra de «%1$s» se enviarán a Gemini para crear una imagen basada en ellos. Google cobra cada imagen a tu API key: este modelo no tiene nivel gratuito.</string>
     <string name="song_image_accept">Crear</string>
     <string name="song_image_working">Pintando la letra…</string>
     <string name="song_image_none">Gemini no creó una imagen con esta letra. Inténtalo de nuevo.</string>
@@ -1158,7 +1158,7 @@
 
     <!-- Tareas en segundo plano -->
     <string name="tasks_title">Tareas en segundo plano</string>
-    <string name="tasks_desc">Aquí aparecen las descargas de letras, videos y audio, la sincronización con Jellyfin y todo lo demás que lleva tiempo. Puedes seguir usando la app, y se te avisa cuando termina cada una.</string>
+    <string name="tasks_desc">Aquí aparecen las descargas de letras, videos y audio, la sincronización con Jellyfin y todo lo demás que lleva tiempo. Puedes seguir usando la app. La notificación se quita sola cuando una tarea termina bien, y se te avisa si alguna falla.</string>
     <string name="tasks_none">Nada pendiente</string>
     <string name="tasks_group_active">Activas (%1$d)</string>
     <string name="tasks_group_ended">Terminadas</string>
@@ -1174,11 +1174,10 @@
         <item quantity="many">%d tareas activas</item>
         <item quantity="other">%d tareas activas</item>
     </plurals>
-    <string name="tasks_no_notifications">Las notificaciones están apagadas, así que la app no puede avisarte cuando termina una tarea.</string>
+    <string name="tasks_no_notifications">Las notificaciones están apagadas, así que la app no puede avisarte si falla una tarea.</string>
     <string name="tasks_allow_notifications">Permitir notificaciones</string>
     <string name="tasks_channel">Tareas en proceso</string>
-    <string name="tasks_done_channel">Tareas terminadas</string>
-    <string name="tasks_quiet_channel">Tareas automáticas</string>
+    <string name="tasks_done_channel">Tareas que fallaron</string>
     <string name="task_lyrics">Descarga de letras</string>
     <string name="task_video">Descarga de video</string>
     <string name="task_audio">Descarga de audio</string>
@@ -1196,7 +1195,6 @@
     <string name="task_analysis">Análisis de canciones</string>
     <string name="task_analysis_title">Tempo y energía de tu biblioteca</string>
     <string name="task_started">%1$s: sigue en segundo plano</string>
-    <string name="task_done">%1$s: terminó</string>
     <string name="task_failed">%1$s: no se completó</string>
     <string name="task_waiting">Pendiente</string>
     <string name="task_running">En proceso</string>
@@ -1217,4 +1215,22 @@
     </plurals>
     <string name="lyrics_download">Descargar letra</string>
     <string name="lyrics_downloading">Buscando la letra en segundo plano…</string>
+
+    <!-- Prompt of the images, search in the queue and tools of the home screen -->
+    <string name="song_image_prompt">Prompt para la imagen</string>
+    <string name="song_image_prompt_desc">Copia este prompt y pégalo en la IA que prefieras (ChatGPT, Gemini, Copilot…). Si quieres, adjunta también la portada del álbum.</string>
+    <string name="song_image_prompt_copy">Copiar prompt</string>
+    <string name="song_image_prompt_copied">Copiado</string>
+    <string name="song_image_create_gemini">Crear aquí con Gemini</string>
+    <string name="queue_search">Buscar en la cola</string>
+    <string name="queue_search_close">Cerrar la búsqueda</string>
+    <string name="playback_times">%1$s reproducidos, %2$s restantes, %3$s en total</string>
+    <string name="tool_youtube">Descargar de YouTube</string>
+    <string name="tool_youtube_desc">Busca un video y guarda su audio o video</string>
+    <string name="tool_youtube_short">YouTube</string>
+    <string name="tool_backup_short">Respaldo</string>
+    <string name="lyrics_share">Compartir letra</string>
+    <string name="lyrics_copy">Copiar letra</string>
+    <string name="youtube_search_or_url">Buscar o pegar una URL</string>
+    <string name="youtube_paste">Pegar</string>
 </resources>

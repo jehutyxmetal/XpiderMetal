@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Casino
@@ -38,6 +39,8 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SettingsBackupRestore
+import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,9 +80,9 @@ import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.FavoriteKind
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.ShortNumber
-import com.xpidermetal.app.ui.components.OptionRow
 import com.xpidermetal.app.ui.components.SleepTimerSheet
 import com.xpidermetal.app.ui.components.TrackArtwork
+import com.xpidermetal.app.ui.components.grouped
 import com.xpidermetal.app.ui.components.sleepTimerLabel
 import com.xpidermetal.app.ui.equalizer.label
 import com.xpidermetal.app.ui.library.CoverCard
@@ -104,6 +107,9 @@ fun HomeScreen(
     onOpenMix: () -> Unit,
     onOpenMood: () -> Unit,
     onOpenRecap: (YearMonth) -> Unit,
+    onOpenYouTube: () -> Unit,
+    onOpenMerge: () -> Unit,
+    onOpenBackup: () -> Unit,
     onOpenLibrary: (LibraryTarget) -> Unit
 ) {
     if (!hasAudioPermission) {
@@ -209,84 +215,40 @@ fun HomeScreen(
             )
         }
 
-        SectionLabel(stringResource(R.string.home_tools))
-        OptionRow(
-            icon = Icons.Outlined.BarChart,
-            title = stringResource(R.string.stats_title),
-            value = pluralStringResource(R.plurals.plays, state.totalPlays, state.totalPlays),
-            onClick = onOpenStats
-        )
-
-        val trackCards: @Composable (List<Track>) -> Unit = { tracks ->
-            CardRow(tracks, key = { it.id }) { index, track ->
-                CoverCard(
-                    title = track.title,
-                    detail = track.artist,
-                    coverUri = track.albumArtUri,
-                    placeholder = null,
-                    onClick = { viewModel.play(tracks, index) },
-                    overlay = if (track.isDownloaded) {
-                        { CoverMark(Modifier.align(Alignment.BottomEnd)) { DownloadedIcon(track) } }
-                    } else {
-                        null
-                    }
-                )
-            }
-        }
-        val albumCards: @Composable (List<Album>) -> Unit = { albums ->
-            CardRow(albums, key = { it.id }) { _, album ->
-                CoverCard(
-                    title = album.name,
-                    detail = album.artist,
-                    coverUri = album.albumArtUri,
-                    placeholder = null,
-                    onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.AlbumDetail(album))) }
-                )
-            }
-        }
-
         // Before the first load everything would look empty
-        if (state.isLoading || state.tracks.isEmpty()) return@Column
+        if (!state.isLoading && state.tracks.isNotEmpty()) LibraryRows(state, viewModel, onOpenStats, onOpenLibrary)
 
-        SectionLabel(stringResource(R.string.home_recent_albums))
-        albumCards(state.recentAlbums)
-
-        SectionLabel(stringResource(R.string.home_recently_added))
-        trackCards(state.recentlyAdded)
-
-        if (state.neverPlayed.isNotEmpty()) {
-            SectionLabel(stringResource(R.string.stats_never_played), onSeeAll = onOpenStats)
-            trackCards(state.neverPlayed)
-        }
-
-        val openFavorites = { kind: FavoriteKind -> onOpenLibrary(LibraryTarget.Favorites(kind)) }
-        SectionLabel(
-            stringResource(R.string.home_favorite_songs),
-            onSeeAll = { openFavorites(FavoriteKind.SONGS) }.takeIf { state.favoriteTracks.isNotEmpty() }
-        )
-        if (state.favoriteTracks.isEmpty()) EmptyHint(R.string.home_no_favorite_songs) else trackCards(state.favoriteTracks)
-
-        SectionLabel(
-            stringResource(R.string.home_favorite_albums),
-            onSeeAll = { openFavorites(FavoriteKind.ALBUMS) }.takeIf { state.favoriteAlbums.isNotEmpty() }
-        )
-        if (state.favoriteAlbums.isEmpty()) EmptyHint(R.string.home_no_favorite_albums) else albumCards(state.favoriteAlbums)
-
-        SectionLabel(
-            stringResource(R.string.home_favorite_artists),
-            onSeeAll = { openFavorites(FavoriteKind.ARTISTS) }.takeIf { state.favoriteArtists.isNotEmpty() }
-        )
-        if (state.favoriteArtists.isEmpty()) EmptyHint(R.string.home_no_favorite_artists)
-        CardRow(state.favoriteArtists, key = { it.name }) { _, artist ->
-            CoverCard(
-                title = artist.name,
-                detail = pluralStringResource(R.plurals.songs, artist.trackCount, artist.trackCount),
-                coverUri = artist.sampleArtUri,
-                placeholder = Icons.Outlined.Person,
-                shape = CircleShape,
-                onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.ArtistDetail(artist))) }
+        SectionLabel(stringResource(R.string.home_tools))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = tokens.spaceMd)
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(tokens.spaceSm)
+        ) {
+            ActionCard(
+                icon = Icons.Outlined.SmartDisplay,
+                title = stringResource(R.string.tool_youtube_short),
+                onClick = onOpenYouTube
+            )
+            ActionCard(
+                icon = Icons.AutoMirrored.Outlined.CallMerge,
+                title = stringResource(R.string.merge_title),
+                onClick = onOpenMerge
+            )
+            ActionCard(
+                icon = Icons.Outlined.SettingsBackupRestore,
+                title = stringResource(R.string.tool_backup_short),
+                onClick = onOpenBackup
+            )
+            ActionCard(
+                icon = Icons.Outlined.BarChart,
+                title = stringResource(R.string.stats_title),
+                value = grouped(state.totalPlays),
+                onClick = onOpenStats
             )
         }
+        Spacer(Modifier.height(tokens.spaceMd))
     }
 
     if (showSurprise) {
@@ -324,6 +286,78 @@ fun HomeScreen(
                 onOpenSleepHistory()
             },
             onDismiss = { showSleepTimer = false }
+        )
+    }
+}
+
+/** The albums and songs of the library, in rows that move sideways. */
+@Composable
+private fun LibraryRows(state: HomeUiState, viewModel: HomeViewModel, onOpenStats: () -> Unit, onOpenLibrary: (LibraryTarget) -> Unit) {
+    val trackCards: @Composable (List<Track>) -> Unit = { tracks ->
+        CardRow(tracks, key = { it.id }) { index, track ->
+            CoverCard(
+                title = track.title,
+                detail = track.artist,
+                coverUri = track.albumArtUri,
+                placeholder = null,
+                onClick = { viewModel.play(tracks, index) },
+                overlay = if (track.isDownloaded) {
+                    { CoverMark(Modifier.align(Alignment.BottomEnd)) { DownloadedIcon(track) } }
+                } else {
+                    null
+                }
+            )
+        }
+    }
+    val albumCards: @Composable (List<Album>) -> Unit = { albums ->
+        CardRow(albums, key = { it.id }) { _, album ->
+            CoverCard(
+                title = album.name,
+                detail = album.artist,
+                coverUri = album.albumArtUri,
+                placeholder = null,
+                onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.AlbumDetail(album))) }
+            )
+        }
+    }
+
+    SectionLabel(stringResource(R.string.home_recent_albums))
+    albumCards(state.recentAlbums)
+
+    SectionLabel(stringResource(R.string.home_recently_added))
+    trackCards(state.recentlyAdded)
+
+    if (state.neverPlayed.isNotEmpty()) {
+        SectionLabel(stringResource(R.string.stats_never_played), onSeeAll = onOpenStats)
+        trackCards(state.neverPlayed)
+    }
+
+    val openFavorites = { kind: FavoriteKind -> onOpenLibrary(LibraryTarget.Favorites(kind)) }
+    SectionLabel(
+        stringResource(R.string.home_favorite_songs),
+        onSeeAll = { openFavorites(FavoriteKind.SONGS) }.takeIf { state.favoriteTracks.isNotEmpty() }
+    )
+    if (state.favoriteTracks.isEmpty()) EmptyHint(R.string.home_no_favorite_songs) else trackCards(state.favoriteTracks)
+
+    SectionLabel(
+        stringResource(R.string.home_favorite_albums),
+        onSeeAll = { openFavorites(FavoriteKind.ALBUMS) }.takeIf { state.favoriteAlbums.isNotEmpty() }
+    )
+    if (state.favoriteAlbums.isEmpty()) EmptyHint(R.string.home_no_favorite_albums) else albumCards(state.favoriteAlbums)
+
+    SectionLabel(
+        stringResource(R.string.home_favorite_artists),
+        onSeeAll = { openFavorites(FavoriteKind.ARTISTS) }.takeIf { state.favoriteArtists.isNotEmpty() }
+    )
+    if (state.favoriteArtists.isEmpty()) EmptyHint(R.string.home_no_favorite_artists)
+    CardRow(state.favoriteArtists, key = { it.name }) { _, artist ->
+        CoverCard(
+            title = artist.name,
+            detail = pluralStringResource(R.plurals.songs, artist.trackCount, artist.trackCount),
+            coverUri = artist.sampleArtUri,
+            placeholder = Icons.Outlined.Person,
+            shape = CircleShape,
+            onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.ArtistDetail(artist))) }
         )
     }
 }

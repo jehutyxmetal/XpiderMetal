@@ -88,6 +88,7 @@ class YouTubeViewModel @Inject constructor(
     fun search() {
         val query = _uiState.value.query.trim()
         if (query.isEmpty()) return
+        YouTubeVideo.idOf(query)?.let { return open(it) }
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearching = true, error = null) }
@@ -98,6 +99,29 @@ class YouTubeViewModel @Inject constructor(
             } catch (e: IOException) {
                 _uiState.update { it.copy(isSearching = false, results = null, error = e.message.orEmpty()) }
             }
+        }
+    }
+
+    /** What was in the clipboard. The page of a video opens at once. */
+    fun paste(text: String) {
+        val line = text.trim().lineSequence().firstOrNull().orEmpty()
+        setQuery(line)
+        if (YouTubeVideo.idOf(line) != null) search()
+    }
+
+    /** It plays at once, and its title comes later: yt-dlp takes a while. */
+    private fun open(id: String) {
+        searchJob?.cancel()
+        _uiState.update { it.copy(isSearching = false, error = null) }
+        play(YouTubeVideo(id, title = "", channel = "", durationSec = null, views = null))
+        searchJob = viewModelScope.launch {
+            val video = try {
+                ytDlp.find(id)
+            } catch (_: IOException) {
+                // It may still be downloaded, with its address as its name
+                YouTubeVideo(id, title = id, channel = "YouTube", durationSec = null, views = null)
+            }
+            _uiState.update { if (it.playing?.id == id) it.copy(playing = video) else it }
         }
     }
 

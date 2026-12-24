@@ -48,10 +48,19 @@ class AiRequestsTest {
 
     @Test
     fun `asks Gemini for an image of the lyrics`() {
-        val body = Json.parseToJsonElement(SongImageAiService.requestBody(track, "A \"line\"\n" + "x".repeat(10_000))).jsonObject
+        val asked = SongImageAiService.prompt(track, "A \"line\"\n" + "x".repeat(10_000), listOf("#102030"))
+        val body = Json.parseToJsonElement(SongImageAiService.requestBody(asked)).jsonObject
         val prompt = body["contents"]!!.jsonArray.single().jsonObject["parts"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
         assertTrue("A \"line\"" in prompt && track.title in prompt)
-        assertTrue(prompt.length < 7_000)
+        assertTrue(prompt.length < 7_500)
+    }
+
+    @Test
+    fun `the prompt of an image has what is known of the song and nothing else`() {
+        val full = SongImageAiService.prompt(track.copy(genre = "Doom", year = 1986), "Words", listOf("#102030", "#FFFFFF"))
+        listOf("Genre: Doom", "Year: 1986", "#102030, #FFFFFF", "Lyrics:\nWords").forEach { assertTrue(it, it in full) }
+        val bare = SongImageAiService.prompt(track.copy(genre = "", year = 0), "", emptyList())
+        listOf("Genre:", "Year:", "main colors", "Lyrics:").forEach { assertTrue(it, it !in bare) }
     }
 
     @Test

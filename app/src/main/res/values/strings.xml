@@ -978,7 +978,7 @@
     <string name="web_sign_in_rejected">Google doesn\'t let you sign in inside other apps with this account. Open the page in your browser, where you may already be signed in.</string>
     <string name="web_not_loaded">The page could not be opened. Check the connection and reload.</string>
     <string name="settings_tools">Tools</string>
-    <string name="settings_tools_desc">Merge songs, backup and restore</string>
+    <string name="settings_tools_desc">Download from YouTube, merge songs, backup and restore</string>
     <string name="backup_title">Backup and restore</string>
     <string name="backup_desc">Settings, history and AI keys in a file</string>
     <string name="backup_create">Make a backup</string>
@@ -1012,7 +1012,7 @@
     <string name="shuffle_methods">Ways to shuffle</string>
     <string name="shuffle_methods_desc">Choose one to play this section with it. It is kept for the next times.</string>
     <string name="shuffle_rounds">No repeats</string>
-    <string name="shuffle_rounds_desc">What you haven\'t heard goes first, until your whole library has come up.</string>
+    <string name="shuffle_rounds_desc">What you haven\'t heard at least half of goes first, until your whole library has come up.</string>
     <string name="shuffle_random">Pure chance</string>
     <string name="shuffle_random_desc">Every order is equally likely, without looking at what you have heard.</string>
     <string name="shuffle_artists">Mixed artists</string>
@@ -1124,9 +1124,9 @@
 
     <!-- Images of a song -->
     <string name="song_images">Images of the song</string>
-    <string name="song_image_create">Create an image from the lyrics</string>
+    <string name="song_image_create">Create image</string>
     <string name="song_image_ask">Create an image with Gemini?</string>
-    <string name="song_image_ask_desc">The title, the artist and the lyrics of “%1$s” will be sent to Gemini to make an image based on them. Google charges for each image to your API key: this model has no free tier.</string>
+    <string name="song_image_ask_desc">The title, the artist, the album, the genre, the year, the colors of the cover and the lyrics of “%1$s” will be sent to Gemini to make an image based on them. Google charges for each image to your API key: this model has no free tier.</string>
     <string name="song_image_accept">Create</string>
     <string name="song_image_working">Painting the lyrics…</string>
     <string name="song_image_none">Gemini did not make an image of these lyrics. Try again.</string>
@@ -1151,7 +1151,7 @@
 
     <!-- Background tasks -->
     <string name="tasks_title">Background tasks</string>
-    <string name="tasks_desc">Downloads of lyrics, videos and audio, the Jellyfin sync and everything else that takes a while appear here. You can go on using the app, and you are told when each one ends.</string>
+    <string name="tasks_desc">Downloads of lyrics, videos and audio, the Jellyfin sync and everything else that takes a while appear here. You can go on using the app. The notification goes away when a task ends well, and you are told if one fails.</string>
     <string name="tasks_none">Nothing pending</string>
     <string name="tasks_group_active">Active (%1$d)</string>
     <string name="tasks_group_ended">Finished</string>
@@ -1165,11 +1165,10 @@
         <item quantity="one">%d active task</item>
         <item quantity="other">%d active tasks</item>
     </plurals>
-    <string name="tasks_no_notifications">Notifications are off, so the app can\'t tell you when a task ends.</string>
+    <string name="tasks_no_notifications">Notifications are off, so the app can\'t tell you when a task fails.</string>
     <string name="tasks_allow_notifications">Allow notifications</string>
     <string name="tasks_channel">Tasks in progress</string>
-    <string name="tasks_done_channel">Finished tasks</string>
-    <string name="tasks_quiet_channel">Automatic tasks</string>
+    <string name="tasks_done_channel">Tasks that failed</string>
     <string name="task_lyrics">Lyrics download</string>
     <string name="task_video">Video download</string>
     <string name="task_audio">Audio download</string>
@@ -1187,7 +1186,6 @@
     <string name="task_analysis">Song analysis</string>
     <string name="task_analysis_title">Tempo and energy of your library</string>
     <string name="task_started">%1$s: goes on in the background</string>
-    <string name="task_done">%1$s: finished</string>
     <string name="task_failed">%1$s: not completed</string>
     <string name="task_waiting">Waiting</string>
     <string name="task_running">In progress</string>
@@ -1207,4 +1205,22 @@
     </plurals>
     <string name="lyrics_download">Download lyrics</string>
     <string name="lyrics_downloading">Looking for the lyrics in the background…</string>
+
+    <!-- Prompt of the images, search in the queue and tools of the home screen -->
+    <string name="song_image_prompt">Prompt for the image</string>
+    <string name="song_image_prompt_desc">Copy this prompt and paste it into the AI that you prefer (ChatGPT, Gemini, Copilot…). If you like, attach the album cover too.</string>
+    <string name="song_image_prompt_copy">Copy prompt</string>
+    <string name="song_image_prompt_copied">Copied</string>
+    <string name="song_image_create_gemini">Create here with Gemini</string>
+    <string name="queue_search">Search in the queue</string>
+    <string name="queue_search_close">Close the search</string>
+    <string name="playback_times">%1$s played, %2$s left, %3$s in total</string>
+    <string name="tool_youtube">Download from YouTube</string>
+    <string name="tool_youtube_desc">Search a video and save its audio or video</string>
+    <string name="tool_youtube_short">YouTube</string>
+    <string name="tool_backup_short">Backup</string>
+    <string name="lyrics_share">Share lyrics</string>
+    <string name="lyrics_copy">Copy lyrics</string>
+    <string name="youtube_search_or_url">Search or paste a URL</string>
+    <string name="youtube_paste">Paste</string>
 </resources>

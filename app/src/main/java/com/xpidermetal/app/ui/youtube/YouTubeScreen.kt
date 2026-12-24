@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.Videocam
@@ -56,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -129,6 +131,7 @@ private fun SearchPage(
     onPickFolder: () -> Unit,
     onBack: () -> Unit
 ) {
+    val clipboard = LocalClipboardManager.current
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         TopAppBar(
             title = { Text("YouTube") },
@@ -142,10 +145,15 @@ private fun SearchPage(
             value = state.query,
             onValueChange = viewModel::setQuery,
             singleLine = true,
-            label = { Text(stringResource(R.string.band_search_youtube)) },
+            label = { Text(stringResource(R.string.youtube_search_or_url)) },
             trailingIcon = {
-                IconButton(onClick = onSearch) {
-                    Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.band_search_youtube))
+                Row {
+                    IconButton(onClick = { clipboard.getText()?.text?.let(viewModel::paste) }) {
+                        Icon(Icons.Outlined.ContentPaste, contentDescription = stringResource(R.string.youtube_paste))
+                    }
+                    IconButton(onClick = onSearch) {
+                        Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.band_search_youtube))
+                    }
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -236,6 +244,8 @@ private fun VideoPage(
 
 @Composable
 private fun VideoDetails(video: YouTubeVideo, downloads: List<YouTubeDownload>, viewModel: YouTubeViewModel) {
+    // Its file is named after the title
+    val isKnown = video.title.isNotEmpty()
     fun isPending(kind: YouTubeKind) = downloads.any { it.kind == kind && it.isPending }
     Column(modifier = Modifier.padding(16.dp)) {
         Text(video.title, style = MaterialTheme.typography.titleMedium)
@@ -243,13 +253,13 @@ private fun VideoDetails(video: YouTubeVideo, downloads: List<YouTubeDownload>, 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 16.dp)) {
             Button(
                 onClick = { viewModel.download(video, YouTubeKind.VIDEO) },
-                enabled = !isPending(YouTubeKind.VIDEO),
+                enabled = isKnown && !isPending(YouTubeKind.VIDEO),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier.weight(1f)
             ) { Text(stringResource(R.string.youtube_get_video), maxLines = 1) }
             OutlinedButton(
                 onClick = { viewModel.download(video, YouTubeKind.AUDIO) },
-                enabled = !isPending(YouTubeKind.AUDIO),
+                enabled = isKnown && !isPending(YouTubeKind.AUDIO),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier.weight(1f)
             ) { Text(stringResource(R.string.youtube_get_audio), maxLines = 1) }
