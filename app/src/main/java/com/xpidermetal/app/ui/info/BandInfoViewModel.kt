@@ -11,12 +11,17 @@ import com.xpidermetal.app.core.util.SimilarArtists
 import com.xpidermetal.app.data.band.AudioDbArtist
 import com.xpidermetal.app.data.band.AudioDbBandSource
 import com.xpidermetal.app.data.band.BandLookup
+import com.xpidermetal.app.data.band.BandMatch
+import com.xpidermetal.app.data.band.BandOption
+import com.xpidermetal.app.data.band.BandSource
+import com.xpidermetal.app.data.band.BandcampBand
+import com.xpidermetal.app.data.band.BandcampBandSource
+import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.band.BandMediaSource
 import com.xpidermetal.app.data.band.BandPhoto
 import com.xpidermetal.app.data.band.BandVideo
 import com.xpidermetal.app.data.band.MetalArchivesBand
 import com.xpidermetal.app.data.band.MetalArchivesBandSource
-import com.xpidermetal.app.data.band.MetalArchivesRef
 import com.xpidermetal.app.data.band.WikipediaArticle
 import com.xpidermetal.app.data.band.WikipediaBandSource
 import com.xpidermetal.app.data.repository.LibraryRepository
@@ -31,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
@@ -50,12 +56,24 @@ data class BandInfoUiState(
     val wikipedia: BandLookup<WikipediaArticle>? = null,
     val audioDb: BandLookup<AudioDbArtist>? = null,
     val metalArchives: BandLookup<MetalArchivesBand>? = null,
+    val bandcamp: BandLookup<BandcampBand>? = null,
+    /** All those with the same name in each source, also when none was taken as right. */
+    val options: Map<BandSource, List<BandOption>> = emptyMap(),
+    /** The page that is shown of each source, or [BandOption.NONE] if the user said that it has none. */
+    val chosen: Map<BandSource, String> = emptyMap(),
     val photos: List<BandPhoto>? = null,
     val videos: List<BandVideo>? = null,
     val similar: List<SimilarArtist>? = null,
     /** By the original text, for those that the user asked to translate. */
     val translations: Map<String, TextTranslation> = emptyMap()
-)
+) {
+    fun lookupOf(source: BandSource): BandLookup<*>? = when (source) {
+        BandSource.WIKIPEDIA -> wikipedia
+        BandSource.AUDIO_DB -> audioDb
+        BandSource.METAL_ARCHIVES -> metalArchives
+        BandSource.BANDCAMP -> bandcamp
+    }
+}
 
 @HiltViewModel
 class BandInfoViewModel @Inject constructor(
@@ -64,6 +82,8 @@ class BandInfoViewModel @Inject constructor(
     private val wikipediaSource: WikipediaBandSource,
     private val metalArchivesSource: MetalArchivesBandSource,
     private val audioDbSource: AudioDbBandSource,
+    private val bandcampSource: BandcampBandSource,
+    private val settingsRepository: AppSettingsRepository,
     private val mediaSource: BandMediaSource,
     private val translator: TextTranslator,
     private val strings: AppStrings
@@ -73,8 +93,7 @@ class BandInfoViewModel @Inject constructor(
     val uiState: StateFlow<BandInfoUiState> = _uiState.asStateFlow()
 
     private var track: Track? = null
-    private var metalArchivesJob: Job? = null
-    private var chosenBand: Pair<MetalArchivesRef, List<MetalArchivesRef>>? = null
+    private val jobs = mutableMapOf<BandSource, Job>()
 
     init {
         viewModelScope.launch {
@@ -87,15 +106,14 @@ class BandInfoViewModel @Inject constructor(
                         wikipedia = BandLookup.NotFound,
                         audioDb = BandLookup.NotFound,
                         metalArchives = BandLookup.NotFound,
+                        bandcamp = BandLookup.NotFound,
                         photos = emptyList(),
                         videos = emptyList(),
                         similar = emptyList()
                     )
                 }
             } else {
-                loadWikipedia()
-                loadAudioDb()
-                loadMetalArchives()
+                BandSource.entries.forEach(::load)
                 launch { loadPhotos() }
                 launch { loadVideos(loaded.artist) }
                 launch { loadSimilar(loaded.artist) }
@@ -103,13 +121,66 @@ class BandInfoViewModel @Inject constructor(
         }
     }
 
-    fun loadAudioDb() {
+    /** Also to try again. */
+    fun load(source: BandSource) {
         val track = track ?: return
-        _uiState.update { it.copy(audioDb = null) }
-        viewModelScope.launch {
-            val result = audioDbSource.find(track.artist, strings.get(R.string.wikipedia_language))
-            _uiState.update { it.copy(audioDb = result) }
+        jobs[source]?.cancel()
+        _uiState.update {
+            when (source) {
+                BandSource.WIKIPEDIA -> it.copy(wikipedia = null)
+                BandSource.AUDIO_DB -> it.copy(audioDb = null)
+                BandSource.METAL_ARCHIVES -> it.copy(metalArchives = null)
+                BandSource.BANDCAMP -> it.copy(bandcamp = null)
+            }
         }
+        jobs[source] = viewModelScope.launch {
+            val chosen = settingsRepository.bandChoices(track.artist).first()[source.name]
+            val language = strings.get(R.string.wikipedia_language)
+            when (source) {
+                BandSource.WIKIPEDIA -> findInWikipedia(track, language, chosen).let { match ->
+                    show(source, match, chosen, match.lookup.found()?.pageUrl) { it.copy(wikipedia = match.lookup) }
+                }
+                BandSource.AUDIO_DB -> audioDbSource.find(track.artist, language, chosen).let { match ->
+                    show(source, match, chosen, match.lookup.found()?.id) { it.copy(audioDb = match.lookup) }
+                }
+                BandSource.METAL_ARCHIVES -> metalArchivesSource.find(track.artist, track.album, track.genre, chosen).let { match ->
+                    show(source, match, chosen, match.lookup.found()?.ref?.id?.toString()) { it.copy(metalArchives = match.lookup) }
+                }
+                BandSource.BANDCAMP -> bandcampSource.find(track.artist, track.album, track.genre, chosen).let { match ->
+                    show(source, match, chosen, match.lookup.found()?.ref?.pageUrl) { it.copy(bandcamp = match.lookup) }
+                }
+            }
+        }
+    }
+
+    private fun show(
+        source: BandSource,
+        match: BandMatch<*>,
+        chosen: String?,
+        shown: String?,
+        change: (BandInfoUiState) -> BandInfoUiState
+    ) = _uiState.update { state ->
+        val page = shown ?: chosen ?: BandOption.NONE
+        change(state).copy(options = state.options + (source to match.options), chosen = state.chosen + (source to page))
+    }
+
+    /** The user says which one of [BandInfoUiState.options] it is. It is kept for the next times. */
+    fun choose(source: BandSource, page: String) {
+        val artist = track?.artist ?: return
+        if (_uiState.value.chosen[source] == page) return
+        viewModelScope.launch {
+            settingsRepository.setBandChoice(artist, source.name, page)
+            load(source)
+        }
+    }
+
+    private suspend fun findInWikipedia(track: Track, language: String, chosen: String?): BandMatch<WikipediaArticle> {
+        // One that was chosen in the other language is only there
+        val first = if (chosen?.startsWith("https://en.") == true) "en" else language
+        val match = wikipediaSource.find(track.artist, track.album, first, chosen)
+        // Smaller bands often only have an article in English
+        val isMissing = match.lookup == BandLookup.NotFound && match.options.isEmpty() && first != "en"
+        return if (isMissing) wikipediaSource.find(track.artist, track.album, "en", chosen) else match
     }
 
     /** Again whenever one of the pages that leads to them is found, for example after trying again. */
@@ -146,7 +217,7 @@ class BandInfoViewModel @Inject constructor(
     }
 
     /** Shows the original again if it was already translated. */
-    fun toggleTranslation(text: String, from: String) {
+    fun toggleTranslation(text: String, language: String?) {
         if (_uiState.value.translations[text] is TextTranslation.Working) return
         if (_uiState.value.translations[text] is TextTranslation.Ready) {
             _uiState.update { it.copy(translations = it.translations - text) }
@@ -156,6 +227,8 @@ class BandInfoViewModel @Inject constructor(
         show(TextTranslation.Working())
         viewModelScope.launch {
             try {
+                // The bands of Bandcamp write in any language
+                val from = language ?: translator.languageOf(text) ?: "en"
                 val translated = translator.translate(listOf(text), from, to = if (from == "es") "en" else "es") {
                     show(TextTranslation.Working(isDownloading = true))
                 }
@@ -167,42 +240,4 @@ class BandInfoViewModel @Inject constructor(
     }
 
     private fun <T> BandLookup<T>?.found(): T? = (this as? BandLookup.Found)?.value
-
-    fun loadWikipedia() {
-        val track = track ?: return
-        _uiState.update { it.copy(wikipedia = null) }
-        viewModelScope.launch {
-            val language = strings.get(R.string.wikipedia_language)
-            var result = wikipediaSource.find(track.artist, track.album, language)
-            // Smaller bands often only have an article in English
-            if (result == BandLookup.NotFound && language != "en") {
-                result = wikipediaSource.find(track.artist, track.album, "en")
-            }
-            _uiState.update { it.copy(wikipedia = result) }
-        }
-    }
-
-    fun loadMetalArchives() {
-        val track = track ?: return
-        loadMetalArchives {
-            chosenBand?.let { (ref, others) -> metalArchivesSource.load(ref, others) }
-                ?: metalArchivesSource.find(track.artist, track.album, track.genre)
-        }
-    }
-
-    /** Shows another band with the same name. */
-    fun selectBand(ref: MetalArchivesRef) {
-        val current = (_uiState.value.metalArchives as? BandLookup.Found)?.value ?: return
-        chosenBand = ref to (listOf(current.ref) + current.sameName - ref)
-        loadMetalArchives()
-    }
-
-    private fun loadMetalArchives(lookup: suspend () -> BandLookup<MetalArchivesBand>) {
-        metalArchivesJob?.cancel()
-        _uiState.update { it.copy(metalArchives = null) }
-        metalArchivesJob = viewModelScope.launch {
-            val result = lookup()
-            _uiState.update { it.copy(metalArchives = result) }
-        }
-    }
 }

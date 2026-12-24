@@ -20,7 +20,9 @@ data class SleepTimerState(
     val remainingTracks: Int = 0,
     /** What it started with, to start over. */
     val totalMs: Long = 0L,
-    val totalTracks: Int = 0
+    val totalTracks: Int = 0,
+    /** Whether the time ends with the song that is playing then, instead of cutting it. */
+    val finishesSong: Boolean = false
 ) {
     val isActive: Boolean get() = remainingMs > 0L || remainingTracks > 0
     val stopsAfterThisTrack: Boolean get() = remainingTracks == 1
@@ -36,42 +38,76 @@ data class SleepTimerState(
 @Singleton
 class SleepTimerManager @Inject constructor() {
 
+    /** Hears when the timer is turned on and when it ends. Starting over is still the same time. */
+    interface Listener {
+        fun onSleepStarted(state: SleepTimerState)
+
+        /** @param isComplete false if it was closed before its end */
+        fun onSleepEnded(isComplete: Boolean)
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var countdownJob: Job? = null
     private var onTriggerPause: (() -> Unit)? = null
+    private var isPlaying: () -> Boolean = { true }
+    private var listener: Listener? = null
+
+    /** Only another one in the tests. */
+    internal var clock: () -> Long = System::currentTimeMillis
 
     private val _state = MutableStateFlow(SleepTimerState())
     val state: StateFlow<SleepTimerState> = _state.asStateFlow()
 
-    fun setPauseCallback(callback: () -> Unit) {
+    /** @param isPlaying whether there is a song to wait for once the time is over */
+    fun setPauseCallback(isPlaying: () -> Boolean = { true }, callback: () -> Unit) {
+        this.isPlaying = isPlaying
         onTriggerPause = callback
     }
 
-    fun startMinutes(minutes: Int) = startMs(minutes * 60_000L)
+    fun setListener(listener: Listener) {
+        this.listener = listener
+    }
 
-    private fun startMs(totalMs: Long) {
+    fun startMinutes(minutes: Int, finishesSong: Boolean = false) = startMs(minutes * 60_000L, finishesSong)
+
+    private fun startMs(totalMs: Long, finishesSong: Boolean) {
         if (totalMs <= 0L) return cancel()
-        countdownJob?.cancel()
-        val endTimeMs = System.currentTimeMillis() + totalMs
-        _state.value = SleepTimerState(remainingMs = totalMs, totalMs = totalMs)
+        val endTimeMs = clock() + totalMs
+        start(SleepTimerState(remainingMs = totalMs, totalMs = totalMs, finishesSong = finishesSong))
         countdownJob = scope.launch {
             while (isActive) {
-                val left = (endTimeMs - System.currentTimeMillis()).coerceAtLeast(0L)
-                _state.value = SleepTimerState(remainingMs = left, totalMs = totalMs)
+                val left = (endTimeMs - clock()).coerceAtLeast(0L)
                 if (left <= 0L) {
-                    onTriggerPause?.invoke()
+                    onTimeOver()
                     break
                 }
-                delay(1000L)
+                _state.value = _state.value.copy(remainingMs = left)
+                delay(minOf(left, 1000L))
             }
+        }
+    }
+
+    private fun onTimeOver() {
+        if (_state.value.finishesSong && isPlaying()) {
+            // From here on it is like a timer of one song
+            _state.value = _state.value.copy(remainingMs = 0L, remainingTracks = 1)
+        } else {
+            end(isComplete = true)
+            onTriggerPause?.invoke()
         }
     }
 
     fun startTracks(count: Int) {
         if (count <= 0) return cancel()
+        start(SleepTimerState(remainingTracks = count, totalTracks = count))
+    }
+
+    private fun start(state: SleepTimerState) {
         countdownJob?.cancel()
         countdownJob = null
-        _state.value = SleepTimerState(remainingTracks = count, totalTracks = count)
+        val isNew = !_state.value.isActive
+        _state.value = state
+        if (isNew) listener?.onSleepStarted(state)
     }
 
     /** Counts again from the time or the songs it started with. It never looks off in between. */
@@ -80,14 +116,14 @@ class SleepTimerManager @Inject constructor() {
         when {
             !current.isActive -> return
             current.totalTracks > 0 -> startTracks(current.totalTracks)
-            else -> startMs(current.totalMs)
+            else -> startMs(current.totalMs, current.finishesSong)
         }
     }
 
     /** The player stopped by itself at the end of a track. Returns true if it has to stay that way. */
     fun onStoppedAtTrackEnd(): Boolean {
         if (!_state.value.stopsAfterThisTrack) return false
-        cancel()
+        end(isComplete = true)
         return true
     }
 
@@ -96,7 +132,7 @@ class SleepTimerManager @Inject constructor() {
         val left = _state.value.remainingTracks
         if (left == 0) return
         if (left == 1) {
-            cancel()
+            end(isComplete = true)
             onTriggerPause?.invoke()
         } else {
             _state.value = _state.value.copy(remainingTracks = left - 1)
@@ -105,12 +141,16 @@ class SleepTimerManager @Inject constructor() {
 
     /** There is nothing left to play, so there are no songs to count. */
     fun onQueueEnded() {
-        if (_state.value.remainingTracks > 0) cancel()
+        if (_state.value.remainingTracks > 0) end(isComplete = true)
     }
 
-    fun cancel() {
+    fun cancel() = end(isComplete = false)
+
+    private fun end(isComplete: Boolean) {
+        val wasActive = _state.value.isActive
         countdownJob?.cancel()
         countdownJob = null
         _state.value = SleepTimerState()
+        if (wasActive) listener?.onSleepEnded(isComplete)
     }
 }

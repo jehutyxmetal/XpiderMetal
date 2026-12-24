@@ -27,6 +27,7 @@ import com.xpidermetal.app.data.jellyfin.JellyfinLinks
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.core.util.CollectionFavorites
 import com.xpidermetal.app.core.util.FolderVisibility
+import com.xpidermetal.app.core.util.ListeningDays
 import com.xpidermetal.app.core.util.ListeningStats
 import com.xpidermetal.app.core.util.UnifiedLibrary
 import com.xpidermetal.app.data.scanner.ScanResult
@@ -42,6 +43,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -100,6 +103,18 @@ class LibraryRepository @Inject constructor(
     val recentHistory: Flow<List<Track>> =
         historyDao.observeRecentTracks(limit = 100).fromKnownTracks().withoutRemovedFolders()
 
+    /** The songs of each day in which something that is still in the library was heard. */
+    val historyByDay: Flow<Map<LocalDate, List<Track>>> = combine(
+        historyDao.observeAll().conflate(),
+        knownTracks,
+        settingsRepository.removedFolders
+    ) { plays, known, removed ->
+        val byId = known.filter { it.isRemote || it.folderPath !in removed }.associateBy { it.id }
+        ListeningDays.of(plays.map { it.trackId to it.playedAtMs }, ZoneId.systemDefault())
+            .mapValues { (_, ids) -> ids.mapNotNull(byId::get) }
+            .filterValues { it.isNotEmpty() }
+    }.flowOn(Dispatchers.Default)
+
     val collectionFavorites: Flow<CollectionFavorites> = combine(
         collectionFavoritesDao.observeAlbums(),
         collectionFavoritesDao.observeArtists()
@@ -115,6 +130,33 @@ class LibraryRepository @Inject constructor(
     ) { tracks, rows, links ->
         ListeningStats.of(tracks, rows.associate { it.trackId to it.playCount }, links.localIds)
     }.flowOn(Dispatchers.Default)
+
+    /** Such as 2026-12. */
+    val playedMonths: Flow<List<String>> = playStatsDao.observeMonths()
+
+    /** Like [listeningStats], only of what was heard in that month. */
+    fun statsOfMonth(month: String): Flow<ListeningStats> = combine(
+        allTracks,
+        playStatsDao.observeMonth(month),
+        jellyfinCatalog.links
+    ) { tracks, rows, links ->
+        ListeningStats.of(tracks, rows.associate { it.trackId to it.playCount }, links.localIds)
+    }.flowOn(Dispatchers.Default)
+
+    /** How many times each song was heard in that month. */
+    fun playsOfMonth(month: String): Flow<List<Pair<Track, Int>>> =
+        combine(knownTracks, playStatsDao.observeMonth(month)) { known, rows ->
+            val byId = known.associateBy { it.id }
+            rows.mapNotNull { row -> byId[row.trackId]?.let { it to row.playCount } }
+        }.flowOn(Dispatchers.Default)
+
+    /** For [ids]. A song that is on the phone and in Jellyfin has the plays of both. */
+    suspend fun getPlayCounts(ids: List<Long>): Map<Long, Int> {
+        val localIds = jellyfinCatalog.links.value.localIds
+        val bySong = HashMap<Long, Int>()
+        playStatsDao.observeAll().first().forEach { bySong.merge(localIds[it.trackId] ?: it.trackId, it.playCount, Int::plus) }
+        return ids.associateWith { bySong[localIds[it] ?: it] ?: 0 }
+    }
 
     val playlists: Flow<List<Playlist>> =
         playlistDao.observePlaylists().map { rows ->
@@ -251,14 +293,14 @@ class LibraryRepository @Inject constructor(
         }
     }
 
-    /** For the statistics, once it has been listened to for long enough. See [recordPlay]. */
+    /** For the statistics, once it has been listened to for long enough. The history asks for more: see [recordPlay]. */
     suspend fun countPlay(trackId: Long) {
         playStatsDao.countPlay(trackId, System.currentTimeMillis())
     }
 
-    /** For the history, as soon as it begins to play. */
     suspend fun getLastPlayed(): Track? = recentHistory.first().firstOrNull()
 
+    /** For the history, once half of it has been heard. */
     suspend fun recordPlay(trackId: Long) {
         historyDao.recordPlay(HistoryEntity(trackId = trackId))
     }
@@ -280,6 +322,14 @@ class LibraryRepository @Inject constructor(
 
     suspend fun createPlaylist(name: String): Long =
         playlistDao.insertPlaylist(PlaylistEntity(name = name.trim()))
+
+    /** With the songs in that order. The name gets a number if there is another one with it. Returns the name. */
+    suspend fun createPlaylist(name: String, tracks: List<Track>): String {
+        val taken = playlists.first().mapTo(HashSet()) { it.name.lowercase() }
+        val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.first { it.lowercase() !in taken }
+        playlistDao.createPlaylist(free, tracks.map { it.id })
+        return free
+    }
 
     suspend fun deletePlaylist(playlistId: Long) {
         playlistDao.deletePlaylist(playlistId)

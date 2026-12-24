@@ -2,6 +2,7 @@ package com.xpidermetal.app
 
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
+import com.xpidermetal.app.core.model.MoodSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,5 +20,14 @@ class AiSyncSettingsTest {
     @Test
     fun theOneOfThePhoneIsAlwaysReady() {
         assertTrue(AiSyncSettings(preferredEngine = AiSyncEngine.LOCAL_ON_DEVICE).isReady)
+    }
+
+    @Test
+    fun ollamaNeedsAServerAndAModelForEachUse() {
+        val server = AiSyncSettings(preferredEngine = AiSyncEngine.OLLAMA, ollamaUrl = "192.168.1.20")
+        assertFalse(server.isReady)
+        assertTrue(server.copy(ollamaLyricsModel = "gemma4:e2b").isReady)
+        assertFalse(server.copy(ollamaLyricsModel = "gemma4:e2b").isReadyFor(MoodSource.OLLAMA))
+        assertTrue(server.copy(ollamaMoodModel = "qwen3:4b").isReadyFor(MoodSource.OLLAMA))
     }
 }

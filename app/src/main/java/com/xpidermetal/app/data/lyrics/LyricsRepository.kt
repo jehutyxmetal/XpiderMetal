@@ -11,6 +11,9 @@ import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,6 +49,11 @@ class LyricsRepository @Inject constructor(
     private val tagIndexer: EmbeddedTagIndexer,
     private val strings: AppStrings
 ) {
+    private val _saved = MutableSharedFlow<Long>(extraBufferCapacity = 64)
+
+    /** The id of each song whose lyrics have just been saved, wherever that was asked for. */
+    val saved: SharedFlow<Long> = _saved.asSharedFlow()
+
     /**
      * Runs the full multi-source lyrics cascade concurrently across:
      * 1. LRCLIB (primary synced)
@@ -105,84 +113,44 @@ class LyricsRepository @Inject constructor(
             lyricsContent = content,
             target = settings.saveTarget,
             writeId3Sylt = settings.writeId3SyltFrame
-        )
+        ).also { if (it is LyricsSaveResult.Success) _saved.tryEmit(track.id) }
     }
 
     /**
-     * Per-album download following user conflict policy:
-     * - Always skips tracks that already have synced lyrics.
-     * - Optionally upgrades tracks that only have plain text when [upgradePlainOnly] is true.
+     * Looks for the lyrics of a song and saves them, following the user's policy:
+     * - Never replaces lyrics that are already synced.
+     * - Optionally upgrades a song that only has plain text when [upgradePlainOnly] is true.
      */
-    suspend fun downloadForAlbum(
-        tracks: List<Track>,
+    suspend fun downloadFor(
+        song: Track,
         upgradePlainOnly: Boolean,
-        onUpdate: (List<AlbumTrackDownloadStatus>) -> Unit
-    ) {
-        val statuses = tracks.map { AlbumTrackDownloadStatus(it, AlbumTrackOutcome.PENDING) }.toMutableList()
-        onUpdate(statuses.toList())
+        onSearching: (AlbumTrackDownloadStatus) -> Unit
+    ): AlbumTrackDownloadStatus {
+        // The file may already carry lyrics that the library has not read yet
+        val track = tagIndexer.getIndexedTrack(song.id) ?: song
+        fun status(outcome: AlbumTrackOutcome, detail: Int) = AlbumTrackDownloadStatus(track, outcome, strings.get(detail))
 
-        for (i in tracks.indices) {
-            // The file may already carry lyrics that the library has not read yet
-            val track = tagIndexer.getIndexedTrack(tracks[i].id) ?: tracks[i]
+        if (track.lyricsStatus.isSynced) return status(AlbumTrackOutcome.SKIPPED_ALREADY_SYNCED, R.string.album_already_synced)
+        val hasPlain = track.lyricsStatus.isPlainOnly
+        if (hasPlain && !upgradePlainOnly) return status(AlbumTrackOutcome.SKIPPED_PLAIN_KEPT, R.string.album_plain_kept)
+        onSearching(status(AlbumTrackOutcome.SEARCHING, R.string.album_searching))
 
-            if (track.lyricsStatus.isSynced) {
-                statuses[i] = AlbumTrackDownloadStatus(track, AlbumTrackOutcome.SKIPPED_ALREADY_SYNCED, strings.get(R.string.album_already_synced))
-                onUpdate(statuses.toList())
-                continue
-            }
+        val candidates = searchCandidates(track.title, track.artist, track.album, track.durationMs)
+        // Nobody reviews these before they are saved, so only accept the same song and artist
+        val chosen = AlbumLyricsSelector.select(
+            query = MetalQueryNormalizer.normalize(track.title, track.artist, track.album, track.durationMs),
+            candidates = candidates,
+            syncedOnly = hasPlain
+        ) ?: return status(AlbumTrackOutcome.NOT_FOUND, if (hasPlain) R.string.album_no_synced_version else R.string.album_not_found)
 
-            if (track.lyricsStatus.isPlainOnly && !upgradePlainOnly) {
-                statuses[i] = AlbumTrackDownloadStatus(track, AlbumTrackOutcome.SKIPPED_PLAIN_KEPT, strings.get(R.string.album_plain_kept))
-                onUpdate(statuses.toList())
-                continue
-            }
-
-            statuses[i] = AlbumTrackDownloadStatus(track, AlbumTrackOutcome.SEARCHING, strings.get(R.string.album_searching))
-            onUpdate(statuses.toList())
-
-            val candidates = searchCandidates(
-                title = track.title,
-                artist = track.artist,
-                album = track.album,
-                durationMs = track.durationMs
+        return when (val result = saveLyrics(track, chosen.content)) {
+            is LyricsSaveResult.Success -> AlbumTrackDownloadStatus(
+                track,
+                if (chosen.isSynced) AlbumTrackOutcome.SAVED_SYNCED else AlbumTrackOutcome.SAVED_PLAIN,
+                "${chosen.candidate.sourceLabel} (${strings.get(if (chosen.isSynced) R.string.filter_synced else R.string.filter_plain)})"
             )
-
-            // Nobody reviews these before they are saved, so only accept the same song and artist
-            val chosen = AlbumLyricsSelector.select(
-                query = MetalQueryNormalizer.normalize(track.title, track.artist, track.album, track.durationMs),
-                candidates = candidates,
-                syncedOnly = track.lyricsStatus.isPlainOnly
-            )
-
-            if (chosen == null) {
-                statuses[i] = AlbumTrackDownloadStatus(
-                    track,
-                    AlbumTrackOutcome.NOT_FOUND,
-                    if (track.lyricsStatus.isPlainOnly) strings.get(R.string.album_no_synced_version) else strings.get(R.string.album_not_found)
-                )
-                onUpdate(statuses.toList())
-                continue
-            }
-
-            when (val res = saveLyrics(track, chosen.content)) {
-                is LyricsSaveResult.Success -> {
-                    statuses[i] = AlbumTrackDownloadStatus(
-                        track,
-                        if (chosen.isSynced) AlbumTrackOutcome.SAVED_SYNCED else AlbumTrackOutcome.SAVED_PLAIN,
-                        "${chosen.candidate.sourceLabel} (${strings.get(if (chosen.isSynced) R.string.filter_synced else R.string.filter_plain)})"
-                    )
-                }
-                is LyricsSaveResult.NeedsSafPermission -> {
-                    statuses[i] = AlbumTrackDownloadStatus(track, AlbumTrackOutcome.NEEDS_SAF, strings.get(R.string.album_needs_saf))
-                    onUpdate(statuses.toList())
-                    // Stop remaining tracks in same unauthorized folder so user can authorize once
-                    return
-                }
-                is LyricsSaveResult.Error -> {
-                    statuses[i] = AlbumTrackDownloadStatus(track, AlbumTrackOutcome.ERROR, res.message)
-                }
-            }
-            onUpdate(statuses.toList())
+            is LyricsSaveResult.NeedsSafPermission -> status(AlbumTrackOutcome.NEEDS_SAF, R.string.album_needs_saf)
+            is LyricsSaveResult.Error -> AlbumTrackDownloadStatus(track, AlbumTrackOutcome.ERROR, result.message)
         }
     }
 }

@@ -10,9 +10,11 @@ import ai.onnxruntime.OrtEnvironment
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import com.xpidermetal.app.core.audio.VoicePieces
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
 import com.xpidermetal.app.core.model.AudioFormat
+import com.xpidermetal.app.core.model.GeminiUsage
 import com.xpidermetal.app.core.model.LrcLine
 import com.xpidermetal.app.core.model.LyricsSourceType
 import com.xpidermetal.app.core.model.Track
@@ -21,6 +23,8 @@ import com.xpidermetal.app.core.util.LyricsCues
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -49,13 +53,16 @@ import javax.inject.Singleton
 data class AiSyncResult(
     val lines: List<LrcLine>,
     val engineUsed: AiSyncEngine,
-    val note: String
+    val note: String,
+    /** Only with Gemini, and only if it tells it. */
+    val usage: GeminiUsage? = null
 )
 
 /**
  * Multi-engine AI Auto-Synchronization orchestrator for XpiderMetal:
  * - [AiSyncEngine.GEMINI_AUDIO]: Multimodal forced alignment sending audio + known lyrics
  * - [AiSyncEngine.OPENAI_WHISPER]: Whisper verbose_json word timestamps + Needleman-Wunsch forced alignment
+ * - [AiSyncEngine.OLLAMA]: the Ollama server of the user, which tells the words of short pieces + forced alignment
  * - [AiSyncEngine.WHISPERX_SERVER]: Self-hosted WhisperX HTTP endpoint + forced alignment
  * - [AiSyncEngine.LOCAL_ON_DEVICE]: Offline 16kHz PCM decode + ONNX Runtime Silero VAD / acoustic envelope alignment
  */
@@ -66,6 +73,8 @@ class AiLyricsSyncService @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val pcmDecoder: AudioPcmDecoder,
     private val localModelManager: LocalModelManager,
+    private val ollama: OllamaClient,
+    private val geminiUsage: GeminiUsageTracker,
     private val strings: AppStrings
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -91,6 +100,7 @@ class AiLyricsSyncService @Inject constructor(
             when (engine) {
                 AiSyncEngine.GEMINI_AUDIO -> syncWithGeminiAudio(track, cleanPlain, settings)
                 AiSyncEngine.OPENAI_WHISPER -> syncWithOpenAiWhisper(track, cleanPlain, settings)
+                AiSyncEngine.OLLAMA -> syncWithOllama(track, cleanPlain, settings)
                 AiSyncEngine.WHISPERX_SERVER -> syncWithWhisperXServer(track, cleanPlain, settings)
                 AiSyncEngine.LOCAL_ON_DEVICE -> syncLocallyOnDevice(track, cleanPlain, settings)
             }
@@ -172,7 +182,7 @@ class AiLyricsSyncService @Inject constructor(
         }
     }
 
-    private fun requestGeminiAlignment(
+    private suspend fun requestGeminiAlignment(
         audioPart: JsonObject,
         prompt: String,
         apiKey: String,
@@ -201,26 +211,29 @@ class AiLyricsSyncService @Inject constructor(
             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
-        aiHttpClient.newCall(req).execute().use { resp ->
+        val answer = aiHttpClient.newCall(req).execute().use { resp ->
             val bodyStr = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
                 error("Gemini API HTTP ${resp.code}: ${bodyStr.take(220)}")
             }
-            val text = extractGeminiText(bodyStr)
-                ?: error(strings.get(R.string.ai_error_gemini_empty))
-            val cleanedLrc = text
-                .removePrefix("```lrc").removePrefix("```")
-                .removeSuffix("```").trim()
-            val parsed = LrcParser.parse(cleanedLrc, LyricsSourceType.LOCAL_LRC)
-            require(parsed.isSynced && parsed.lines.isNotEmpty()) {
-                strings.get(R.string.ai_error_gemini_no_times)
-            }
-            return AiSyncResult(
-                lines = parsed.lines,
-                engineUsed = AiSyncEngine.GEMINI_AUDIO,
-                note = strings.get(R.string.ai_note_aligned, settings.geminiModel, parsed.lines.size)
-            )
+            bodyStr
         }
+        val usage = geminiUsage.count(answer)
+        val text = extractGeminiText(answer)
+            ?: error(strings.get(R.string.ai_error_gemini_empty))
+        val cleanedLrc = text
+            .removePrefix("```lrc").removePrefix("```")
+            .removeSuffix("```").trim()
+        val parsed = LrcParser.parse(cleanedLrc, LyricsSourceType.LOCAL_LRC)
+        require(parsed.isSynced && parsed.lines.isNotEmpty()) {
+            strings.get(R.string.ai_error_gemini_no_times)
+        }
+        return AiSyncResult(
+            lines = parsed.lines,
+            engineUsed = AiSyncEngine.GEMINI_AUDIO,
+            note = strings.get(R.string.ai_note_aligned, settings.geminiModel, parsed.lines.size),
+            usage = usage
+        )
     }
 
     // ---- 2. OpenAI Whisper API (Word Timestamps + Forced Alignment DP) ----
@@ -354,6 +367,36 @@ class AiLyricsSyncService @Inject constructor(
                 note = strings.get(R.string.ai_note_aligned, "WhisperX", aligned.size)
             )
         }
+    }
+
+    // ---- Ollama ----
+
+    /** Its models tell what is sung but not when, so it gets the song in pieces of a few seconds. */
+    private suspend fun syncWithOllama(track: Track, knownPlainLyrics: String, settings: AiSyncSettings): AiSyncResult {
+        require(settings.ollamaUrl.isNotBlank() && settings.ollamaLyricsModel.isNotBlank()) { strings.get(R.string.ollama_error_setup) }
+        val decoded = pcmDecoder.decodeToMono16k(Uri.parse(track.contentUri))
+        val frame = OLLAMA_FRAME
+        val voice = pcmDecoder.computeVocalBandEnvelope(decoded.samples, frame)
+        val framesPerSecond = decoded.sampleRate / frame.toFloat()
+        val words = mutableListOf<TimedWord>()
+        for (piece in VoicePieces.cut(voice, (5 * framesPerSecond).toInt(), (11 * framesPerSecond).toInt())) {
+            currentCoroutineContext().ensureActive()
+            val from = piece.first * frame
+            val to = minOf((piece.last + 1) * frame, decoded.samples.size)
+            // Too short for a word
+            if (to - from < decoded.sampleRate / 2) continue
+            val text = ollama.transcribe(settings.ollamaUrl, settings.ollamaLyricsModel, VoicePieces.wav(decoded.samples, from, to, decoded.sampleRate))
+            words += TimedWord.spread(text, from * 1000L / decoded.sampleRate, to * 1000L / decoded.sampleRate)
+        }
+        require(words.isNotEmpty()) { strings.get(R.string.ollama_error_no_words) }
+        val aligned = ForcedLyricsAligner.alignTranscriptToKnownLyrics(
+            knownPlainLyrics = knownPlainLyrics,
+            timedWords = words,
+            trackDurationMs = track.durationMs,
+            produceEnhancedLrc = settings.generateEnhancedWordTimings
+        )
+        require(aligned.isNotEmpty()) { strings.get(R.string.ollama_error_no_words) }
+        return AiSyncResult(aligned, AiSyncEngine.OLLAMA, strings.get(R.string.ai_note_aligned, "Ollama", aligned.size))
     }
 
     // ---- 4. Local On-Device Engine (Offline PCM + ONNX Runtime VAD + Forced Envelope Aligner) ----
@@ -533,6 +576,11 @@ class AiLyricsSyncService @Inject constructor(
             startMs = (start * 1000.0).toLong().coerceAtLeast(0L),
             endMs = (end * 1000.0).toLong().coerceAtLeast((start * 1000.0).toLong() + 40L)
         )
+    }
+
+    private companion object {
+        /** 32 ms at 16 kHz. */
+        const val OLLAMA_FRAME = 512
     }
 
     private fun extractGeminiText(bodyStr: String): String? = runCatching {

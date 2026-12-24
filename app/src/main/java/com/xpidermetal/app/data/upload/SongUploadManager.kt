@@ -20,6 +20,7 @@ import com.xpidermetal.app.data.sftp.SftpConnection
 import com.xpidermetal.app.data.sftp.SftpFailure
 import com.xpidermetal.app.data.sftp.SftpRepository
 import com.xpidermetal.app.data.sftp.SftpUploadException
+import com.xpidermetal.app.data.tasks.TaskIds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +67,8 @@ data class SongUploadState(
     val isHidden: Boolean = false,
     val error: String? = null,
     /** What happens now in Jellyfin. */
-    val note: String? = null
+    val note: String? = null,
+    val id: Long = TaskIds.next()
 ) {
     val chosen: List<SongUploadRow> get() = rows.filter { it.isChosen }
     val totalBytes: Long get() = chosen.sumOf { it.upload.track.sizeBytes }
@@ -124,7 +126,7 @@ class SongUploadManager @Inject constructor(
     fun start() {
         val current = _state.value ?: return
         if (current.step != SongUploadStep.REVIEW || current.chosen.isEmpty()) return
-        _state.value = current.copy(step = SongUploadStep.UPLOADING)
+        _state.value = current.copy(step = SongUploadStep.UPLOADING, isHidden = true)
         ContextCompat.startForegroundService(context, Intent(context, SongUploadService::class.java))
         job = scope.launch { send() }
     }
@@ -254,10 +256,7 @@ class SongUploadManager @Inject constructor(
         if (!isTold) return
         repeat(2) {
             delay(CATALOG_DELAY_MS)
-            try {
-                jellyfinCatalog.sync()
-            } catch (_: JellyfinException) {
-            }
+            jellyfinCatalog.startSync(isAutomatic = true)
         }
     }
 

@@ -1,7 +1,5 @@
-package com.xpidermetal.app.ui.lyrics
+package com.xpidermetal.app.data.upload
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
@@ -11,8 +9,13 @@ import com.xpidermetal.app.data.jellyfin.JellyfinLyricsLostException
 import com.xpidermetal.app.data.jellyfin.JellyfinLyricsRepository
 import com.xpidermetal.app.data.jellyfin.JellyfinRepository
 import com.xpidermetal.app.data.jellyfin.LyricsUpload
-import dagger.hilt.android.lifecycle.HiltViewModel
+import com.xpidermetal.app.data.tasks.TaskFailure
+import com.xpidermetal.app.data.tasks.TaskKind
+import com.xpidermetal.app.data.tasks.TaskQueue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -25,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
+import javax.inject.Singleton
 
 enum class LyricsUploadStep { CHECKING, REVIEW, UPLOADING, DONE }
 
@@ -55,13 +59,15 @@ data class LyricsUploadRow(
         get() = outcome == LyricsUploadOutcome.NEW || (outcome == LyricsUploadOutcome.CONFLICT && mustReplace)
 }
 
-data class LyricsUploadUiState(
+data class LyricsUploadState(
     val step: LyricsUploadStep = LyricsUploadStep.CHECKING,
     /** How many were chosen that Jellyfin doesn't have. */
     val missingSongs: Int = 0,
     val rows: List<LyricsUploadRow> = emptyList(),
     /** Why it could not start, or had to stop. */
-    val error: String? = null
+    val error: String? = null,
+    /** It goes on without the dialog, among the tasks. */
+    val isHidden: Boolean = false
 ) {
     val conflicts: List<LyricsUploadRow> get() = rows.filter { it.outcome == LyricsUploadOutcome.CONFLICT }
 }
@@ -73,25 +79,30 @@ internal fun describeUploadFailure(e: JellyfinException, strings: AppStrings): S
     else -> strings.get(R.string.jellyfin_error_server, e.detail.ifEmpty { e.failure.name })
 }
 
-@HiltViewModel
-class LyricsUploadViewModel @Inject constructor(
+/** Uploads lyrics to Jellyfin, also when the screen is no longer there. */
+@Singleton
+class LyricsUploadManager @Inject constructor(
     private val repository: JellyfinLyricsRepository,
     private val jellyfinRepository: JellyfinRepository,
+    private val queue: TaskQueue,
     private val strings: AppStrings
-) : ViewModel() {
-    private val _state = MutableStateFlow<LyricsUploadUiState?>(null)
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val _state = MutableStateFlow<LyricsUploadState?>(null)
 
     /** Null while nothing is being uploaded. */
-    val state: StateFlow<LyricsUploadUiState?> = _state.asStateFlow()
+    val state: StateFlow<LyricsUploadState?> = _state.asStateFlow()
 
     private var job: Job? = null
+    private var taskId = ""
 
     /** Looks at what the server has, and asks before replacing anything. */
     fun open(tracks: List<Track>) {
-        if (_state.value != null) return
+        val current = _state.value
+        if (current != null && (current.step == LyricsUploadStep.UPLOADING || !current.isHidden)) return show()
         val shared = tracks.filter { !it.isRemote && it.isInJellyfin }
-        _state.value = LyricsUploadUiState(missingSongs = tracks.size - shared.size)
-        job = viewModelScope.launch {
+        _state.value = LyricsUploadState(missingSongs = tracks.size - shared.size)
+        job = scope.launch {
             val rows = try {
                 check(shared)
             } catch (e: JellyfinException) {
@@ -103,7 +114,7 @@ class LyricsUploadViewModel @Inject constructor(
                 rows.none { it.isPending || it.outcome == LyricsUploadOutcome.CONFLICT } ->
                     _state.update { it?.copy(step = LyricsUploadStep.DONE) }
                 // The user just asked for this very song
-                rows.size == 1 && rows.single().isPending -> send()
+                rows.size == 1 && rows.single().isPending -> start()
             }
         }
     }
@@ -115,13 +126,31 @@ class LyricsUploadViewModel @Inject constructor(
     fun setReplaceAll(mustReplace: Boolean) = updateRows { it.copy(mustReplace = mustReplace) }
 
     fun start() {
-        if (_state.value?.step != LyricsUploadStep.REVIEW) return
-        job = viewModelScope.launch { send() }
+        val current = _state.value ?: return
+        if (current.step != LyricsUploadStep.REVIEW) return
+        val pending = current.rows.filter { it.isPending }
+        _state.update { it?.copy(step = LyricsUploadStep.UPLOADING, isHidden = true) }
+        taskId = queue.start(
+            kind = TaskKind.LYRICS_UPLOAD,
+            title = pending.singleOrNull()?.track?.title ?: strings.plural(R.plurals.songs, pending.size),
+            open = ::show
+        ) {
+            send { done -> show(strings.get(R.string.task_of, done, pending.size), done.toFloat() / pending.size) }
+            val end = _state.value
+            end?.error?.let { throw TaskFailure(it) }
+            val uploaded = end?.rows.orEmpty().count { it.outcome == LyricsUploadOutcome.UPLOADED }
+            strings.get(R.string.upload_finished, uploaded, pending.size)
+        }
     }
+
+    fun hide() = _state.update { it?.copy(isHidden = true) }
+
+    fun show() = _state.update { it?.copy(isHidden = false) }
 
     /** While uploading, the song that is on its way is finished first. */
     fun dismiss() {
         job?.cancel()
+        queue.cancel(taskId)
         _state.value = null
     }
 
@@ -143,15 +172,15 @@ class LyricsUploadViewModel @Inject constructor(
         }
     }
 
-    private suspend fun send() = coroutineScope {
+    private suspend fun send(onProgress: (Int) -> Unit) = coroutineScope {
         val rows = _state.value?.rows ?: return@coroutineScope
         val pending = rows.filter { it.isPending }
         updateRows { row ->
             if (row.outcome == LyricsUploadOutcome.CONFLICT && !row.mustReplace) row.copy(outcome = LyricsUploadOutcome.KEPT) else row
         }
-        _state.update { it?.copy(step = LyricsUploadStep.UPLOADING) }
         var stop: String? = null
-        for (row in pending) {
+        for ((index, row) in pending.withIndex()) {
+            onProgress(index)
             ensureActive()
             if (stop != null) {
                 setOutcome(row.key, LyricsUploadOutcome.NOT_SENT)
@@ -176,7 +205,7 @@ class LyricsUploadViewModel @Inject constructor(
 
     /** So that the app stops offering it. */
     private fun refreshPermissions() {
-        viewModelScope.launch {
+        scope.launch {
             try {
                 jellyfinRepository.refresh()
             } catch (_: JellyfinException) {

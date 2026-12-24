@@ -15,11 +15,15 @@ import com.xpidermetal.app.data.jellyfin.JellyfinLyricsRepository
 import com.xpidermetal.app.core.util.MetalQueryNormalizer
 import com.xpidermetal.app.data.lyrics.AlbumLyricsSelector
 import com.xpidermetal.app.data.lyrics.AlbumTrackDownloadStatus
+import com.xpidermetal.app.data.lyrics.LyricsDownload
+import com.xpidermetal.app.data.lyrics.LyricsDownloads
 import com.xpidermetal.app.data.lyrics.LyricsRepository
+import com.xpidermetal.app.data.upload.describeUploadFailure
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +31,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -56,12 +63,15 @@ data class AlbumDownloadUiState(
     val upgradePlainOnly: Boolean = true,
     val isRunning: Boolean = false,
     val hasStarted: Boolean = false,
-    val statuses: List<AlbumTrackDownloadStatus> = emptyList()
+    val statuses: List<AlbumTrackDownloadStatus> = emptyList(),
+    /** Null while it is only being prepared. */
+    val download: LyricsDownload? = null
 )
 
 @HiltViewModel
 class LyricsSearchViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
+    val downloads: LyricsDownloads,
     private val libraryRepository: LibraryRepository,
     private val jellyfinLyricsRepository: JellyfinLyricsRepository,
     private val strings: AppStrings,
@@ -72,8 +82,25 @@ class LyricsSearchViewModel @Inject constructor(
     private val _searchState = MutableStateFlow(LyricsSearchUiState())
     val searchState: StateFlow<LyricsSearchUiState> = _searchState.asStateFlow()
 
-    private val _albumState = MutableStateFlow<AlbumDownloadUiState?>(null)
-    val albumState: StateFlow<AlbumDownloadUiState?> = _albumState.asStateFlow()
+    private val newAlbum = MutableStateFlow<AlbumDownloadUiState?>(null)
+
+    /** The one that is being prepared, or else the one that was opened from the list of tasks. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val albumState: StateFlow<AlbumDownloadUiState?> = combine(
+        newAlbum,
+        downloads.shown.flatMapLatest { download ->
+            if (download == null) flowOf(null) else downloads.isRunning(download).map { isRunning ->
+                AlbumDownloadUiState(
+                    albumName = download.name,
+                    tracks = download.statuses.map { it.track },
+                    isRunning = isRunning,
+                    hasStarted = true,
+                    statuses = download.statuses,
+                    download = download
+                )
+            }
+        }
+    ) { prepared, shown -> prepared ?: shown }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val scraperSites: StateFlow<List<ScraperSiteConfig>> = settingsRepository.lyricsSettings
         .map { it.scraperSites }
@@ -92,7 +119,6 @@ class LyricsSearchViewModel @Inject constructor(
 
     private var searchJob: Job? = null
     private var saveJob: Job? = null
-    private var albumJob: Job? = null
 
     fun loadTrackById(trackId: Long) {
         viewModelScope.launch {
@@ -204,35 +230,37 @@ class LyricsSearchViewModel @Inject constructor(
     // ---- Per-album download flow ----
 
     fun openAlbumDownload(albumName: String, tracks: List<Track>) {
-        albumJob?.cancel()
-        _albumState.value = AlbumDownloadUiState(
-            albumName = albumName,
-            tracks = tracks
-        )
+        newAlbum.value = AlbumDownloadUiState(albumName = albumName, tracks = tracks)
     }
 
     fun updateAlbumUpgradePlain(upgrade: Boolean) {
-        _albumState.update { it?.copy(upgradePlainOnly = upgrade) }
+        newAlbum.update { it?.copy(upgradePlainOnly = upgrade) }
     }
 
     fun startAlbumDownload() {
-        val st = _albumState.value ?: return
-        if (st.isRunning) return
-        albumJob?.cancel()
-        albumJob = viewModelScope.launch {
-            _albumState.update { it?.copy(isRunning = true, hasStarted = true) }
-            lyricsRepository.downloadForAlbum(
-                tracks = st.tracks,
-                upgradePlainOnly = st.upgradePlainOnly
-            ) { statuses ->
-                _albumState.update { it?.copy(statuses = statuses) }
-            }
-            _albumState.update { it?.copy(isRunning = false) }
-        }
+        val album = newAlbum.value ?: return
+        newAlbum.value = null
+        downloads.start(album.albumName, album.tracks, album.upgradePlainOnly)
     }
 
+    /** The one that is under way goes on. */
     fun dismissAlbumDownload() {
-        albumJob?.cancel()
-        _albumState.value = null
+        newAlbum.value = null
+        downloads.close()
+    }
+
+    // ---- One song, without waiting for it ----
+
+    fun download(track: Track) = downloads.start(track.title, listOf(track))
+
+    /** Whether nothing would be lost by leaving the search to the background. */
+    fun canDownloadInBackground(state: LyricsSearchUiState): Boolean {
+        val track = state.track ?: return false
+        return !track.isRemote && !track.lyricsStatus.isSynced && state.titleQuery == track.title && state.artistQuery == track.artist
+    }
+
+    fun continueInBackground() {
+        cancelSearch()
+        _searchState.value.track?.let(::download)
     }
 }

@@ -53,6 +53,8 @@ data class TagEditorUiState(
     val search: CoverSearch? = null,
     /** What is happening, which can't be interrupted. */
     val working: String? = null,
+    /** It takes a while, and doesn't need this screen. */
+    val isSavingAlbum: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false
 ) {
@@ -148,7 +150,7 @@ class TagEditorViewModel @Inject constructor(
                 return@launch
             }
             val result = tagRepository.save(tracks, emptyMap(), image) { done ->
-                _uiState.update { it.copy(working = strings.get(R.string.cover_saving, done + 1, tracks.size)) }
+                _uiState.update { it.copy(isSavingAlbum = tracks.size > 1, working = strings.get(R.string.cover_saving, done + 1, tracks.size)) }
             }
             finish(result.errors, strings.plural(R.plurals.cover_saved, result.saved))
         }
@@ -157,7 +159,7 @@ class TagEditorViewModel @Inject constructor(
     private suspend fun finish(errors: List<String>, success: String) {
         load()
         _uiState.update {
-            it.copy(working = null, isError = errors.isNotEmpty(), message = if (errors.isEmpty()) success else errors.joinToString("\n"))
+            it.copy(working = null, isSavingAlbum = false, isError = errors.isNotEmpty(), message = if (errors.isEmpty()) success else errors.joinToString("\n"))
         }
     }
 

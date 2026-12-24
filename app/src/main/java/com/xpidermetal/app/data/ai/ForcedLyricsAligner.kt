@@ -11,7 +11,18 @@ data class TimedWord(
     val text: String,
     val startMs: Long,
     val endMs: Long
-)
+) {
+    companion object {
+        /** The words of a text of which only the whole time is known. */
+        fun spread(text: String, startMs: Long, endMs: Long): List<TimedWord> {
+            val words = text.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val step = (endMs - startMs).toDouble() / words.size.coerceAtLeast(1)
+            return words.mapIndexed { index, word ->
+                TimedWord(word, startMs + (index * step).toLong(), startMs + ((index + 1) * step).toLong())
+            }
+        }
+    }
+}
 
 data class VocalRegion(
     val startMs: Long,

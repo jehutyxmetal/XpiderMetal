@@ -58,6 +58,7 @@ fun TrackRow(
     onAddToQueue: () -> Unit,
     onAddToPlaylist: (() -> Unit)? = null,
     onSearchLyrics: (() -> Unit)? = null,
+    onDownloadLyrics: (() -> Unit)? = null,
     onEditLyrics: (() -> Unit)? = null,
     onEditTags: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
@@ -162,6 +163,15 @@ fun TrackRow(
                         onClick = {
                             menuExpanded = false
                             onSearchLyrics()
+                        }
+                    )
+                }
+                if (onDownloadLyrics != null && !track.isRemote && !track.lyricsStatus.isSynced) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.lyrics_download)) },
+                        onClick = {
+                            menuExpanded = false
+                            onDownloadLyrics()
                         }
                     )
                 }

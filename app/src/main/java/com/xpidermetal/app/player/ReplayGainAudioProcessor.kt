@@ -39,6 +39,10 @@ class ReplayGainAudioProcessor : BaseAudioProcessor() {
         linearGain = if (abs(db) < 0.05f) 1.0f else ReplayGainMath.dbToLinear(db)
     }
 
+    fun copyGainOf(other: ReplayGainAudioProcessor) {
+        linearGain = other.linearGain
+    }
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         return when (inputAudioFormat.encoding) {
             C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT -> inputAudioFormat

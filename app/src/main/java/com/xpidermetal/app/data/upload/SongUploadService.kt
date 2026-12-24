@@ -48,16 +48,15 @@ class SongUploadService : LifecycleService() {
                     if (state?.step == SongUploadStep.UPLOADING) {
                         notifications.notify(RUNNING_ID, running(state))
                     } else {
-                        finish(state)
+                        finish()
                     }
                 }
         }
         return START_NOT_STICKY
     }
 
-    private fun finish(state: SongUploadState?) {
+    private fun finish() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        if (state != null && state.isHidden) notifications.notify(DONE_ID, done(state))
         stopSelf()
     }
 
@@ -82,10 +81,6 @@ class SongUploadService : LifecycleService() {
         )
         .build()
 
-    private fun done(state: SongUploadState): Notification = base(
-        strings.get(R.string.upload_finished, finished(state), state.chosen.size)
-    ).setContentText(state.error).setAutoCancel(true).build()
-
     private fun base(title: String) = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(android.R.drawable.stat_sys_upload)
         .setContentTitle(title)
@@ -103,6 +98,5 @@ class SongUploadService : LifecycleService() {
         private const val ACTION_STOP = "com.xpidermetal.app.STOP_UPLOAD"
         private const val CHANNEL = "uploads"
         private const val RUNNING_ID = 41
-        private const val DONE_ID = 42
     }
 }

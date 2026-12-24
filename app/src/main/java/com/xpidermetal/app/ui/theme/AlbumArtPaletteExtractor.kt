@@ -12,6 +12,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 data class DynamicArtColors(
     val primary: Color,
@@ -53,6 +54,11 @@ object AlbumArtPaletteExtractor {
         return (listOfNotNull(first) + palette.swatches.sortedByDescending { it.population }.map { it.rgb }).distinct().map(::Color)
             .also { if (artworkUri != null) lastColors.put(artworkUri, it) }
     }
+
+    /** The colors that cover the most, as they are written in the web: "#1A2B3C". */
+    suspend fun mainColors(context: Context, artworkUri: String?): List<String> =
+        paletteOf(context, artworkUri)?.swatches.orEmpty().sortedByDescending { it.population }.take(5)
+            .map { String.format(Locale.US, "#%06X", it.rgb and 0xFFFFFF) }
 
     /** What [extractDark] found the last time, to have something to show at once. */
     fun lastDarkOf(artworkUri: String?): Color = artworkUri?.let(lastDark::get) ?: noDark

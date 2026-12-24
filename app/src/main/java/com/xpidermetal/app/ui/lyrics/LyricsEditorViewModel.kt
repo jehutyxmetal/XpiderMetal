@@ -12,7 +12,7 @@ import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.LrcParser
 import com.xpidermetal.app.core.util.LyricsCues
 import com.xpidermetal.app.core.util.LyricsText
-import com.xpidermetal.app.data.ai.AiLyricsSyncService
+import com.xpidermetal.app.data.ai.AiLyricsSyncs
 import com.xpidermetal.app.data.lyrics.LyricsRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
@@ -21,7 +21,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,7 +70,7 @@ data class LyricsEditorUiState(
 class LyricsEditorViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val lyricsRepository: LyricsRepository,
-    private val aiLyricsSyncService: AiLyricsSyncService,
+    private val aiSyncs: AiLyricsSyncs,
     settingsRepository: AppSettingsRepository,
     val playerController: PlayerController,
     private val saver: LyricsSaver,
@@ -92,6 +91,7 @@ class LyricsEditorViewModel @Inject constructor(
     val saved: Flow<String> = _saved.receiveAsFlow()
 
     private var aiSyncJob: Job? = null
+    private var aiSync: AiLyricsSyncs.Sync? = null
     private var saveJob: Job? = null
 
     private val undoStack = ArrayDeque<Pair<List<LrcLine>, Int>>()
@@ -355,13 +355,15 @@ class LyricsEditorViewModel @Inject constructor(
             it.copy(isAiSyncing = true, aiEngine = engine, statusMessage = null, isTimingShown = false)
         }
         aiSyncJob = viewModelScope.launch {
-            val result = aiLyricsSyncService.autoSync(
-                track = track,
-                knownPlainLyrics = LrcParser.serialize(current.lines, synced = false),
-                overrideEngine = engine
-            )
-            // It returns a failure instead of throwing when it is cancelled
-            ensureActive()
+            val sync = aiSyncs.start(track, LrcParser.serialize(current.lines, synced = false), engine)
+            aiSync = sync
+            // Null if it was stopped from the list of tasks
+            val result = sync.await()
+            aiSync = null
+            if (result == null) {
+                _state.update { it.copy(isAiSyncing = false) }
+                return@launch
+            }
             result.onSuccess { synced ->
                 change(synced.lines, cursor = 0)
                 _state.update {
@@ -369,7 +371,10 @@ class LyricsEditorViewModel @Inject constructor(
                         isAiSyncing = false,
                         mode = LyricsEditorMode.LINES,
                         shiftMs = 0L,
-                        statusMessage = strings.get(R.string.editor_ai_done)
+                        statusMessage = listOfNotNull(
+                            strings.get(R.string.editor_ai_done),
+                            synced.usage?.let { used -> strings.get(R.string.gemini_tokens_used, used.total, used.input, used.output) }
+                        ).joinToString("\n")
                     )
                 }
             }.onFailure { error ->
@@ -380,8 +385,24 @@ class LyricsEditorViewModel @Inject constructor(
         }
     }
 
+    /** The song will have the times when they are ready. False if they already are, and only have to be saved. */
+    fun leaveAiSyncInBackground(): Boolean {
+        if (aiSync?.saveWhenReady() != true) return false
+        aiSync = null
+        aiSyncJob?.cancel()
+        _state.update { it.copy(isAiSyncing = false) }
+        return true
+    }
+
+    override fun onCleared() {
+        // Nobody is left to receive it
+        aiSync?.stop()
+    }
+
     fun cancelAiSync() {
         aiSyncJob?.cancel()
+        aiSync?.stop()
+        aiSync = null
         _state.update { it.copy(isAiSyncing = false) }
     }
 

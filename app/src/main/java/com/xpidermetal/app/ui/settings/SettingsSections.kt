@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.BuildConfig
 import com.xpidermetal.app.R
-import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.LyricsSaveTarget
 import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.CustomThemePalette
@@ -463,81 +462,6 @@ private fun LyricsSitesSettings(viewModel: SettingsViewModel) {
             }
         )
     }
-}
-
-@Composable
-internal fun AiSyncSettingsContent(viewModel: SettingsViewModel) {
-    val aiSettings by viewModel.aiSyncSettings.collectAsStateWithLifecycle()
-
-    GroupLabel(stringResource(R.string.settings_default_engine))
-    AiSyncEngine.entries.forEach { engine ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { viewModel.setAiSyncEngine(engine) }
-                .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RadioButton(
-                selected = aiSettings.preferredEngine == engine,
-                onClick = { viewModel.setAiSyncEngine(engine) }
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(engine.nameRes), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(engine.subtitleRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            stringResource(R.string.settings_enhanced),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f)
-        )
-        Switch(
-            checked = aiSettings.generateEnhancedWordTimings,
-            onCheckedChange = viewModel::setAiEnhancedWords
-        )
-    }
-
-    GroupLabel("Gemini")
-    SecretTextField(
-        value = aiSettings.geminiApiKey,
-        onValueChange = viewModel::setGeminiApiKey,
-        label = stringResource(R.string.settings_gemini_key)
-    )
-    SettingTextField(
-        value = aiSettings.geminiModel,
-        onValueChange = viewModel::setGeminiModel,
-        label = stringResource(R.string.settings_gemini_model)
-    )
-    GroupLabel("OpenAI")
-    SecretTextField(
-        value = aiSettings.openAiApiKey,
-        onValueChange = viewModel::setOpenAiApiKey,
-        label = stringResource(R.string.settings_openai_key)
-    )
-    GroupLabel("WhisperX")
-    SettingTextField(
-        value = aiSettings.whisperXServerUrl,
-        onValueChange = viewModel::setWhisperXServerUrl,
-        label = stringResource(R.string.settings_whisperx_url)
-    )
-    SecretTextField(
-        value = aiSettings.whisperXAuthToken,
-        onValueChange = viewModel::setWhisperXAuthToken,
-        label = stringResource(R.string.settings_whisperx_token)
-    )
 }
 
 @Composable

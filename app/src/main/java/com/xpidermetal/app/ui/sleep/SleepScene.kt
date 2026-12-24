@@ -41,9 +41,16 @@ internal object NightColors {
     val textSecondary = Color(0xFFB4BDD8)
 }
 
-private val Fur = Color(0xFFC98F56)
-private val FurDark = Color(0xFF87552F)
-private val FurLight = Color(0xFFF0D9B8)
+private val CatBlack = Color(0xFF0B0B10)
+private val CatRim = Color(0xFF5A648A)
+private val CatEye = Color(0xFFD9C873)
+private val CatPink = Color(0xFFB9788A)
+private val CatWhisker = Color(0xFF9AA3C0)
+private val Wool = Color(0xFFF3EFE6)
+private val WoolShade = Color(0xFFBDB9C4)
+private val LambSkin = Color(0xFFE6CDB8)
+private val LambSkinDark = Color(0xFFC7A58E)
+private val LambPink = Color(0xFFD98F95)
 private val PandaWhite = Color(0xFFE9ECF2)
 private val PandaBlack = Color(0xFF262A38)
 private val Ink = Color(0xFF1B1720)
@@ -51,13 +58,13 @@ private val Ink = Color(0xFF1B1720)
 private const val LOOP_MS = 24_000
 private const val TAU = (2 * PI).toFloat()
 
-/** Width of the two animals together, in their own drawing units. */
-private const val PAIR_WIDTH = 350f
+/** Width of the three animals together, in their own drawing units. */
+private const val GROUP_WIDTH = 490f
 
 private class Star(val x: Float, val y: Float, val radius: Float, val cycles: Int, val phase: Float)
 
 /**
- * A dog and a panda asleep under the moon, which crosses the sky as the timer runs out.
+ * A black cat, a lamb and a panda asleep under the moon, which crosses the sky as the timer runs out.
  * @param progress from 0, just started, to 1, about to end
  * @param wide puts the animals on the left half, leaving the other one free
  */
@@ -99,16 +106,18 @@ internal fun SleepScene(progress: () -> Float, wide: Boolean, modifier: Modifier
         drawHills(groundY)
 
         val room = if (wide) size.width / 2 else size.width
-        val unit = min(room * 0.9f / PAIR_WIDTH, size.height * 0.45f / 150f)
+        val unit = min(room * 0.96f / GROUP_WIDTH, size.height * 0.45f / 150f)
         withTransform({
             translate(room / 2, groundY + 10f * unit)
             scale(unit, unit, Offset.Zero)
         }) {
             // Out of step with each other, as two real sleepers would be
-            drawPanda(breath = wave(clock * 5 + 0.4f))
-            drawDog(breath = wave(clock * 6), tail = wave(clock * 3))
-            drawSnore(clock, origin = Offset(-62f, -84f), drift = -1f, offset = 0f)
-            drawSnore(clock, origin = Offset(74f, -100f), drift = 1f, offset = 0.17f)
+            withTransform({ translate(66f, 0f) }) { drawPanda(breath = wave(clock * 5 + 0.4f)) }
+            drawCat(breath = wave(clock * 6), tail = wave(clock * 3))
+            withTransform({ translate(-8f, 6f) }) { drawLamb(breath = wave(clock * 7 + 0.7f)) }
+            drawSnore(clock, origin = Offset(-150f, -92f), drift = -1f, offset = 0f)
+            drawSnore(clock, origin = Offset(-14f, -84f), drift = -0.4f, offset = 0.08f)
+            drawSnore(clock, origin = Offset(140f, -100f), drift = 1f, offset = 0.17f)
         }
     }
 }
@@ -196,66 +205,138 @@ private fun DrawScope.drawHills(groundY: Float) {
 
 // The animals lie on y = 0, side by side around x = 0, and "up" is negative.
 
-private fun DrawScope.drawDog(breath: Float, tail: Float) {
-    drawOval(Color.Black, Offset(-172f, -7f), Size(170f, 14f), alpha = 0.3f)
-
-    rotate(degrees = -4f + 8f * tail, pivot = Offset(-150f, -14f)) {
-        val curl = Path().apply {
-            moveTo(-148f, -14f)
-            cubicTo(-176f, -10f, -180f, -36f, -164f, -46f)
-        }
-        drawPath(curl, FurDark, style = Stroke(width = 13f, cap = StrokeCap.Round))
-    }
+/** Black on a dark night: the edge that the moon lights is what tells it apart. */
+private fun DrawScope.drawCat(breath: Float, tail: Float) {
+    drawOval(Color.Black, Offset(-246f, -7f), Size(168f, 14f), alpha = 0.3f)
+    val rim = Stroke(width = 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
     scale(scaleX = 1f, scaleY = 1f + 0.05f * breath, pivot = Offset.Zero) {
         val body = Path().apply {
-            moveTo(-150f, 0f)
-            cubicTo(-172f, -34f, -148f, -84f, -102f, -84f)
-            cubicTo(-58f, -84f, -26f, -52f, -22f, 0f)
+            moveTo(-236f, 0f)
+            cubicTo(-250f, -40f, -222f, -76f, -176f, -76f)
+            cubicTo(-132f, -76f, -104f, -46f, -100f, 0f)
             close()
         }
-        drawPath(body, Fur)
+        drawPath(body, CatBlack)
+        drawPath(body, CatRim, style = rim)
         val haunch = Path().apply {
-            moveTo(-150f, 0f)
-            cubicTo(-160f, -44f, -108f, -52f, -98f, 0f)
-            close()
+            moveTo(-214f, -4f)
+            cubicTo(-218f, -44f, -172f, -50f, -166f, -10f)
         }
-        drawPath(haunch, FurDark, alpha = 0.35f)
+        drawPath(haunch, CatRim, alpha = 0.6f, style = rim)
     }
-    drawRoundRect(Fur, Offset(-140f, -13f), Size(40f, 13f), CornerRadius(6.5f))
 
     withTransform({ translate(0f, -2.5f * breath) }) {
-        rotate(degrees = 5f, pivot = Offset(-46f, -10f)) {
-            drawOval(Fur, Offset(-86f, -72f), Size(80f, 64f))
-            // A patch over one eye
-            drawOval(FurDark, Offset(-41f, -58f), Size(27f, 28f), alpha = 0.55f)
-            // The blaze and the muzzle
-            drawOval(FurLight, Offset(-52f, -71f), Size(12f, 40f))
-            drawOval(FurLight, Offset(-67f, -41f), Size(42f, 31f))
-            drawEar(left = true)
-            drawEar(left = false)
-            drawClosedEye(Offset(-64f, -43f), Ink)
-            drawClosedEye(Offset(-28f, -43f), Ink)
-            drawOval(Ink, Offset(-53.5f, -40f), Size(15f, 10f))
-            drawMouth(Offset(-46f, -30f))
+        rotate(degrees = -4f, pivot = Offset(-120f, -10f)) {
+            drawCatEar(left = true)
+            drawCatEar(left = false)
+            drawOval(CatBlack, Offset(-157f, -66f), Size(74f, 58f))
+            drawOval(CatRim, Offset(-157f, -66f), Size(74f, 58f), style = rim)
+            // The foreheads of both ears go under the head, without its edge
+            drawOval(CatBlack, Offset(-155f, -64f), Size(70f, 54f))
+            drawClosedEye(Offset(-136f, -39f), CatEye)
+            drawClosedEye(Offset(-104f, -39f), CatEye)
+            val nose = Path().apply {
+                moveTo(-124f, -31f)
+                lineTo(-116f, -31f)
+                lineTo(-120f, -26f)
+                close()
+            }
+            drawPath(nose, CatPink)
+            drawMouth(Offset(-120f, -27f), CatRim)
+            listOf(-1f, 1f).forEach { side ->
+                listOf(-5f, 1f, 7f).forEach { slope ->
+                    drawLine(
+                        color = CatWhisker,
+                        start = Offset(-120f + side * 17f, -26f + slope * 0.4f),
+                        end = Offset(-120f + side * 45f, -27f + slope * 1.4f),
+                        strokeWidth = 1.2f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
         }
     }
-    drawRoundRect(FurLight, Offset(-80f, -12f), Size(32f, 13f), CornerRadius(6.5f))
-    drawRoundRect(FurLight, Offset(-44f, -12f), Size(32f, 13f), CornerRadius(6.5f))
+
+    // Around the body, with only its tip moving
+    val tip = -10f * tail
+    val curl = Path().apply {
+        moveTo(-232f, -8f)
+        cubicTo(-226f, -3f, -196f, -5f, -176f, -7f)
+        cubicTo(-164f, -8f, -156f, -9f, -150f, -14f + tip)
+    }
+    drawPath(curl, CatRim, style = Stroke(width = 16f, cap = StrokeCap.Round))
+    drawPath(curl, CatBlack, style = Stroke(width = 11.5f, cap = StrokeCap.Round))
 }
 
-private fun DrawScope.drawEar(left: Boolean) {
-    scale(scaleX = if (left) 1f else -1f, scaleY = 1f, pivot = Offset(-46f, 0f)) {
+private fun DrawScope.drawCatEar(left: Boolean) {
+    scale(scaleX = if (left) 1f else -1f, scaleY = 1f, pivot = Offset(-120f, 0f)) {
         val ear = Path().apply {
-            moveTo(-70f, -68f)
-            cubicTo(-92f, -72f, -100f, -40f, -94f, -20f)
-            cubicTo(-88f, -10f, -76f, -20f, -76f, -34f)
-            cubicTo(-76f, -46f, -70f, -54f, -62f, -66f)
+            moveTo(-155f, -44f)
+            lineTo(-153f, -84f)
+            quadraticTo(-151f, -88f, -147f, -85f)
+            lineTo(-124f, -62f)
             close()
         }
-        drawPath(ear, FurDark)
+        drawPath(ear, CatBlack)
+        drawPath(ear, CatRim, style = Stroke(width = 2.4f, join = StrokeJoin.Round))
+        val inside = Path().apply {
+            moveTo(-149f, -60f)
+            lineTo(-148f, -76f)
+            lineTo(-137f, -64f)
+            close()
+        }
+        drawPath(inside, CatPink, alpha = 0.55f)
     }
 }
+
+/** The small one, between the other two. */
+private fun DrawScope.drawLamb(breath: Float) {
+    drawOval(Color.Black, Offset(-66f, -6f), Size(132f, 12f), alpha = 0.3f)
+
+    scale(scaleX = 1f, scaleY = 1f + 0.05f * breath, pivot = Offset.Zero) {
+        // Curls all around, darker below the light of the moon
+        LambCurls.forEach { (x, y, radius) -> drawCircle(WoolShade, radius, Offset(x, y)) }
+        LambCurls.forEach { (x, y, radius) -> drawCircle(Wool, radius - 2.5f, Offset(x + 0.5f, y - 2.5f)) }
+        drawOval(Wool, Offset(-44f, -56f), Size(88f, 48f))
+        listOf(Offset(26f, -44f), Offset(40f, -26f), Offset(18f, -24f)).forEach { center ->
+            drawArc(
+                color = WoolShade,
+                startAngle = 200f,
+                sweepAngle = 230f,
+                useCenter = false,
+                topLeft = center - Offset(6f, 6f),
+                size = Size(12f, 12f),
+                style = Stroke(width = 2f, cap = StrokeCap.Round)
+            )
+        }
+    }
+
+    withTransform({ translate(0f, -2f * breath) }) {
+        rotate(degrees = 6f, pivot = Offset(-14f, -10f)) {
+            listOf(-1f, 1f).forEach { side ->
+                rotate(degrees = side * -24f, pivot = Offset(-14f + side * 17f, -34f)) {
+                    drawOval(LambSkinDark, Offset(-14f + side * 27f - 13f, -39f), Size(26f, 13f))
+                    drawOval(LambPink, Offset(-14f + side * 27f - 8f, -36f), Size(16f, 7f))
+                }
+            }
+            drawOval(LambSkin, Offset(-35f, -48f), Size(42f, 44f))
+            listOf(Offset(-27f, -46f), Offset(-14f, -51f), Offset(-1f, -46f)).forEach { drawCircle(Wool, 9.5f, it) }
+            drawClosedEye(Offset(-24f, -28f), Ink)
+            drawClosedEye(Offset(-4f, -28f), Ink)
+            drawOval(LambPink, Offset(-18.5f, -20f), Size(9f, 6f))
+            drawMouth(Offset(-14f, -15f), Ink)
+        }
+    }
+    drawRoundRect(LambSkinDark, Offset(-40f, -9f), Size(24f, 10f), CornerRadius(5f))
+    drawRoundRect(LambSkinDark, Offset(-10f, -9f), Size(24f, 10f), CornerRadius(5f))
+}
+
+/** Where each one is and its size. */
+private val LambCurls = listOf(
+    Triple(-46f, -18f, 17f), Triple(-46f, -38f, 16f), Triple(-32f, -54f, 16f), Triple(-12f, -62f, 16f), Triple(10f, -63f, 16f),
+    Triple(30f, -55f, 16f), Triple(45f, -40f, 16f), Triple(50f, -20f, 17f)
+)
 
 private fun DrawScope.drawPanda(breath: Float) {
     drawOval(Color.Black, Offset(2f, -7f), Size(170f, 14f), alpha = 0.3f)
@@ -301,7 +382,7 @@ private fun DrawScope.drawPanda(breath: Float) {
             drawClosedEye(Offset(32f, -46f), PandaWhite)
             drawClosedEye(Offset(68f, -46f), PandaWhite)
             drawOval(Ink, Offset(43.5f, -36f), Size(13f, 8.5f))
-            drawMouth(Offset(50f, -27.5f))
+            drawMouth(Offset(50f, -27.5f), Ink)
         }
     }
     drawRoundRect(Color(0xFF343A4E), Offset(14f, -14f), Size(36f, 15f), CornerRadius(7.5f))
@@ -320,13 +401,13 @@ private fun DrawScope.drawClosedEye(center: Offset, color: Color) {
     )
 }
 
-private fun DrawScope.drawMouth(top: Offset) {
+private fun DrawScope.drawMouth(top: Offset, color: Color) {
     val mouth = Path().apply {
         moveTo(top.x - 8f, top.y + 4f)
         quadraticTo(top.x - 3f, top.y + 9f, top.x, top.y + 3f)
         quadraticTo(top.x + 3f, top.y + 9f, top.x + 8f, top.y + 4f)
     }
-    drawPath(mouth, Ink, style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(mouth, color, style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** Three Zs that rise, grow and fade. */

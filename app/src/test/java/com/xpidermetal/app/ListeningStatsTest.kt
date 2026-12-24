@@ -23,7 +23,7 @@ class ListeningStatsTest {
 
     @Test
     fun aSongCountsOnceAfterHalfOfItOrThirtySeconds() {
-        val counter = PlayCounter()
+        val counter = PlayCounter(PlayCounter.ENOUGH_MS)
         repeat(29) { assertFalse(counter.listen(1_000, 300_000)) }
         assertTrue(counter.listen(1_000, 300_000))
         assertFalse(counter.listen(60_000, 300_000))
@@ -36,6 +36,19 @@ class ListeningStatsTest {
         counter.reset()
         assertFalse(counter.listen(29_000, -1))
         assertTrue(counter.listen(1_000, -1))
+    }
+
+    @Test
+    fun theHistoryNeedsHalfOfTheSong() {
+        val counter = PlayCounter()
+        repeat(149) { assertFalse(counter.listen(1_000, 300_000)) }
+        assertTrue(counter.listen(1_000, 300_000))
+        assertFalse(counter.listen(150_000, 300_000))
+
+        // Without a length there is no half
+        counter.reset()
+        assertFalse(counter.listen(600_000, -1))
+        assertTrue(counter.listen(1_000, 300_000))
     }
 
     @Test

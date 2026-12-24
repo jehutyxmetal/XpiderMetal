@@ -1,6 +1,7 @@
 package com.xpidermetal.app
 
 import com.xpidermetal.app.player.SleepTimerManager
+import com.xpidermetal.app.player.SleepTimerState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -17,12 +18,13 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SleepTimerManagerTest {
+    private val main = UnconfinedTestDispatcher()
     private var pauses = 0
     private lateinit var timer: SleepTimerManager
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(main)
         timer = SleepTimerManager().apply { setPauseCallback { pauses++ } }
     }
 
@@ -94,5 +96,63 @@ class SleepTimerManagerTest {
         timer.cancel()
         timer.restart()
         assertFalse(timer.state.value.isActive)
+    }
+
+    @Test
+    fun whenTheTimeIsOverTheSongGoesOnUntilItsEnd() {
+        val ends = mutableListOf<Boolean>()
+        timer.setListener(listenerOf(ends))
+        overWithin(finishesSong = true)
+        assertEquals(0, pauses)
+        assertTrue(timer.state.value.stopsAfterThisTrack)
+        assertEquals(1f, timer.state.value.progress)
+        assertTrue(timer.onStoppedAtTrackEnd())
+        assertFalse(timer.state.value.isActive)
+        assertEquals(listOf(true), ends)
+    }
+
+    @Test
+    fun whenTheTimeIsOverTheSongIsCut() {
+        overWithin(finishesSong = false)
+        assertEquals(1, pauses)
+        assertFalse(timer.state.value.isActive)
+    }
+
+    /** Otherwise it would wait for a song that nobody is listening to. */
+    @Test
+    fun withoutMusicThereIsNoSongToFinish() {
+        timer.setPauseCallback(isPlaying = { false }) { pauses++ }
+        overWithin(finishesSong = true)
+        assertEquals(1, pauses)
+        assertFalse(timer.state.value.isActive)
+    }
+
+    @Test
+    fun startingOverIsStillTheSameTime() {
+        val ends = mutableListOf<Boolean>()
+        var starts = 0
+        timer.setListener(listenerOf(ends) { starts++ })
+        timer.startTracks(2)
+        timer.restart()
+        timer.cancel()
+        timer.cancel()
+        assertEquals(1, starts)
+        assertEquals(listOf(false), ends)
+    }
+
+    private fun listenerOf(ends: MutableList<Boolean>, onStart: () -> Unit = {}) = object : SleepTimerManager.Listener {
+        override fun onSleepStarted(state: SleepTimerState) = onStart()
+        override fun onSleepEnded(isComplete: Boolean) {
+            ends += isComplete
+        }
+    }
+
+    private fun overWithin(finishesSong: Boolean) {
+        timer.clock = { main.scheduler.currentTime }
+        timer.startMinutes(1, finishesSong)
+        main.scheduler.advanceTimeBy(59_000)
+        assertEquals(0, pauses)
+        assertTrue(timer.state.value.remainingMs > 0L)
+        main.scheduler.advanceTimeBy(2_000)
     }
 }

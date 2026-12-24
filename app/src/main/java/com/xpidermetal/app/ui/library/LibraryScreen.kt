@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tune
@@ -52,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xpidermetal.app.R
+import com.xpidermetal.app.ui.equalizer.label
+import androidx.compose.material.icons.outlined.Equalizer
 import com.xpidermetal.app.ui.components.grouped
 import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
@@ -79,6 +83,7 @@ fun LibraryScreen(
     onRequestAudioPermission: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onSearchLyrics: (Long) -> Unit,
+    onDownloadLyrics: (Track) -> Unit,
     onEditLyrics: (Long) -> Unit,
     onEditTags: (Long) -> Unit,
     onRenameFiles: (List<Track>) -> Unit,
@@ -95,6 +100,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val historyDay by viewModel.historyDay.collectAsStateWithLifecycle()
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
 
     val playAndOpen = { tracks: List<Track>, index: Int ->
@@ -123,11 +129,17 @@ fun LibraryScreen(
     )
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var showShuffleMethods by remember { mutableStateOf(false) }
+    var equalizerGenre by rememberSaveable { mutableStateOf<String?>(null) }
+    val genreEqualizers by viewModel.genreEqualizers.collectAsStateWithLifecycle()
+    val shuffleMethod by viewModel.shuffleMethod.collectAsStateWithLifecycle()
     var trackPendingPlaylist by remember { mutableStateOf<Track?>(null) }
 
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(viewModel::addFolder)
     }
+
+    equalizerGenre?.let { GenreEqualizerSheet(it, viewModel, onDismiss = { equalizerGenre = null }) }
 
     if (!hasAudioPermission) {
         PermissionGate(
@@ -145,7 +157,7 @@ fun LibraryScreen(
             if (selectedIds.isNotEmpty()) {
                 val shown = if (activeDrill != null) state.drillDownTracks else when (state.selectedTab) {
                     LibraryTab.FAVORITES -> state.favorites
-                    LibraryTab.HISTORY -> state.recentHistory
+                    LibraryTab.HISTORY -> state.historyTracks
                     else -> state.tracks
                 }
                 // Without those that a filter hides
@@ -208,6 +220,7 @@ fun LibraryScreen(
                                 val isFavorite = state.favoriteArtists.any { it.name == activeDrill.artist.name }
                                 FavoriteButton(isFavorite) { viewModel.toggleFavorite(activeDrill.artist.copy(isFavorite = isFavorite)) }
                             }
+                            is LibraryDrillDown.GenreDetail -> GenreEqualizerButton { equalizerGenre = activeDrill.genre.name }
                             else -> Unit
                         }
                         if (tracks.isNotEmpty()) {
@@ -241,7 +254,7 @@ fun LibraryScreen(
                     summary = {
                         val shownTracks = when (state.selectedTab) {
                             LibraryTab.FAVORITES -> state.sectionTracks()
-                            LibraryTab.HISTORY -> state.recentHistory
+                            LibraryTab.HISTORY -> state.historyTracks
                             else -> state.tracks
                         }
                         CountSummary(
@@ -321,12 +334,23 @@ fun LibraryScreen(
             val isGrid = gridTab in state.gridTabs
             SectionActions(
                 isEnabled = if (activeDrill != null) state.drillDownTracks.isNotEmpty() else state.sectionSize > 0,
-                onPlay = { isShuffled -> viewModel.playSection(isShuffled, onOpenNowPlaying) }
+                onPlay = { isShuffled -> viewModel.playSection(isShuffled, onOpenNowPlaying) },
+                onChooseShuffle = { showShuffleMethods = true }
             ) {
                 val inServer = if (activeDrill is LibraryDrillDown.AlbumDetail) {
                     state.drillDownTracks.filter { it.isRemote && it.isStreamed }
                 } else {
                     emptyList()
+                }
+                if ((activeDrill is LibraryDrillDown.AlbumDetail || activeDrill is LibraryDrillDown.PlaylistDetail) &&
+                    state.drillDownTracks.size > 1
+                ) {
+                    IconButton(onClick = {
+                        viewModel.playMix(state.drillDownTracks)
+                        onOpenNowPlaying()
+                    }) {
+                        Icon(Icons.Outlined.GraphicEq, contentDescription = stringResource(R.string.mix_play_as_mix))
+                    }
                 }
                 if (inServer.isNotEmpty()) {
                     TextButton(onClick = { onDownloadSongs(inServer) }) {
@@ -335,7 +359,7 @@ fun LibraryScreen(
                         Text(stringResource(R.string.download_action).uppercase(), style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (activeDrill == null && state.selectedTab == LibraryTab.HISTORY && state.recentHistory.isNotEmpty()) {
+                if (activeDrill == null && state.selectedTab == LibraryTab.HISTORY && !historyDay?.daysWithSongs.isNullOrEmpty()) {
                     TextButton(onClick = viewModel::clearHistory) { Text(stringResource(R.string.clear_history)) }
                 }
                 if (activeDrill == null && state.selectedTab == LibraryTab.FOLDERS && state.folders.isNotEmpty()) {
@@ -370,6 +394,7 @@ fun LibraryScreen(
                     onAddToQueue = viewModel.playerController::addToQueue,
                     onAddToPlaylist = { trackPendingPlaylist = it },
                     onSearchLyrics = { onSearchLyrics(it.id) },
+                    onDownloadLyrics = onDownloadLyrics,
                     onEditLyrics = { onEditLyrics(it.id) },
                     onEditTags = { onEditTags(it.id) },
                     onDownloadSong = { onDownloadSongs(listOf(it)) },
@@ -415,13 +440,23 @@ fun LibraryScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { viewModel.openDrillDown(LibraryDrillDown.GenreDetail(genre)) }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(Icons.Outlined.Style, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(14.dp))
-                                Text(genre.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f)) {
+                                    Text(genre.name, style = MaterialTheme.typography.titleMedium)
+                                    genreEqualizers[genre.name]?.let {
+                                        Text(
+                                            text = stringResource(R.string.genre_eq_row, it.label()),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                                 Text(grouped(genre.trackCount), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                GenreEqualizerButton { equalizerGenre = genre.name }
                             }
                         }
                     }
@@ -465,10 +500,28 @@ fun LibraryScreen(
                         else -> artistList(state.favoriteArtists)
                     }
 
-                    LibraryTab.HISTORY -> trackList(state.recentHistory, null)
+                    LibraryTab.HISTORY -> {
+                        historyDay?.let { HistoryDayHeader(it, viewModel::showHistoryOf) }
+                        if (historyDay?.tracks?.isEmpty() == true) {
+                            EmptyMessage(R.string.history_empty_day)
+                        } else {
+                            trackList(state.historyTracks, null)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showShuffleMethods) {
+        ShuffleMethodSheet(
+            selected = shuffleMethod,
+            onChoose = { method ->
+                showShuffleMethods = false
+                viewModel.shuffleSection(method, onOpenNowPlaying)
+            },
+            onDismiss = { showShuffleMethods = false }
+        )
     }
 
     if (showCreatePlaylistDialog) {
@@ -532,6 +585,7 @@ private fun TrackListSection(
     onAddToQueue: (Track) -> Unit,
     onAddToPlaylist: (Track) -> Unit,
     onSearchLyrics: (Track) -> Unit,
+    onDownloadLyrics: (Track) -> Unit,
     onEditLyrics: (Track) -> Unit,
     onEditTags: (Track) -> Unit,
     onDownloadSong: (Track) -> Unit,
@@ -556,6 +610,7 @@ private fun TrackListSection(
                 onAddToQueue = { onAddToQueue(track) },
                 onAddToPlaylist = { onAddToPlaylist(track) },
                 onSearchLyrics = { onSearchLyrics(track) },
+                onDownloadLyrics = { onDownloadLyrics(track) },
                 onEditLyrics = { onEditLyrics(track) },
                 onEditTags = { onEditTags(track) },
                 onDownloadSong = { onDownloadSong(track) },
@@ -620,7 +675,7 @@ private val FavoriteKind.tab: LibraryTab
     }
 
 @Composable
-private fun SelectableChip(isSelected: Boolean, label: String, onClick: () -> Unit) {
+internal fun SelectableChip(isSelected: Boolean, label: String, onClick: () -> Unit) {
     FilterChip(
         selected = isSelected,
         onClick = onClick,
@@ -712,4 +767,15 @@ private fun CreatePlaylistDialog(
             }
         }
     )
+}
+
+@Composable
+private fun GenreEqualizerButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Outlined.Equalizer,
+            contentDescription = stringResource(R.string.genre_eq_title),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }

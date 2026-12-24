@@ -184,7 +184,14 @@ fun LyricsSearchScreen(
     LyricsUseDialogs(state, viewModel, onRequestAddSafFolder)
 
     if (state.isSearching) {
-        SearchingLyricsDialog(song = "${state.artistQuery} · ${state.titleQuery}", onCancel = viewModel::cancelSearch)
+        SearchingLyricsDialog(
+            song = "${state.artistQuery} · ${state.titleQuery}",
+            onBackground = {
+                viewModel.continueInBackground()
+                onBack()
+            }.takeIf { viewModel.canDownloadInBackground(state) },
+            onCancel = viewModel::cancelSearch
+        )
     }
 }
 

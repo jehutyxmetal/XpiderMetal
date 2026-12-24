@@ -19,7 +19,7 @@ import javax.inject.Singleton
 @Singleton
 class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClient) {
 
-    suspend fun find(artist: String, album: String, genre: String): BandLookup<MetalArchivesBand> {
+    suspend fun find(artist: String, album: String, genre: String, chosenId: String?): BandMatch<MetalArchivesBand> {
         val url = "$BASE_URL/search/ajax-band-search/".toHttpUrl().newBuilder()
             .addQueryParameter("field", "name")
             .addQueryParameter("query", MetalQueryNormalizer.cleanArtistName(artist))
@@ -28,19 +28,21 @@ class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClie
             .addQueryParameter("iDisplayLength", "200")
             .build()
             .toString()
-        val body = get(url) ?: return BandLookup.Failed
+        val body = get(url) ?: return BandMatch(BandLookup.Failed)
         val matches = runCatching { parseSearch(body) }.getOrNull()
             ?.filter { MetalQueryNormalizer.isSameArtistName(it.name, artist) }
-            ?: return BandLookup.Failed
-        if (matches.isEmpty()) return BandLookup.NotFound
+            ?: return BandMatch(BandLookup.Failed)
+        val options = matches.map { BandOption(it.id.toString(), it.name, "${it.country} · ${it.genre}", it.logoUrls.first()) }
+        if (matches.isEmpty() || chosenId == BandOption.NONE) return BandMatch(BandLookup.NotFound, options)
 
         // Many bands share a name: the right one released this album, or at least plays this genre
-        val chosen = matches.singleOrNull()
+        val chosen = matches.find { it.id.toString() == chosenId }
+            ?: matches.singleOrNull()
             ?: bandOfAlbum(artist, album)?.let { id -> matches.find { it.id == id } }
             ?: matches.find { genre.isNotBlank() && it.genre.equals(genre, ignoreCase = true) }
             ?: matches.find { genre.isNotBlank() && it.genre.contains(genre, ignoreCase = true) }
             ?: matches.first()
-        return load(chosen, matches - chosen)
+        return BandMatch(load(chosen), options)
     }
 
     private suspend fun bandOfAlbum(artist: String, album: String): Long? {
@@ -56,13 +58,10 @@ class MetalArchivesBandSource @Inject constructor(private val client: OkHttpClie
         return get(url)?.let { body -> runCatching { parseBandOfAlbum(body, artist, album) }.getOrNull() }
     }
 
-    suspend fun load(
-        ref: MetalArchivesRef,
-        sameName: List<MetalArchivesRef>
-    ): BandLookup<MetalArchivesBand> {
+    private suspend fun load(ref: MetalArchivesRef): BandLookup<MetalArchivesBand> {
         val html = get(ref.pageUrl) ?: return BandLookup.Failed
         val releases = get("$BASE_URL/band/discography/id/${ref.id}/tab/all")?.let(::parseReleases).orEmpty()
-        return BandLookup.Found(parseBand(html, ref, releases).copy(sameName = sameName))
+        return BandLookup.Found(parseBand(html, ref, releases))
     }
 
     /** The photo, the bands and the projects of someone, by the address of their page. Without the band [except]. */

@@ -18,7 +18,8 @@ import javax.inject.Singleton
 @Singleton
 class WikipediaBandSource @Inject constructor(private val client: OkHttpClient) {
 
-    suspend fun find(artist: String, album: String, language: String): BandLookup<WikipediaArticle> {
+    /** @param chosen the page that the user said, or [BandOption.NONE] */
+    suspend fun find(artist: String, album: String, language: String, chosen: String?): BandMatch<WikipediaArticle> {
         val name = MetalQueryNormalizer.cleanArtistName(artist)
         val noun = if (language == "es") "banda" else "band"
         val url = "https://$language.wikipedia.org/w/api.php".toHttpUrl().newBuilder()
@@ -40,8 +41,9 @@ class WikipediaBandSource @Inject constructor(private val client: OkHttpClient) 
             .build()
             .toString()
         val body = client.getString(url, mapOf("User-Agent" to HttpHeaders.APP_USER_AGENT))
-            ?: return BandLookup.Failed
-        return runCatching { pick(body, artist, album, language) }.getOrDefault(BandLookup.Failed)
+            ?: return BandMatch(BandLookup.Failed)
+        val articles = runCatching { matches(body, artist, album, language) }.getOrNull() ?: return BandMatch(BandLookup.Failed)
+        return matchOf(articles, chosen, { it.pageUrl }) { BandOption(it.pageUrl, it.title, it.description.orEmpty(), it.imageUrl) }
     }
 
     companion object {
@@ -62,16 +64,16 @@ class WikipediaBandSource @Inject constructor(private val client: OkHttpClient) 
             RegexOption.IGNORE_CASE
         )
 
-        /** The article whose title is the name of the artist and that is about someone who makes music. */
-        internal fun pick(
+        /** Those whose title is the name of the artist and that are about someone who makes music. Null if it answered with an error. */
+        internal fun matches(
             body: String,
             artist: String,
             album: String,
             language: String = "en"
-        ): BandLookup<WikipediaArticle> {
+        ): List<WikipediaArticle>? {
             val root = json.parseToJsonElement(body).jsonObject
-            if (root["error"] != null) return BandLookup.Failed
-            val best = root["query"]?.jsonObject?.get("pages")?.jsonArray.orEmpty()
+            if (root["error"] != null) return null
+            return root["query"]?.jsonObject?.get("pages")?.jsonArray.orEmpty()
                 .map { it.jsonObject }
                 .filter { page ->
                     val title = page.text("title").orEmpty()
@@ -89,19 +91,17 @@ class WikipediaBandSource @Inject constructor(private val client: OkHttpClient) 
                         }
                     }.thenBy { it["index"]?.jsonPrimitive?.intOrNull ?: Int.MAX_VALUE }
                 )
-                .firstOrNull() ?: return BandLookup.NotFound
-
-            return BandLookup.Found(
-                WikipediaArticle(
-                    title = best.text("title").orEmpty(),
-                    description = best.text("description"),
-                    extract = best.text("extract").orEmpty().trim(),
-                    imageUrl = best["thumbnail"]?.jsonObject?.text("source"),
-                    pageUrl = best.text("fullurl") ?: return BandLookup.NotFound,
-                    language = language,
-                    wikidataId = best["pageprops"]?.jsonObject?.text("wikibase_item")
-                )
-            )
+                .mapNotNull { page ->
+                    WikipediaArticle(
+                        title = page.text("title").orEmpty(),
+                        description = page.text("description"),
+                        extract = page.text("extract").orEmpty().trim(),
+                        imageUrl = page["thumbnail"]?.jsonObject?.text("source"),
+                        pageUrl = page.text("fullurl") ?: return@mapNotNull null,
+                        language = language,
+                        wikidataId = page["pageprops"]?.jsonObject?.text("wikibase_item")
+                    )
+                }
         }
 
         private fun isMusicAct(page: JsonObject): Boolean {

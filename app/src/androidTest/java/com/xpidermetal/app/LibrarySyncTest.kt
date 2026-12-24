@@ -10,8 +10,10 @@ import com.xpidermetal.app.data.db.FavoriteAlbumEntity
 import com.xpidermetal.app.data.db.FavoriteArtistEntity
 import com.xpidermetal.app.data.db.JellyfinCatalogEntity
 import com.xpidermetal.app.data.db.JellyfinSongEntity
+import com.xpidermetal.app.data.db.MonthlyPlaysEntity
 import com.xpidermetal.app.data.db.PlayStatEntity
 import com.xpidermetal.app.data.db.PlaylistEntity
+import com.xpidermetal.app.data.db.SleepSongEntity
 import com.xpidermetal.app.data.db.TagRead
 import com.xpidermetal.app.data.db.TrackEntity
 import com.xpidermetal.app.data.db.XpiderDatabase
@@ -66,12 +68,15 @@ class LibrarySyncTest {
         val playlist = db.playlistDao().insertPlaylist(PlaylistEntity(name = "P"))
         db.playlistDao().addTrackToPlaylist(playlist, 1)
         db.playStatsDao().countPlay(1, 10)
+        db.sleepDao().addSong(SleepSongEntity(5, 0, 1))
         tracks.changeId(1, 50, "content://media/50")
 
         assertEquals(null, tracks.getTrackById(1))
         assertEquals(true, tracks.getTrackById(50)?.isFavorite)
         assertEquals(listOf(50L), db.playlistDao().getTracksInPlaylistOnce(playlist).map { it.id })
         assertEquals(listOf(50L to 1), db.playStatsDao().observeAll().first().map { it.trackId to it.playCount })
+        assertEquals(listOf(50L to 1), db.playStatsDao().getAllMonths().map { it.trackId to it.playCount })
+        assertEquals(listOf(50L), db.sleepDao().observeSongs().first().map { it.trackId })
     }
 
     @Test
@@ -211,6 +216,12 @@ class LibrarySyncTest {
                 listOf(PlayStatEntity(1, 2, 30), PlayStatEntity(2, 2, 40), PlayStatEntity(3, 1, 50)),
                 stats.observeAll().first().sortedBy { it.trackId }
             )
+            // What the history remembers, all of it of the same month, and the two plays of now
+            assertEquals(
+                listOf(1L to 2, 2L to 2, 3L to 1),
+                stats.getAllMonths().map { it.trackId to it.playCount }.sortedBy { it.first }
+            )
+            assertEquals(listOf(MonthlyPlaysEntity.monthOf(10)), stats.observeMonths().first())
             val favorites = migrated.collectionFavoritesDao()
             favorites.addAlbum(FavoriteAlbumEntity(7, "One", "A"))
             // The same album after its id changed

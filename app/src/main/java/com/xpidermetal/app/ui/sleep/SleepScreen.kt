@@ -120,7 +120,7 @@ fun SleepScreen(viewModel: SleepViewModel, onExit: () -> Unit) {
 private fun Countdown(state: SleepTimerState) {
     // Already large, and it has to fit in one line whatever the font size of the system
     val heroSize = with(LocalDensity.current) { 56.dp.toSp() }
-    val bySongs = state.remainingTracks > 0
+    val bySongs = state.totalTracks > 0
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(
             text = if (bySongs) state.remainingTracks.toString() else DurationFormatter.formatMs(state.remainingMs),

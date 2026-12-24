@@ -1,5 +1,7 @@
 package com.xpidermetal.app.ui.stats
 
+import com.xpidermetal.app.ui.components.OptionRow
+import androidx.compose.material.icons.outlined.CalendarMonth
 import com.xpidermetal.app.ui.components.SongTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -46,7 +48,8 @@ fun StatsScreen(
     viewModel: StatsViewModel,
     onBack: () -> Unit,
     onOpenNowPlaying: () -> Unit,
-    onOpenArtist: (String) -> Unit
+    onOpenArtist: (String) -> Unit,
+    onOpenRecap: () -> Unit
 ) {
     val loaded by viewModel.stats.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize()) {
@@ -70,7 +73,8 @@ fun StatsScreen(
                 if (isShuffled) viewModel.playerController.playShuffled(tracks) else viewModel.playerController.playInOrder(tracks)
                 onOpenNowPlaying()
             },
-            onOpenArtist = onOpenArtist
+            onOpenArtist = onOpenArtist,
+            onOpenRecap = onOpenRecap
         )
     }
 }
@@ -80,7 +84,8 @@ private fun StatsList(
     stats: ListeningStats,
     onPlay: (List<Track>, Int) -> Unit,
     onPlayAll: (List<Track>, isShuffled: Boolean) -> Unit,
-    onOpenArtist: (String) -> Unit
+    onOpenArtist: (String) -> Unit,
+    onOpenRecap: () -> Unit
 ) {
     val topTracks = stats.topTracks.map { it.first }
     LazyColumn(contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp)) {
@@ -104,6 +109,15 @@ private fun StatsList(
                     modifier = Modifier.padding(top = 16.dp)
                 )
             }
+        }
+
+        item {
+            OptionRow(
+                icon = Icons.Outlined.CalendarMonth,
+                title = stringResource(R.string.recap_title),
+                detail = stringResource(R.string.recap_desc),
+                onClick = onOpenRecap
+            )
         }
 
         if (stats.topTracks.isNotEmpty()) {
@@ -138,7 +152,7 @@ private fun StatsList(
 }
 
 @Composable
-private fun Figure(value: Int, label: Int, modifier: Modifier) {
+internal fun Figure(value: Int, label: Int, modifier: Modifier) {
     Column(modifier) {
         Text(grouped(value), style = MaterialTheme.typography.titleLarge)
         Text(
@@ -150,7 +164,7 @@ private fun Figure(value: Int, label: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun Title(text: String) {
+internal fun Title(text: String) {
     Text(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelLarge,
@@ -160,7 +174,7 @@ private fun Title(text: String) {
 }
 
 @Composable
-private fun Entry(title: String, detail: String?, coverUri: String?, track: Track? = null, rank: Int? = null, count: Int? = null, onClick: () -> Unit) {
+internal fun Entry(title: String, detail: String?, coverUri: String?, track: Track? = null, rank: Int? = null, count: Int? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()

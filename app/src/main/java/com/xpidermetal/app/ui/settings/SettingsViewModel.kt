@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xpidermetal.app.core.model.AiSyncEngine
 import com.xpidermetal.app.core.model.AiSyncSettings
+import com.xpidermetal.app.core.model.GeminiUsageTotals
 import com.xpidermetal.app.core.model.AppLanguage
 import com.xpidermetal.app.core.model.CustomThemePalette
 import com.xpidermetal.app.core.model.DarkModePreference
@@ -23,12 +24,16 @@ import com.xpidermetal.app.core.model.ThemeConfig
 import com.xpidermetal.app.core.model.ThemeMode
 import com.xpidermetal.app.data.ai.LocalModelManager
 import com.xpidermetal.app.data.ai.LocalModelStatus
+import com.xpidermetal.app.data.ai.OllamaClient
+import com.xpidermetal.app.data.ai.OllamaException
+import com.xpidermetal.app.data.ai.OllamaModel
 import com.xpidermetal.app.data.jellyfin.JellyfinRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,11 +44,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+sealed interface OllamaServerState {
+    data object Unknown : OllamaServerState
+    data object Asking : OllamaServerState
+    data class Ready(val models: List<OllamaModel>) : OllamaServerState
+    data class Failed(val message: String) : OllamaServerState
+}
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val libraryRepository: LibraryRepository,
     private val localModelManager: LocalModelManager,
+    private val ollama: OllamaClient,
     jellyfinRepository: JellyfinRepository,
     private val manualScan: ManualScan
 ) : ViewModel() {
@@ -107,6 +120,13 @@ class SettingsViewModel @Inject constructor(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AiSyncSettings()
+    )
+
+    /** Null until it is read. */
+    val geminiUsage: StateFlow<GeminiUsageTotals?> = settingsRepository.geminiUsage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null
     )
 
     val jellyfinAccount: StateFlow<JellyfinAccount?> = jellyfinRepository.account.stateIn(
@@ -247,6 +267,37 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setOpenAiApiKey(key) }
     }
 
+    private val _ollamaServer = MutableStateFlow<OllamaServerState>(OllamaServerState.Unknown)
+    val ollamaServer: StateFlow<OllamaServerState> = _ollamaServer.asStateFlow()
+    private var ollamaJob: Job? = null
+
+    fun setOllamaUrl(url: String) {
+        // What is known is of the server before
+        ollamaJob?.cancel()
+        _ollamaServer.value = OllamaServerState.Unknown
+        viewModelScope.launch { settingsRepository.setOllamaUrl(url) }
+    }
+
+    fun setOllamaLyricsModel(model: String) {
+        viewModelScope.launch { settingsRepository.setOllamaLyricsModel(model) }
+    }
+
+    fun setOllamaMoodModel(model: String) {
+        viewModelScope.launch { settingsRepository.setOllamaMoodModel(model) }
+    }
+
+    fun findOllamaModels() {
+        ollamaJob?.cancel()
+        _ollamaServer.value = OllamaServerState.Asking
+        ollamaJob = viewModelScope.launch {
+            _ollamaServer.value = try {
+                OllamaServerState.Ready(ollama.models(settingsRepository.aiSyncSettings.first().ollamaUrl))
+            } catch (e: OllamaException) {
+                OllamaServerState.Failed(e.message.orEmpty())
+            }
+        }
+    }
+
     fun setWhisperXServerUrl(url: String) {
         viewModelScope.launch { settingsRepository.setWhisperXServerUrl(url) }
     }
@@ -260,9 +311,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun downloadLocalModel(modelId: String) {
-        viewModelScope.launch {
-            localModelManager.downloadModel(modelId)
-        }
+        localModelManager.startDownload(modelId)
     }
 
     fun deleteLocalModel(modelId: String) {

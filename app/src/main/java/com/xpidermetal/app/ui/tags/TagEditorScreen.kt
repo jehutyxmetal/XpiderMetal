@@ -189,7 +189,7 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
         Spacer(Modifier.imePadding())
     }
 
-    state.working?.let { SavingTagsDialog(it, song = state.track?.title.orEmpty()) }
+    state.working?.let { SavingTagsDialog(it, song = state.track?.title.orEmpty(), onBackground = onBack.takeIf { state.isSavingAlbum }) }
     state.search?.let { search ->
         CoverSearchSheet(search, onSearch = viewModel::search, onChoose = viewModel::useWebImage, onDismiss = viewModel::closeSearch)
     }

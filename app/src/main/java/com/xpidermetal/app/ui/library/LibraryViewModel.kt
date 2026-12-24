@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.library
 
+import com.xpidermetal.app.core.model.ShuffleMethod
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,9 @@ import com.xpidermetal.app.core.model.Album
 import com.xpidermetal.app.core.model.Artist
 import com.xpidermetal.app.core.model.FavoriteKind
 import com.xpidermetal.app.core.model.FolderItem
+import com.xpidermetal.app.core.audio.AutoEqualizer
+import com.xpidermetal.app.core.audio.EqRecommendation
+import com.xpidermetal.app.core.model.EqPreset
 import com.xpidermetal.app.core.model.Genre
 import com.xpidermetal.app.core.model.LibrarySource
 import com.xpidermetal.app.core.model.LibraryTab
@@ -15,7 +19,10 @@ import com.xpidermetal.app.core.model.Playlist
 import com.xpidermetal.app.core.model.Track
 import com.xpidermetal.app.core.util.AppStrings
 import com.xpidermetal.app.core.util.FolderVisibility
+import com.xpidermetal.app.core.util.Mood
+import com.xpidermetal.app.core.util.MoodAnalyzer
 import com.xpidermetal.app.core.util.UnifiedLibrary
+import com.xpidermetal.app.data.audio.SongAnalysisRepository
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.ManualScan
@@ -32,8 +39,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/** Enough to know how a genre sounds, without waiting much. */
+private const val SONGS_TO_RECOMMEND = 8
+
+data class HistoryDay(
+    val day: LocalDate,
+    val tracks: List<Track>,
+    /** Estimated in the phone. Null if there is nothing to know it from. */
+    val mood: Mood?,
+    val daysWithSongs: Set<LocalDate>
+)
 
 sealed interface LibraryDrillDown {
     data class AlbumDetail(val album: Album) : LibraryDrillDown
@@ -67,7 +87,7 @@ data class LibraryUiState(
     val favoriteAlbums: List<Album> = emptyList(),
     val favoriteArtists: List<Artist> = emptyList(),
     val favoriteKind: FavoriteKind = FavoriteKind.SONGS,
-    val recentHistory: List<Track> = emptyList(),
+    val historyTracks: List<Track> = emptyList(),
     val drillDown: LibraryDrillDown? = null,
     val drillDownTracks: List<Track> = emptyList()
 ) {
@@ -80,7 +100,7 @@ data class LibraryUiState(
             LibraryTab.GENRES -> genres.size
             LibraryTab.FOLDERS -> folders.size
             LibraryTab.PLAYLISTS -> playlists.size
-            LibraryTab.HISTORY -> recentHistory.size
+            LibraryTab.HISTORY -> historyTracks.size
             LibraryTab.FAVORITES -> when (favoriteKind) {
                 FavoriteKind.SONGS -> favorites.size
                 FavoriteKind.ALBUMS -> favoriteAlbums.size
@@ -91,7 +111,7 @@ data class LibraryUiState(
     /** Everything in the section, in the order in which it is shown. The playlists have to be read apart. */
     fun sectionTracks(): List<Track> = if (drillDown != null) drillDownTracks else when (selectedTab) {
         LibraryTab.SONGS -> tracks
-        LibraryTab.HISTORY -> recentHistory
+        LibraryTab.HISTORY -> historyTracks
         LibraryTab.ALBUMS -> tracksOfAlbums(albums)
         LibraryTab.ARTISTS -> tracksOfArtists(artists)
         LibraryTab.GENRES -> {
@@ -134,8 +154,33 @@ class LibraryViewModel @Inject constructor(
     private val strings: AppStrings,
     sftpRepository: SftpRepository,
     val playerController: PlayerController,
-    private val manualScan: ManualScan
+    private val manualScan: ManualScan,
+    private val songAnalysis: SongAnalysisRepository
 ) : ViewModel() {
+
+    val genreEqualizers: StateFlow<Map<String, EqPreset>> = settingsRepository.genreEqualizers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val isAutoEq: StateFlow<Boolean> = settingsRepository.audioSettings.map { it.isAuto }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setAutoEq(isOn: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoEq(isOn) }
+    }
+
+    /** @param preset null to leave it to the automatic one */
+    fun setGenreEqualizer(genre: String, preset: EqPreset?) {
+        viewModelScope.launch { settingsRepository.setGenreEqualizer(genre, preset) }
+    }
+
+    /** With some songs of the genre, and more of those that are already measured. Null if nothing is known of it. */
+    suspend fun recommendEqualizer(genre: String): EqRecommendation? {
+        val songs = libraryRepository.getAllTracksOnce().filter { it.genre == genre }
+        val known = songAnalysis.features.first()
+        val measured = songs.mapNotNull { known[it.id] }
+        val others = songs.filter { it.id !in known }.take((SONGS_TO_RECOMMEND - measured.size).coerceAtLeast(0))
+        return AutoEqualizer.recommend(genre, measured + songAnalysis.quickFeaturesOf(others).values)
+    }
 
     val canUploadSongs: StateFlow<Boolean> = sftpRepository.canUpload
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -173,14 +218,36 @@ class LibraryViewModel @Inject constructor(
         )
     }
 
+    /** Null for today, also after midnight. */
+    private val chosenDay = MutableStateFlow<LocalDate?>(null)
+
+    /** What was heard on the chosen day. Null while it loads. */
+    val historyDay: StateFlow<HistoryDay?> = combine(
+        libraryRepository.historyByDay,
+        chosenDay,
+        source,
+        songAnalysis.features
+    ) { allDays, chosen, source, features ->
+        // The calendar and the mood are of what the list shows
+        val days = allDays.mapValues { (_, tracks) -> tracks.filter { UnifiedLibrary.matches(it, source ?: LibrarySource.ALL) } }
+            .filterValues { it.isNotEmpty() }
+        val day = chosen ?: LocalDate.now()
+        val tracks = days[day].orEmpty()
+        HistoryDay(day, tracks, MoodAnalyzer.ofSongs(tracks, features)?.strongest, days.keys)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun showHistoryOf(day: LocalDate) {
+        chosenDay.value = day.takeIf { it != LocalDate.now() }
+    }
+
     private val extraDataFlow = combine(
         libraryRepository.playlists,
         libraryRepository.favorites,
-        libraryRepository.recentHistory,
+        historyDay,
         drillDown,
         playlistDetailTracks
     ) { playlists, favorites, history, currentDrill, playlistTracks ->
-        ExtraLibraryData(playlists, favorites, history, currentDrill, playlistTracks)
+        ExtraLibraryData(playlists, favorites, history?.tracks.orEmpty(), currentDrill, playlistTracks)
     }
 
     private val filterStateFlow = combine(
@@ -260,7 +327,7 @@ class LibraryViewModel @Inject constructor(
             },
             allPlaylists = extra.playlists,
             favorites = extra.favorites.filter(::isShown),
-            recentHistory = extra.recentHistory.filter(::isShown),
+            historyTracks = extra.historyTracks.filter(::isShown),
             drillDown = drillDown,
             drillDownTracks = drillTracks
         )
@@ -315,6 +382,17 @@ class LibraryViewModel @Inject constructor(
         if (isHidden) settingsRepository.setLibrarySource(LibrarySource.ALL)
     }
 
+    val shuffleMethod: StateFlow<ShuffleMethod> = settingsRepository.shuffleMethod
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShuffleMethod.ROUNDS)
+
+    /** Shuffles the section in that way, which is also the one of the next times. */
+    fun shuffleSection(method: ShuffleMethod, onStarted: () -> Unit) {
+        viewModelScope.launch {
+            settingsRepository.setShuffleMethod(method)
+            playSection(isShuffled = true, onStarted)
+        }
+    }
+
     /** Plays everything that the section shows. */
     fun playSection(isShuffled: Boolean, onStarted: () -> Unit) {
         val state = uiState.value
@@ -329,6 +407,8 @@ class LibraryViewModel @Inject constructor(
             onStarted()
         }
     }
+
+    fun playMix(tracks: List<Track>) = playerController.playMix(tracks)
 
     fun selectSource(source: LibrarySource) {
         viewModelScope.launch { settingsRepository.setLibrarySource(source) }
@@ -434,6 +514,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun clearHistory() {
+        chosenDay.value = null
         viewModelScope.launch {
             libraryRepository.clearHistory()
         }
@@ -461,7 +542,7 @@ class LibraryViewModel @Inject constructor(
     private data class ExtraLibraryData(
         val playlists: List<Playlist>,
         val favorites: List<Track>,
-        val recentHistory: List<Track>,
+        val historyTracks: List<Track>,
         val drillDown: LibraryDrillDown?,
         val playlistTracks: List<Track>
     )

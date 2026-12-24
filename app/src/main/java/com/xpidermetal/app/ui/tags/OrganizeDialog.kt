@@ -96,6 +96,8 @@ fun OrganizeDialog(state: OrganizeState, organizer: FileOrganizer, authorizedFol
         },
         confirmButton = {
             when {
+                state.step == OrganizeStep.RUNNING ->
+                    TextButton(onClick = organizer::hide) { Text(stringResource(R.string.upload_hide)) }
                 state.step == OrganizeStep.DONE -> TextButton(onClick = organizer::close) { Text(stringResource(R.string.close)) }
                 state.step != OrganizeStep.REVIEW -> Unit
                 state.missingPermission != null ->

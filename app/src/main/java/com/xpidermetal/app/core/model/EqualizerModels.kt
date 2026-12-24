@@ -22,6 +22,9 @@ enum class EqPreset(
     POWER_SYMPHONIC("Power / Symphonic", listOf(300, 0, 150, 350, 450)),
     PROGRESSIVE("Progressive", listOf(300, 0, 0, 200, 300)),
     METALCORE_DJENT("Metalcore / Djent", listOf(500, -200, -100, 500, 350)),
+    POP_LATIN("Pop / Latin", listOf(150, 50, 150, 250, 250)),
+    ELECTRONIC("Electronic / Dance", listOf(550, 300, -50, 150, 300), R.string.eq_preset_electronic),
+    ACOUSTIC("Acoustic / Classical", listOf(100, 50, 0, 100, 200), R.string.eq_preset_acoustic),
     ROCK("Rock / Hard Rock", listOf(400, 200, -100, 250, 400)),
     BASS_BOOST("Bass Boost", listOf(700, 450, 0, 0, 100)),
     VOCAL_CLARITY("Vocals / Lyrics", listOf(-100, 100, 450, 350, 150), R.string.eq_preset_vocals),
@@ -35,6 +38,8 @@ enum class ReplayGainMode(@StringRes val nameRes: Int) {
 }
 
 data class AudioSettings(
+    /** Each song has its own equalization, whether or not the one by hand is on. */
+    val isAuto: Boolean = false,
     val eqEnabled: Boolean = false,
     val eqPreset: EqPreset = EqPreset.METAL,
     val customBandLevelsMb: List<Int> = EqPreset.METAL.bandLevelsMb,

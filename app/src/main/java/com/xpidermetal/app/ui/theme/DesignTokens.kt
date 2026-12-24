@@ -26,7 +26,7 @@ data class XpiderTokens(
     /** The one signal per screen: what is playing now. */
     val signal: Color = Color(0xFFD71921),
     /** Room for the floating player at the end of a list. */
-    val floatingPlayerSpace: Dp = 96.dp
+    val floatingPlayerSpace: Dp = 112.dp
 )
 
 val LocalXpiderTokens = staticCompositionLocalOf { XpiderTokens() }

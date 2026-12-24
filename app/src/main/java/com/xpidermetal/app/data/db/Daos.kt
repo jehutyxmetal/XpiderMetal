@@ -155,6 +155,9 @@ interface TrackDao {
         movePlaylistEntries(oldId, newId)
         moveHistory(oldId, newId)
         moveStats(oldId, newId)
+        moveAnalysis(oldId, newId)
+        moveMonthlyPlays(oldId, newId)
+        moveSleepSongs(oldId, newId)
         deleteTracksByIds(listOf(oldId))
     }
 
@@ -166,6 +169,15 @@ interface TrackDao {
 
     @Query("UPDATE OR IGNORE play_stats SET trackId = :newId WHERE trackId = :oldId")
     suspend fun moveStats(oldId: Long, newId: Long)
+
+    @Query("UPDATE OR IGNORE track_analysis SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveAnalysis(oldId: Long, newId: Long)
+
+    @Query("UPDATE OR IGNORE monthly_plays SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveMonthlyPlays(oldId: Long, newId: Long)
+
+    @Query("UPDATE sleep_songs SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveSleepSongs(oldId: Long, newId: Long)
 
     @Query("UPDATE tracks SET isFavorite = :favorite WHERE id = :trackId")
     suspend fun setFavorite(trackId: Long, favorite: Boolean)
@@ -224,6 +236,13 @@ interface PlaylistDao {
         val nextPos = getMaxPosition(playlistId) + 1
         insertCrossRef(PlaylistTrackCrossRef(playlistId, trackId, nextPos))
     }
+
+    @Transaction
+    suspend fun createPlaylist(name: String, trackIds: List<Long>): Long {
+        val playlistId = insertPlaylist(PlaylistEntity(name = name))
+        trackIds.distinct().forEachIndexed { index, trackId -> insertCrossRef(PlaylistTrackCrossRef(playlistId, trackId, index)) }
+        return playlistId
+    }
 }
 
 @Dao
@@ -241,6 +260,12 @@ interface HistoryDao {
         """
     )
     fun observeRecentTracks(limit: Int = 100): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM playback_history")
+    fun observeAll(): Flow<List<HistoryEntity>>
+
+    @Insert
+    suspend fun addPlays(entries: List<HistoryEntity>)
 
     @Query("SELECT DISTINCT trackId FROM playback_history WHERE playedAtMs >= :sinceMs")
     suspend fun getTrackIdsPlayedSince(sinceMs: Long): List<Long>
@@ -266,7 +291,70 @@ interface PlayStatsDao {
     @Transaction
     suspend fun countPlay(trackId: Long, nowMs: Long) {
         if (increment(trackId, nowMs) == 0) insert(PlayStatEntity(trackId, 1, nowMs))
+        val month = MonthlyPlaysEntity.monthOf(nowMs)
+        if (incrementMonth(month, trackId) == 0) saveMonths(listOf(MonthlyPlaysEntity(month, trackId, 1)))
     }
+
+    @Upsert
+    suspend fun saveStats(stats: List<PlayStatEntity>)
+
+    @Query("UPDATE monthly_plays SET playCount = playCount + 1 WHERE month = :month AND trackId = :trackId")
+    suspend fun incrementMonth(month: String, trackId: Long): Int
+
+    @Upsert
+    suspend fun saveMonths(plays: List<MonthlyPlaysEntity>)
+
+    @Query("SELECT * FROM monthly_plays WHERE month = :month")
+    fun observeMonth(month: String): Flow<List<MonthlyPlaysEntity>>
+
+    /** Those with something in them. */
+    @Query("SELECT DISTINCT month FROM monthly_plays ORDER BY month")
+    fun observeMonths(): Flow<List<String>>
+
+    @Query("SELECT * FROM monthly_plays")
+    suspend fun getAllMonths(): List<MonthlyPlaysEntity>
+}
+
+@Dao
+interface SleepDao {
+    @Query("SELECT * FROM sleep_sessions ORDER BY startedAtMs DESC")
+    fun observeSessions(): Flow<List<SleepSessionEntity>>
+
+    @Query("SELECT * FROM sleep_songs")
+    fun observeSongs(): Flow<List<SleepSongEntity>>
+
+    @Upsert
+    suspend fun saveSession(session: SleepSessionEntity)
+
+    @Upsert
+    suspend fun addSong(song: SleepSongEntity)
+
+    @Upsert
+    suspend fun addSongs(songs: List<SleepSongEntity>)
+
+    @Transaction
+    suspend fun clear() {
+        clearSessions()
+        clearSongs()
+    }
+
+    @Query("DELETE FROM sleep_sessions")
+    suspend fun clearSessions()
+
+    @Query("DELETE FROM sleep_songs")
+    suspend fun clearSongs()
+}
+
+@Dao
+interface TrackAnalysisDao {
+    @Query("SELECT * FROM track_analysis")
+    fun observeAll(): Flow<List<TrackAnalysisEntity>>
+
+    @Query("SELECT * FROM track_analysis WHERE trackId = :trackId")
+    suspend fun get(trackId: Long): TrackAnalysisEntity?
+
+    @Upsert
+    suspend fun save(analysis: TrackAnalysisEntity)
 }
 
 /** Favorite songs are in `tracks`; albums and artists have no table of their own. */

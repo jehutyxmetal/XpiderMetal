@@ -8,7 +8,13 @@ import com.xpidermetal.app.core.util.TagText
 import com.xpidermetal.app.data.repository.LibraryRepository
 import com.xpidermetal.app.data.scanner.MediaFileIndex
 import com.xpidermetal.app.player.CarCovers
+import com.xpidermetal.app.R
+import com.xpidermetal.app.core.util.AppStrings
+import com.xpidermetal.app.data.tasks.TaskFailure
+import com.xpidermetal.app.data.tasks.TaskKind
+import com.xpidermetal.app.data.tasks.TaskQueue
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +40,9 @@ class SongTagRepository @Inject constructor(
     private val tagHandler: SongTagHandler,
     private val audioFileWriter: AudioFileWriter,
     private val mediaIndex: MediaFileIndex,
-    private val libraryRepository: LibraryRepository
+    private val libraryRepository: LibraryRepository,
+    private val queue: TaskQueue,
+    private val strings: AppStrings
 ) {
     // Leaving the screen must not leave an album half done
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,21 +104,88 @@ class SongTagRepository @Inject constructor(
         fields: Map<SongField, String>,
         cover: CoverImage?,
         onProgress: (Int) -> Unit = {}
-    ): TagSaveResult = scope.async {
+    ): TagSaveResult = editAll(tracks, isCoverChanged = cover != null, onProgress) { track ->
+        audioFileWriter.edit(
+            track = track,
+            change = { tagHandler.write(it, track.format, fields, cover) },
+            isRight = { file ->
+                val written = tagHandler.read(file, track.format)
+                fields.all { (field, value) -> isSame(field, written[field].orEmpty(), value.trim()) } &&
+                    (cover == null || tagHandler.readCover(file, track.format)?.contentEquals(cover.bytes) == true)
+            }
+        )
+    }
+
+    /** All the images inside the file, the cover first. Empty if it can't be read. */
+    suspend fun pictures(track: Track): List<SongPicture> = withContext(Dispatchers.IO) {
+        val path = mediaIndex.paths(listOf(track.id))[track.id] ?: return@withContext emptyList()
+        runCatching { tagHandler.readPictures(File(path), track.format) }.getOrDefault(emptyList())
+    }
+
+    /** One more, which doesn't take the place of the cover. */
+    suspend fun addPicture(track: Track, image: CoverImage): TagSaveResult =
+        editPictures(listOf(track), {}) { SongPicture.with(it, image) }
+
+    /** The cover of each of the [tracks]. The one that each had stays as one of its other images. */
+    suspend fun setFrontCover(tracks: List<Track>, picture: SongPicture, onProgress: (Int) -> Unit): TagSaveResult =
+        editPictures(tracks, onProgress) { SongPicture.withFront(it, picture.image) }
+
+    private suspend fun editPictures(
+        tracks: List<Track>,
+        onProgress: (Int) -> Unit,
+        arrange: (List<SongPicture>) -> List<SongPicture>
+    ): TagSaveResult = editAll(tracks, isCoverChanged = true, onProgress) { track ->
+        var wanted = emptyList<SongPicture>()
+        audioFileWriter.edit(
+            track = track,
+            change = { file ->
+                wanted = arrange(tagHandler.readPictures(file, track.format))
+                tagHandler.writePictures(file, track.format, wanted)
+            },
+            isRight = { file ->
+                val written = tagHandler.readPictures(file, track.format)
+                written.size == wanted.size && written.zip(wanted).all { (a, b) -> a.image.bytes.contentEquals(b.image.bytes) }
+            }
+        )
+    }
+
+    /** One after another, also when some of them fail. */
+    private suspend fun editAll(
+        tracks: List<Track>,
+        isCoverChanged: Boolean,
+        onProgress: (Int) -> Unit,
+        edit: suspend (Track) -> Unit
+    ): TagSaveResult {
+        if (tracks.size == 1) return scope.async { editEach(tracks, isCoverChanged, onProgress, edit) }.await()
+        val result = CompletableDeferred<TagSaveResult>()
+        // It can't be stopped: a file would be left half written
+        queue.start(TaskKind.TAGS, title = tracks.first().album, canCancel = false) {
+            val saved = editEach(
+                tracks, isCoverChanged,
+                onProgress = { done ->
+                    show(strings.get(R.string.task_of, done, tracks.size), done.toFloat() / tracks.size)
+                    onProgress(done)
+                },
+                edit
+            ).also(result::complete)
+            if (saved.errors.isNotEmpty()) throw TaskFailure(saved.errors.joinToString("\n"))
+            strings.plural(R.plurals.songs, saved.saved)
+        }
+        return result.await()
+    }
+
+    private suspend fun editEach(
+        tracks: List<Track>,
+        isCoverChanged: Boolean,
+        onProgress: (Int) -> Unit,
+        edit: suspend (Track) -> Unit
+    ): TagSaveResult = withContext(Dispatchers.IO) {
         val saved = mutableListOf<Track>()
         val errors = mutableListOf<String>()
         tracks.forEachIndexed { index, track ->
             onProgress(index)
             try {
-                audioFileWriter.edit(
-                    track = track,
-                    change = { tagHandler.write(it, track.format, fields, cover) },
-                    isRight = { file ->
-                        val written = tagHandler.read(file, track.format)
-                        fields.all { (field, value) -> isSame(field, written[field].orEmpty(), value.trim()) } &&
-                            (cover == null || tagHandler.readCover(file, track.format)?.contentEquals(cover.bytes) == true)
-                    }
-                )
+                edit(track)
                 saved += track
             } catch (e: AudioEditException) {
                 errors += e.message
@@ -120,13 +195,13 @@ class SongTagRepository @Inject constructor(
             mediaIndex.filesChanged(mediaIndex.paths(saved.map { it.id }).values.toList())
             libraryRepository.scanLibrary()
             // The address of a cover stays the same when the image changes
-            if (cover != null) {
+            if (isCoverChanged) {
                 context.imageLoader.memoryCache?.clear()
                 CarCovers.forgetDrawn(context)
             }
         }
         TagSaveResult(saved.size, errors.distinct())
-    }.await()
+    }
 
     /** Some formats keep "03" as "3". */
     private fun isSame(field: SongField, written: String, wanted: String): Boolean =

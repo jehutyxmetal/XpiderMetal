@@ -1,39 +1,54 @@
 package com.xpidermetal.app.ui.info
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +66,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,13 +76,14 @@ import com.xpidermetal.app.R
 import com.xpidermetal.app.core.util.SimilarArtist
 import com.xpidermetal.app.data.band.AudioDbArtist
 import com.xpidermetal.app.data.band.BandLookup
-import com.xpidermetal.app.data.band.BandMediaSource
+import com.xpidermetal.app.data.band.BandOption
+import com.xpidermetal.app.data.band.BandSource
+import com.xpidermetal.app.data.band.BandcampBand
 import com.xpidermetal.app.data.band.BandMember
 import com.xpidermetal.app.data.band.BandPhoto
 import com.xpidermetal.app.data.band.BandRelease
 import com.xpidermetal.app.data.band.BandVideo
 import com.xpidermetal.app.data.band.MetalArchivesBand
-import com.xpidermetal.app.data.band.MetalArchivesRef
 import com.xpidermetal.app.data.band.WikipediaArticle
 import com.xpidermetal.app.data.lyrics.HttpHeaders
 import com.xpidermetal.app.ui.library.CoverCard
@@ -77,23 +94,52 @@ fun BandInfoScreen(
     viewModel: BandInfoViewModel,
     onBack: () -> Unit,
     onOpenArtist: (String) -> Unit,
+    onSearchYouTube: (query: String) -> Unit,
+    onOpenVideo: (BandVideo, artist: String) -> Unit,
     /** With the band whose lineup they are in. */
     onOpenMember: (BandMember, bandId: Long) -> Unit,
     onOpenAlbum: (BandRelease, bandId: Long) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showChooser by rememberSaveable { mutableStateOf(false) }
     InfoScaffold(title = state.artist.ifBlank { stringResource(R.string.band_info) }, onBack = onBack) {
-        SourceSection("Wikipedia", state.artist, state.wikipedia, viewModel::loadWikipedia) { article ->
-            WikipediaContent(article, state.translations[article.extract]) {
-                viewModel.toggleTranslation(article.extract, article.language)
+        if (state.options.values.any { it.isNotEmpty() }) {
+            OutlinedButton(onClick = { showChooser = true }) {
+                Icon(Icons.Outlined.PersonSearch, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.band_not_this))
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        state.wikipedia.found()?.let { article ->
+            SourceCard(BandSource.WIKIPEDIA, article.description ?: article.title, listOfNotNull(article.imageUrl)) {
+                WikipediaContent(article, state.translations[article.extract]) {
+                    viewModel.toggleTranslation(article.extract, article.language)
+                }
             }
         }
-        Spacer(Modifier.height(32.dp))
-        SourceSection("TheAudioDB", state.artist, state.audioDb, viewModel::loadAudioDb) { artist ->
-            AudioDbContent(artist, artist.biography?.let(state.translations::get)) {
-                viewModel.toggleTranslation(artist.biography.orEmpty(), artist.language)
+        state.metalArchives.found()?.let { band ->
+            SourceCard(BandSource.METAL_ARCHIVES, "${band.ref.genre} · ${band.ref.country}", band.ref.logoUrls) {
+                MetalArchivesContent(band, onOpenMember = onOpenMember, onOpenAlbum = onOpenAlbum)
             }
         }
+        state.bandcamp.found()?.let { band ->
+            val detail = listOfNotNull(band.ref.location, band.ref.tags.firstOrNull()).joinToString(" · ")
+            SourceCard(BandSource.BANDCAMP, detail.ifEmpty { band.ref.name }, listOfNotNull(band.ref.imageUrl)) {
+                BandcampContent(band, band.biography?.let(state.translations::get)) {
+                    viewModel.toggleTranslation(band.biography.orEmpty(), null)
+                }
+            }
+        }
+        state.audioDb.found()?.let { artist ->
+            val detail = listOfNotNull(artist.genre, artist.formedYear).joinToString(" · ")
+            SourceCard(BandSource.AUDIO_DB, detail.ifEmpty { artist.name }, artist.photos.take(1).map { it.imageUrl }) {
+                AudioDbContent(artist, artist.biography?.let(state.translations::get)) {
+                    viewModel.toggleTranslation(artist.biography.orEmpty(), artist.language)
+                }
+            }
+        }
+        SourcesStatus(state, viewModel::load)
         state.photos?.takeIf { it.isNotEmpty() }?.let {
             Spacer(Modifier.height(32.dp))
             SectionTitle(stringResource(R.string.band_photos))
@@ -102,18 +148,159 @@ fun BandInfoScreen(
         if (state.artist.isNotBlank() && state.videos != null) {
             Spacer(Modifier.height(32.dp))
             SectionTitle(stringResource(R.string.band_videos))
-            VideoRow(state.artist, state.videos.orEmpty())
+            VideoRow(
+                videos = state.videos.orEmpty(),
+                onOpen = { onOpenVideo(it, state.artist) },
+                onSearch = { onSearchYouTube("${state.artist} official video") }
+            )
         }
         state.similar?.takeIf { it.isNotEmpty() }?.let {
             Spacer(Modifier.height(32.dp))
             SectionTitle(stringResource(R.string.band_similar))
             SimilarRow(it, onOpenArtist)
         }
-        Spacer(Modifier.height(32.dp))
-        SourceSection("Encyclopaedia Metallum", state.artist, state.metalArchives, viewModel::loadMetalArchives) {
-            MetalArchivesContent(it, onSelectBand = viewModel::selectBand, onOpenMember = onOpenMember, onOpenAlbum = onOpenAlbum)
+    }
+    if (showChooser) BandChooserSheet(state, viewModel::choose, onDismiss = { showChooser = false })
+}
+
+private fun <T> BandLookup<T>?.found(): T? = (this as? BandLookup.Found)?.value
+
+/** What a source says, closed until it is touched. */
+@Composable
+private fun SourceCard(source: BandSource, detail: String, pictures: List<String>, content: @Composable ColumnScope.() -> Unit) {
+    var isOpen by rememberSaveable(source) { mutableStateOf(false) }
+    val label = stringResource(if (isOpen) R.string.show_less else R.string.show_more)
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClickLabel = label) { isOpen = !isOpen }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            WebPicture(pictures, Icons.Outlined.Groups, RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt), Modifier.size(56.dp))
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text(source.siteName, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(if (isOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
+        }
+        AnimatedVisibility(isOpen) {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
         }
     }
+}
+
+/** What there is no card for: those that are still loading, those that did not answer, or that there is nothing at all. */
+@Composable
+private fun SourcesStatus(state: BandInfoUiState, onRetry: (BandSource) -> Unit) {
+    val failed = BandSource.entries.filter { state.lookupOf(it) == BandLookup.Failed }
+    when {
+        BandSource.entries.any { state.lookupOf(it) == null } -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Message(stringResource(R.string.band_loading))
+        }
+        failed.isNotEmpty() -> {
+            Message(stringResource(R.string.band_sources_failed, failed.joinToString { it.siteName }))
+            TextButton(onClick = { failed.forEach(onRetry) }) { Text(stringResource(R.string.retry).uppercase()) }
+        }
+        BandSource.entries.all { state.lookupOf(it) == BandLookup.NotFound } -> Message(stringResource(R.string.band_not_found, state.artist))
+    }
+}
+
+/** Which one is the right one in each source, among those with the same name. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BandChooserSheet(state: BandInfoUiState, onChoose: (BandSource, String) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp)) {
+            Text(stringResource(R.string.band_choose_title, state.artist), style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = stringResource(R.string.band_choose_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+            )
+            BandSource.entries.forEach { source ->
+                val options = state.options[source].orEmpty()
+                if (options.isEmpty()) return@forEach
+                SectionTitle(source.siteName)
+                options.forEach { option ->
+                    OptionRow(option.name, option.detail, listOfNotNull(option.imageUrl), state.chosen[source] == option.id) {
+                        onChoose(source, option.id)
+                    }
+                }
+                OptionRow(stringResource(R.string.band_choose_none), "", null, state.chosen[source] == BandOption.NONE) {
+                    onChoose(source, BandOption.NONE)
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+/** @param pictures null for one that has no picture */
+@Composable
+private fun OptionRow(title: String, detail: String, pictures: List<String>?, isSelected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().selectable(isSelected, role = Role.RadioButton, onClick = onSelect).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = isSelected, onClick = null)
+        Spacer(Modifier.width(16.dp))
+        if (pictures != null) {
+            WebPicture(pictures, Icons.Outlined.Groups, RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt), Modifier.size(48.dp))
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (detail.isNotBlank()) Message(detail)
+        }
+    }
+}
+
+@Composable
+private fun BandcampContent(band: BandcampBand, translation: TextTranslation?, onTranslate: () -> Unit) {
+    // The band chooses its colors for a page of its own, so the logo may need something dark behind
+    band.logoUrl?.let {
+        WebImage(
+            url = it,
+            description = stringResource(R.string.band_logo_of, band.ref.name),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp).clip(RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt))
+                .background(Color.Black)
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+    InfoRow(R.string.band_location, band.ref.location)
+    InfoRow(R.string.info_genre, band.ref.tags.joinToString(", "))
+    band.biography?.let {
+        Spacer(Modifier.height(12.dp))
+        TranslatableText(it, null, translation, onTranslate)
+    }
+    if (band.releases.isNotEmpty()) {
+        val uriHandler = LocalUriHandler.current
+        Spacer(Modifier.height(16.dp))
+        SectionTitle(stringResource(R.string.band_discography))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(band.releases) { release ->
+                CoverCard(
+                    title = release.title,
+                    detail = "",
+                    coverUri = release.coverUrl,
+                    placeholder = Icons.Outlined.Album,
+                    titleLines = 2,
+                    modifier = Modifier.width(120.dp),
+                    onClick = { runCatching { uriHandler.openUri(release.pageUrl) } }
+                )
+            }
+        }
+    }
+    OpenPageButton(band.ref.pageUrl, R.string.band_open_bandcamp)
 }
 
 @Composable
@@ -183,7 +370,7 @@ private fun AudioDbContent(artist: AudioDbArtist, translation: TextTranslation?,
 }
 
 @Composable
-private fun TranslatableText(text: String, language: String, translation: TextTranslation?, onTranslate: () -> Unit) {
+private fun TranslatableText(text: String, language: String?, translation: TextTranslation?, onTranslate: () -> Unit) {
     val translated = (translation as? TextTranslation.Ready)?.text
     // Biographies can be very long
     var isExpanded by rememberSaveable(text) { mutableStateOf(false) }
@@ -267,12 +454,11 @@ private fun PhotoRow(photos: List<BandPhoto>) {
 }
 
 @Composable
-private fun VideoRow(artist: String, videos: List<BandVideo>) {
-    val uriHandler = LocalUriHandler.current
+private fun VideoRow(videos: List<BandVideo>, onOpen: (BandVideo) -> Unit, onSearch: () -> Unit) {
     if (videos.isNotEmpty()) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(videos) { video ->
-                Column(modifier = Modifier.width(200.dp).clickable { runCatching { uriHandler.openUri(video.watchUrl) } }) {
+                Column(modifier = Modifier.width(200.dp).clickable { onOpen(video) }) {
                     Box(
                         modifier = Modifier
                             .size(width = 200.dp, height = 112.dp)
@@ -301,7 +487,11 @@ private fun VideoRow(artist: String, videos: List<BandVideo>) {
             }
         }
     }
-    OpenPageButton(BandMediaSource.youTubeSearch(artist, "official video"), R.string.band_search_youtube)
+    OutlinedButton(onClick = onSearch, modifier = Modifier.padding(top = 16.dp)) {
+        Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.band_search_youtube).uppercase())
+    }
 }
 
 @Composable
@@ -346,7 +536,6 @@ private fun WebImage(
 @Composable
 private fun MetalArchivesContent(
     band: MetalArchivesBand,
-    onSelectBand: (MetalArchivesRef) -> Unit,
     onOpenMember: (BandMember, bandId: Long) -> Unit,
     onOpenAlbum: (BandRelease, bandId: Long) -> Unit
 ) {
@@ -387,16 +576,6 @@ private fun MetalArchivesContent(
     }
 
     OpenPageButton(band.ref.pageUrl)
-
-    if (band.sameName.isNotEmpty()) {
-        Spacer(Modifier.height(16.dp))
-        Message(stringResource(R.string.band_same_name))
-        band.sameName.forEach { other ->
-            TextButton(onClick = { onSelectBand(other) }, modifier = Modifier.fillMaxWidth()) {
-                Text("${other.name} (${other.country}) · ${other.genre}", modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
 }
 
 @Composable

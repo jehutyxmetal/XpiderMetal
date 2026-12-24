@@ -26,15 +26,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xpidermetal.app.R
 import com.xpidermetal.app.core.model.ParsedLyrics
+import com.xpidermetal.app.data.upload.LyricsUploadOutcome
+import com.xpidermetal.app.data.upload.LyricsUploadRow
+import com.xpidermetal.app.data.upload.LyricsUploadState
+import com.xpidermetal.app.data.upload.LyricsUploadStep
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
 /** Uploads lyrics to Jellyfin, asking what to do with the songs that already have others there. */
 @Composable
 fun LyricsUploadDialog(
-    state: LyricsUploadUiState,
+    state: LyricsUploadState,
     onSetReplace: (String, Boolean) -> Unit,
     onSetReplaceAll: (Boolean) -> Unit,
     onStart: () -> Unit,
+    onHide: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val isRunning = state.step == LyricsUploadStep.CHECKING || state.step == LyricsUploadStep.UPLOADING
@@ -73,12 +78,15 @@ fun LyricsUploadDialog(
                     Text(stringResource(R.string.lyrics_upload_start, pendingCount))
                 }
                 LyricsUploadStep.DONE -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-                else -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.lyrics_upload_stop)) }
+                LyricsUploadStep.UPLOADING -> TextButton(onClick = onHide) { Text(stringResource(R.string.upload_hide)) }
+                LyricsUploadStep.CHECKING -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.lyrics_upload_stop)) }
             }
         },
         dismissButton = {
             if (state.step == LyricsUploadStep.REVIEW) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            } else if (state.step == LyricsUploadStep.UPLOADING) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.lyrics_upload_stop)) }
             }
         }
     )

@@ -13,12 +13,14 @@ import com.xpidermetal.app.data.db.JellyfinDao
 import com.xpidermetal.app.data.db.JellyfinSongEntity
 import com.xpidermetal.app.data.db.TrackDao
 import com.xpidermetal.app.data.db.TrackEntity
+import com.xpidermetal.app.data.tasks.TaskFailure
+import com.xpidermetal.app.data.tasks.TaskKind
+import com.xpidermetal.app.data.tasks.TaskQueue
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,7 +33,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -59,10 +60,10 @@ class JellyfinCatalogRepository @Inject constructor(
     private val client: JellyfinClient,
     private val dao: JellyfinDao,
     private val strings: AppStrings,
+    private val queue: TaskQueue,
     trackDao: TrackDao
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val syncMutex = Mutex()
 
     private val _progress = MutableStateFlow<JellyfinSyncProgress?>(null)
 
@@ -104,10 +105,26 @@ class JellyfinCatalogRepository @Inject constructor(
         )
     }.stateIn(scope, SharingStarted.Lazily, JellyfinLinks())
 
-    /** Goes on if the caller is cancelled, so leaving the screen doesn't interrupt it. */
-    suspend fun sync() = scope.async { read() }.await()
+    /** In the background: whoever asks for it doesn't have to wait. */
+    fun startSync(isAutomatic: Boolean = false) {
+        queue.start(
+            kind = TaskKind.JELLYFIN_SYNC,
+            title = strings.get(R.string.jellyfin_catalog),
+            key = "catalog",
+            isAutomatic = isAutomatic
+        ) {
+            try {
+                val count = read { done, total ->
+                    show(strings.get(R.string.jellyfin_catalog_reading, done, total), if (total > 0) done.toFloat() / total else null)
+                }
+                strings.plural(R.plurals.songs, count)
+            } catch (e: JellyfinException) {
+                throw TaskFailure(JellyfinMessages.describe(strings, e))
+            }
+        }
+    }
 
-    /** Without telling about failures: it is tried again the next time the app opens. */
+    /** If it fails, it is tried again the next time the app opens. */
     fun syncIfStale() {
         scope.launch {
             if (jellyfinRepository.account.first()?.isSignedIn != true) return@launch
@@ -116,21 +133,18 @@ class JellyfinCatalogRepository @Inject constructor(
             if (age in 0 until STALE_AFTER_MS) return@launch
             val connectivity = context.getSystemService(ConnectivityManager::class.java)
             if (connectivity.isActiveNetworkMetered) return@launch
-            try {
-                read()
-            } catch (_: JellyfinException) {
-            }
+            startSync(isAutomatic = true)
         }
     }
 
-    private suspend fun read() {
-        if (!syncMutex.tryLock()) return
+    /** @return how many songs there are. */
+    private suspend fun read(onProgress: (done: Int, total: Int) -> Unit): Int {
         try {
             _progress.value = JellyfinSyncProgress(0, 0)
-            val userId = jellyfinRepository.account.first()?.userId ?: return
-            val songs = jellyfinRepository.withSession { session -> readSongs(session) }
+            val userId = jellyfinRepository.account.first()?.userId ?: throw JellyfinException(JellyfinFailure.SIGNED_OUT)
+            val songs = jellyfinRepository.withSession { session -> readSongs(session, onProgress) }
             // The user may have signed out meanwhile
-            if (jellyfinRepository.account.first()?.userId != userId) return
+            if (jellyfinRepository.account.first()?.userId != userId) throw JellyfinException(JellyfinFailure.SIGNED_OUT)
             dao.replace(
                 JellyfinCatalogEntity(
                     userId = userId,
@@ -140,13 +154,13 @@ class JellyfinCatalogRepository @Inject constructor(
                 songs.map { it.toEntity() },
                 songs.map { it.toTrack() }
             )
+            return songs.size
         } finally {
             _progress.value = null
-            syncMutex.unlock()
         }
     }
 
-    private suspend fun readSongs(session: JellyfinSession): List<JellyfinSong> {
+    private suspend fun readSongs(session: JellyfinSession, onProgress: (Int, Int) -> Unit): List<JellyfinSong> {
         val songs = LinkedHashMap<String, JellyfinSong>()
         // Songs added or removed while reading move the pages; a second round finds what was skipped
         repeat(2) {
@@ -159,6 +173,7 @@ class JellyfinCatalogRepository @Inject constructor(
                 start += items.size
                 total = page.total
                 _progress.value = JellyfinSyncProgress(songs.size.coerceAtMost(total), total)
+                onProgress(songs.size.coerceAtMost(total), total)
             } while (items.isNotEmpty() && start < total)
             if (songs.size >= total) return songs.values.toList()
         }

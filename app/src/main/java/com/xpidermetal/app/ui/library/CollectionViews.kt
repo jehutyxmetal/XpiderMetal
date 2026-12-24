@@ -1,5 +1,6 @@
 package com.xpidermetal.app.ui.library
 
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import com.xpidermetal.app.ui.components.AppLogoCover
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.Role
@@ -61,11 +62,12 @@ import com.xpidermetal.app.ui.components.JellyfinAlbumIcon
 import com.xpidermetal.app.ui.components.TrackArtwork
 import com.xpidermetal.app.ui.theme.LocalXpiderTokens
 
-/** Plays all of the section, in order or shuffled. [trailing] is at the other end of the row. */
+/** Plays all of the section, in order or shuffled, maybe in another way with [onChooseShuffle]. [trailing] is at the other end of the row. */
 @Composable
 internal fun SectionActions(
     isEnabled: Boolean,
     onPlay: (isShuffled: Boolean) -> Unit,
+    onChooseShuffle: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
@@ -76,6 +78,11 @@ internal fun SectionActions(
     ) {
         PlayButton(Icons.Outlined.PlayArrow, R.string.play, isEnabled) { onPlay(false) }
         PlayButton(Icons.Outlined.Shuffle, R.string.shuffle, isEnabled) { onPlay(true) }
+        if (onChooseShuffle != null) {
+            IconButton(onClick = onChooseShuffle, enabled = isEnabled) {
+                Icon(Icons.Outlined.ArrowDropDown, contentDescription = stringResource(R.string.shuffle_methods))
+            }
+        }
         Spacer(Modifier.weight(1f))
         trailing()
     }

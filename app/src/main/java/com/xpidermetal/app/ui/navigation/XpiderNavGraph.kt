@@ -1,5 +1,12 @@
 package com.xpidermetal.app.ui.navigation
 
+import java.time.YearMonth
+import com.xpidermetal.app.ui.web.GeminiWebScreen
+import com.xpidermetal.app.ui.web.GeminiPage
+import com.xpidermetal.app.ui.sleep.SleepHistoryViewModel
+import com.xpidermetal.app.ui.sleep.SleepHistoryScreen
+import com.xpidermetal.app.ui.recap.RecapViewModel
+import com.xpidermetal.app.ui.recap.RecapScreen
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +25,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,8 +68,12 @@ import com.xpidermetal.app.ui.download.SongDownloadViewModel
 import com.xpidermetal.app.ui.home.HomeScreen
 import com.xpidermetal.app.ui.home.HomeViewModel
 import com.xpidermetal.app.data.band.BandMember
+import com.xpidermetal.app.data.band.BandVideo
+import com.xpidermetal.app.data.youtube.YouTubeVideo
 import com.xpidermetal.app.ui.info.AlbumInfoScreen
 import com.xpidermetal.app.ui.info.AlbumInfoViewModel
+import com.xpidermetal.app.ui.youtube.YouTubeScreen
+import com.xpidermetal.app.ui.youtube.YouTubeViewModel
 import com.xpidermetal.app.ui.info.BandInfoScreen
 import com.xpidermetal.app.ui.info.BandInfoViewModel
 import com.xpidermetal.app.ui.info.MemberInfoScreen
@@ -74,7 +90,8 @@ import com.xpidermetal.app.ui.lyrics.LyricsEditorViewModel
 import com.xpidermetal.app.ui.lyrics.LyricsSearchScreen
 import com.xpidermetal.app.ui.lyrics.LyricsSearchViewModel
 import com.xpidermetal.app.ui.lyrics.LyricsUploadDialog
-import com.xpidermetal.app.ui.lyrics.LyricsUploadViewModel
+import com.xpidermetal.app.data.tasks.TaskKind
+import com.xpidermetal.app.ui.tasks.BackgroundTasksViewModel
 import com.xpidermetal.app.ui.tags.OrganizeDialog
 import com.xpidermetal.app.ui.tags.OrganizeViewModel
 import com.xpidermetal.app.ui.tags.TagEditorScreen
@@ -82,6 +99,13 @@ import com.xpidermetal.app.ui.tags.TagEditorViewModel
 import com.xpidermetal.app.ui.upload.SongUploadDialog
 import com.xpidermetal.app.ui.upload.SongUploadViewModel
 import com.xpidermetal.app.ui.lyrics.LyricsWebBrowserScreen
+import com.xpidermetal.app.ui.merge.MergeScreen
+import com.xpidermetal.app.ui.mix.MixScreen
+import com.xpidermetal.app.ui.mood.MoodReadyViewModel
+import com.xpidermetal.app.ui.mood.MoodScreen
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.flowWithLifecycle
+import kotlinx.coroutines.flow.filter
 import com.xpidermetal.app.ui.player.NowPlayingScreen
 import com.xpidermetal.app.ui.player.NowPlayingViewModel
 import com.xpidermetal.app.ui.settings.SettingsScreen
@@ -104,20 +128,38 @@ object Routes {
     const val BAND_INFO = "band_info/{trackId}"
     const val MEMBER_INFO = "member_info/{bandId}?name={name}&url={url}"
     const val ALBUM_INFO = "album_info/{bandId}?name={name}&url={url}"
+    const val YOUTUBE = "youtube?${YouTubeViewModel.QUERY}={${YouTubeViewModel.QUERY}}" +
+        "&${YouTubeViewModel.IS_VIDEO}={${YouTubeViewModel.IS_VIDEO}}&${YouTubeViewModel.VIDEO_ID}={${YouTubeViewModel.VIDEO_ID}}" +
+        "&${YouTubeViewModel.TITLE}={${YouTubeViewModel.TITLE}}&${YouTubeViewModel.CHANNEL}={${YouTubeViewModel.CHANNEL}}"
     const val STATS = "stats"
+    const val MIX = "mix"
+    const val MOOD = "mood"
+    const val MERGE = "merge"
     const val TAG_EDITOR = "tag_editor/{trackId}"
     const val SLEEP = "sleep"
+    const val SLEEP_HISTORY = "sleep_history"
+    const val RECAP = "recap?${RecapViewModel.MONTH}={${RecapViewModel.MONTH}}"
+    const val GEMINI_WEB = "gemini_web/{page}"
     const val LYRICS_SEARCH = "lyrics_search/{trackId}"
     const val LYRICS_BROWSER = "lyrics_browser/{trackId}"
     const val LYRICS_EDITOR = "lyrics_editor/{trackId}"
 
     fun settingsSection(section: SettingsSection) = "settings/${section.name}"
+    fun recap(month: YearMonth) = "recap?${RecapViewModel.MONTH}=$month"
+    fun geminiWeb(page: GeminiPage) = "gemini_web/${page.name}"
     fun trackInfo(trackId: Long) = "track_info/$trackId"
     fun bandInfo(trackId: Long) = "band_info/$trackId"
     fun memberInfo(name: String, url: String, bandId: Long) =
         "member_info/$bandId?name=${Uri.encode(name)}&url=${Uri.encode(url)}"
     fun albumInfo(name: String, url: String, bandId: Long) =
         "album_info/$bandId?name=${Uri.encode(name)}&url=${Uri.encode(url)}"
+    fun youTube(query: String) = "youtube?${YouTubeViewModel.QUERY}=${Uri.encode(query)}"
+
+    /** Of some videos only the title is known: then the first one that YouTube finds is shown. */
+    fun youTubeVideo(video: BandVideo, artist: String) = youTube("$artist ${video.title}") +
+        "&${YouTubeViewModel.IS_VIDEO}=true&${YouTubeViewModel.VIDEO_ID}=${YouTubeVideo.idOf(video.watchUrl).orEmpty()}" +
+        "&${YouTubeViewModel.TITLE}=${Uri.encode(video.title)}&${YouTubeViewModel.CHANNEL}=${Uri.encode(artist)}"
+
     fun tagEditor(trackId: Long) = "tag_editor/$trackId"
     fun lyricsSearch(trackId: Long) = "lyrics_search/$trackId"
     fun lyricsBrowser(trackId: Long) = "lyrics_browser/$trackId"
@@ -141,8 +183,9 @@ fun XpiderNavGraph(
     val playbackState by playerController.state.collectAsStateWithLifecycle()
 
     val lyricsVm: LyricsSearchViewModel = hiltViewModel()
-    val uploadVm: LyricsUploadViewModel = hiltViewModel()
-    val songUploads = hiltViewModel<SongUploadViewModel>().manager
+    val uploadsVm: SongUploadViewModel = hiltViewModel()
+    val lyricsUploads = uploadsVm.lyrics
+    val songUploads = uploadsVm.manager
     val songDownloads = hiltViewModel<SongDownloadViewModel>().manager
     val songDownloadState by songDownloads.state.collectAsStateWithLifecycle()
     val organizeVm: OrganizeViewModel = hiltViewModel()
@@ -150,7 +193,7 @@ fun XpiderNavGraph(
     val organizeState by organizer.state.collectAsStateWithLifecycle()
     val authorizedFolders by organizeVm.authorizedFolders.collectAsStateWithLifecycle()
     val songUploadState by songUploads.state.collectAsStateWithLifecycle()
-    val uploadState by uploadVm.state.collectAsStateWithLifecycle()
+    val uploadState by lyricsUploads.state.collectAsStateWithLifecycle()
     val albumDownloadState by lyricsVm.albumState.collectAsStateWithLifecycle()
 
     val showChrome = currentRoute in setOf(Routes.HOME, Routes.NOW_PLAYING, Routes.LIBRARY, Routes.SETTINGS)
@@ -192,8 +235,43 @@ fun XpiderNavGraph(
     }
     LaunchedEffect(lyricsVm) { lyricsVm.saved.collect { leaveSavedLyrics(it) } }
 
+    // The mood that the user was waiting for, in another screen or in another app
+    val moodDetector = hiltViewModel<MoodReadyViewModel>().detector
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(moodDetector) {
+        moodDetector.needsScreen.flowWithLifecycle(lifecycle).filter { it }.collect {
+            if (navController.currentDestination?.route != Routes.MOOD) {
+                Toast.makeText(context, context.getString(R.string.mood_ready_short), Toast.LENGTH_SHORT).show()
+                navController.navigate(Routes.MOOD) { launchSingleTop = true }
+            }
+        }
+    }
+
+    val tasksVm: BackgroundTasksViewModel = hiltViewModel()
+    val tasks by tasksVm.tasks.tasks.collectAsStateWithLifecycle()
+    val activeTasks by tasksVm.activeCount.collectAsStateWithLifecycle()
+    LaunchedEffect(tasksVm) {
+        // The mood already shows how it goes in its screen
+        tasksVm.tasks.started.filter { it.kind != TaskKind.MOOD }.collect {
+            Toast.makeText(context, context.getString(R.string.task_started, context.getString(it.kind.label)), Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(tasksVm) {
+        // Somebody touched the notification of a task
+        tasksVm.tasks.needsScreen.filter { it }.collect {
+            tasksVm.tasks.onScreenOpened()
+            navController.navigate(Routes.settingsSection(SettingsSection.TASKS)) { launchSingleTop = true }
+        }
+    }
+
     val openNowPlaying = { openTopLevel(Routes.NOW_PLAYING) }
     val openEqualizer = { navController.navigate(Routes.EQUALIZER) { launchSingleTop = true } }
+    val openSleepHistory = { navController.navigate(Routes.SLEEP_HISTORY) { launchSingleTop = true } }
+    val openRecap = { month: YearMonth -> navController.navigate(Routes.recap(month)) { launchSingleTop = true } }
+    val openGemini = { page: GeminiPage -> navController.navigate(Routes.geminiWeb(page)) { launchSingleTop = true } }
+    val openMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } }
+    val openYouTube = { navController.navigate(Routes.youTube("")) { launchSingleTop = true } }
     val openSleep = { navController.navigate(Routes.SLEEP) { launchSingleTop = true } }
 
     Scaffold(
@@ -207,11 +285,11 @@ fun XpiderNavGraph(
                         TopLevelItem(Icons.Outlined.Home, R.string.nav_home, currentRoute == Routes.HOME) {
                             openTopLevel(Routes.HOME)
                         }
-                        TopLevelItem(Icons.Outlined.PlayCircle, R.string.now_playing, currentRoute == Routes.NOW_PLAYING, openNowPlaying)
+                        TopLevelItem(Icons.Outlined.PlayCircle, R.string.nav_now_playing, currentRoute == Routes.NOW_PLAYING, onClick = openNowPlaying)
                         TopLevelItem(Icons.Outlined.LibraryMusic, R.string.nav_library, currentRoute == Routes.LIBRARY) {
                             openTopLevel(Routes.LIBRARY)
                         }
-                        TopLevelItem(Icons.Outlined.Settings, R.string.nav_settings, currentRoute == Routes.SETTINGS) {
+                        TopLevelItem(Icons.Outlined.Settings, R.string.nav_settings, currentRoute == Routes.SETTINGS, activeTasks) {
                             openTopLevel(Routes.SETTINGS)
                         }
                     }
@@ -238,8 +316,17 @@ fun XpiderNavGraph(
                         onRequestAudioPermission = onRequestAudioPermission,
                         onOpenNowPlaying = openNowPlaying,
                         onOpenSleep = openSleep,
+                        onOpenSleepHistory = openSleepHistory,
                         onOpenEqualizer = openEqualizer,
                         onOpenStats = { navController.navigate(Routes.STATS) { launchSingleTop = true } },
+                        onOpenMix = { navController.navigate(Routes.MIX) { launchSingleTop = true } },
+                        onOpenMood = { navController.navigate(Routes.MOOD) { launchSingleTop = true } },
+                        onOpenRecap = openRecap,
+                        onOpenYouTube = openYouTube,
+                        onOpenMerge = openMerge,
+                        onOpenBackup = {
+                            navController.navigate(Routes.settingsSection(SettingsSection.BACKUP)) { launchSingleTop = true }
+                        },
                         onOpenLibrary = openInLibrary
                     )
                 }
@@ -251,6 +338,7 @@ fun XpiderNavGraph(
                         onRequestAudioPermission = onRequestAudioPermission,
                         onOpenNowPlaying = openNowPlaying,
                         onSearchLyrics = { id -> navController.navigate(Routes.lyricsSearch(id)) },
+                        onDownloadLyrics = lyricsVm::download,
                         onEditLyrics = { id -> navController.navigate(Routes.lyricsEditor(id)) },
                         onEditTags = { id -> navController.navigate(Routes.tagEditor(id)) },
                         onRenameFiles = organizer::openRename,
@@ -274,6 +362,7 @@ fun XpiderNavGraph(
                     val vm: SettingsViewModel = hiltViewModel()
                     SettingsScreen(
                         viewModel = vm,
+                        tasks = tasks,
                         onOpenSection = { navController.navigate(Routes.settingsSection(it)) }
                     )
                 }
@@ -287,6 +376,10 @@ fun XpiderNavGraph(
                         viewModel = vm,
                         onRequestFileAccess = onRequestFileAccess,
                         onRequestAddSafFolder = onChooseFolder,
+                        onOpenSection = { navController.navigate(Routes.settingsSection(it)) { launchSingleTop = true } },
+                        onOpenMerge = openMerge,
+                        onOpenYouTube = openYouTube,
+                        onOpenGemini = openGemini,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -296,14 +389,15 @@ fun XpiderNavGraph(
                     val vm: NowPlayingViewModel = hiltViewModel()
                     NowPlayingScreen(
                         viewModel = vm,
-                        onOpenEqualizer = openEqualizer,
+                        songImages = hiltViewModel(),
                         onOpenLyricsSearch = { id -> navController.navigate(Routes.lyricsSearch(id)) },
                         onOpenLyricsEditor = { id -> navController.navigate(Routes.lyricsEditor(id)) },
                         onOpenTrackInfo = { id ->
                             navController.navigate(Routes.trackInfo(id)) { launchSingleTop = true }
                         },
                         onOpenSleep = openSleep,
-                        onUploadLyrics = { track -> uploadVm.open(listOf(track)) },
+                        onOpenSleepHistory = openSleepHistory,
+                        onUploadLyrics = { track -> lyricsUploads.open(listOf(track)) },
                         onDownloadSong = { track -> songDownloads.download(listOf(track)) },
                         onRequestAddSafFolder = onRequestFileAccess,
                         savedLyricsMessage = savedLyrics,
@@ -328,6 +422,19 @@ fun XpiderNavGraph(
                     )
                 }
                 composable(
+                    route = Routes.YOUTUBE,
+                    arguments = listOf(
+                        navArgument(YouTubeViewModel.QUERY) { defaultValue = "" },
+                        navArgument(YouTubeViewModel.IS_VIDEO) { defaultValue = false },
+                        navArgument(YouTubeViewModel.VIDEO_ID) { defaultValue = "" },
+                        navArgument(YouTubeViewModel.TITLE) { defaultValue = "" },
+                        navArgument(YouTubeViewModel.CHANNEL) { defaultValue = "" }
+                    )
+                ) {
+                    val vm: YouTubeViewModel = hiltViewModel()
+                    YouTubeScreen(viewModel = vm, onBack = { navController.popBackStack() })
+                }
+                composable(
                     route = Routes.BAND_INFO,
                     arguments = listOf(navArgument("trackId") { type = NavType.LongType })
                 ) {
@@ -335,6 +442,10 @@ fun XpiderNavGraph(
                     BandInfoScreen(
                         viewModel = vm,
                         onBack = { navController.popBackStack() },
+                        onSearchYouTube = { query -> navController.navigate(Routes.youTube(query)) { launchSingleTop = true } },
+                        onOpenVideo = { video, artist ->
+                            navController.navigate(Routes.youTubeVideo(video, artist)) { launchSingleTop = true }
+                        },
                         onOpenArtist = openArtist,
                         onOpenMember = openMember,
                         onOpenAlbum = { release, bandId ->
@@ -383,8 +494,46 @@ fun XpiderNavGraph(
                         viewModel = vm,
                         onBack = { navController.popBackStack() },
                         onOpenNowPlaying = openNowPlaying,
-                        onOpenArtist = openArtist
+                        onOpenArtist = openArtist,
+                        onOpenRecap = { openRecap(YearMonth.now()) }
                     )
+                }
+                composable(
+                    route = Routes.RECAP,
+                    arguments = listOf(navArgument(RecapViewModel.MONTH) { defaultValue = YearMonth.now().toString() })
+                ) {
+                    val vm: RecapViewModel = hiltViewModel()
+                    RecapScreen(
+                        viewModel = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenNowPlaying = openNowPlaying,
+                        onOpenArtist = openArtist,
+                        onOpenSleepHistory = openSleepHistory
+                    )
+                }
+                composable(Routes.SLEEP_HISTORY) {
+                    val vm: SleepHistoryViewModel = hiltViewModel()
+                    SleepHistoryScreen(viewModel = vm, onBack = { navController.popBackStack() }, onOpenNowPlaying = openNowPlaying)
+                }
+                composable(Routes.GEMINI_WEB) { entry ->
+                    val page = entry.arguments?.getString("page")
+                        ?.let { name -> GeminiPage.entries.find { it.name == name } }
+                        ?: return@composable
+                    GeminiWebScreen(page = page, onBack = { navController.popBackStack() })
+                }
+                composable(Routes.MIX) {
+                    MixScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() }, onOpenNowPlaying = openNowPlaying)
+                }
+                composable(Routes.MOOD) {
+                    MoodScreen(
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() },
+                        onOpenNowPlaying = openNowPlaying,
+                        onOpenGemini = openGemini
+                    )
+                }
+                composable(Routes.MERGE) {
+                    MergeScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() })
                 }
                 composable(Routes.SLEEP) {
                     val vm: SleepViewModel = hiltViewModel()
@@ -453,7 +602,6 @@ fun XpiderNavGraph(
         }
     }
 
-    val context = LocalContext.current
     LaunchedEffect(playerController) {
         playerController.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
@@ -466,15 +614,16 @@ fun XpiderNavGraph(
 
     songDownloadState?.takeIf { !it.isHidden }?.let { SongDownloadDialog(it, songDownloads) }
 
-    organizeState?.let { OrganizeDialog(it, organizer, authorizedFolders, onAuthorizeFolder = onRequestFileAccess) }
+    organizeState?.takeIf { !it.isHidden }?.let { OrganizeDialog(it, organizer, authorizedFolders, onAuthorizeFolder = onRequestFileAccess) }
 
-    uploadState?.let { st ->
+    uploadState?.takeIf { !it.isHidden }?.let { st ->
         LyricsUploadDialog(
             state = st,
-            onSetReplace = uploadVm::setReplace,
-            onSetReplaceAll = uploadVm::setReplaceAll,
-            onStart = uploadVm::start,
-            onDismiss = uploadVm::dismiss
+            onSetReplace = lyricsUploads::setReplace,
+            onSetReplaceAll = lyricsUploads::setReplaceAll,
+            onStart = lyricsUploads::start,
+            onHide = lyricsUploads::hide,
+            onDismiss = lyricsUploads::dismiss
         )
     }
 
@@ -483,6 +632,8 @@ fun XpiderNavGraph(
             state = st,
             onToggleUpgradePlain = lyricsVm::updateAlbumUpgradePlain,
             onStart = lyricsVm::startAlbumDownload,
+            onStop = { st.download?.let(lyricsVm.downloads::stop) },
+            onRetry = { st.download?.let(lyricsVm.downloads::retry) },
             onDismiss = lyricsVm::dismissAlbumDownload,
             onOpenManualSearch = { trackId ->
                 lyricsVm.dismissAlbumDownload()
@@ -494,11 +645,20 @@ fun XpiderNavGraph(
 }
 
 @Composable
-private fun RowScope.TopLevelItem(icon: ImageVector, @StringRes label: Int, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.TopLevelItem(
+    icon: ImageVector,
+    @StringRes label: Int,
+    selected: Boolean,
+    /** What is going on behind it, 0 for nothing. */
+    badge: Int = 0,
+    onClick: () -> Unit
+) {
     NavigationBarItem(
         selected = selected,
         onClick = onClick,
-        icon = { Icon(icon, contentDescription = null) },
+        icon = {
+            BadgedBox(badge = { if (badge > 0) CountBadge(badge) }) { Icon(icon, contentDescription = null) }
+        },
         label = { Text(stringResource(label).uppercase(), maxLines = 1) },
         colors = NavigationBarItemDefaults.colors(
             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -508,4 +668,10 @@ private fun RowScope.TopLevelItem(icon: ImageVector, @StringRes label: Int, sele
             indicatorColor = Color.Transparent
         )
     )
+}
+
+@Composable
+private fun CountBadge(count: Int) {
+    val description = pluralStringResource(R.plurals.tasks_active, count, count)
+    Badge(modifier = Modifier.semantics { contentDescription = description }) { Text(if (count > 99) "99+" else "$count") }
 }

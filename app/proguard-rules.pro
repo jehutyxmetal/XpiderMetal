@@ -33,3 +33,10 @@
 -dontwarn org.ietf.jgss.**
 -dontwarn org.newsclub.net.unix.**
 -dontwarn org.slf4j.**
+
+# The library of yt-dlp reads its files with commons-compress, which finds its kinds of fields by class
+-keep class com.yausername.** { *; }
+-keep class org.apache.commons.compress.archivers.zip.** { *; }
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.tukaani.xz.**
+-dontwarn java.beans.**

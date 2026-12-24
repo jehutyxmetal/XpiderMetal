@@ -32,6 +32,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -48,8 +49,8 @@ import com.xpidermetal.app.core.model.HeadsetKind
 import com.xpidermetal.app.core.model.HeadsetSettings
 import com.xpidermetal.app.core.model.ReplayGainMode
 import com.xpidermetal.app.core.util.AppStrings
-import com.xpidermetal.app.core.util.FairShuffle
 import com.xpidermetal.app.core.util.PlayCounter
+import com.xpidermetal.app.data.audio.SongAnalysisRepository
 import com.xpidermetal.app.data.jellyfin.JellyfinException
 import com.xpidermetal.app.data.jellyfin.JellyfinHttp
 import com.xpidermetal.app.data.prefs.AppSettingsRepository
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -79,11 +81,16 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var settingsRepository: AppSettingsRepository
     @Inject lateinit var autoMediaTree: AutoMediaTree
     @Inject lateinit var equalizerController: EqualizerController
+    @Inject lateinit var autoEqualizer: AutoEqualizerMode
     @Inject lateinit var sleepTimerManager: SleepTimerManager
+    @Inject lateinit var sleepHistory: SleepHistoryRecorder
     @Inject lateinit var jellyfinHttp: JellyfinHttp
     @Inject lateinit var jellyfinStreaming: JellyfinStreaming
     @Inject lateinit var audioSpectrum: AudioSpectrum
     @Inject lateinit var lastQueueStore: LastQueueStore
+    @Inject lateinit var mixMode: MixMode
+    @Inject lateinit var queueShuffler: QueueShuffler
+    @Inject lateinit var songAnalysis: SongAnalysisRepository
     @Inject lateinit var strings: AppStrings
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -100,7 +107,10 @@ class XpiderPlaybackService : MediaLibraryService() {
 
     /** Running while there is sound. */
     private var listeningJob: Job? = null
-    private val playCounter = PlayCounter()
+    private val playCounter = PlayCounter(PlayCounter.ENOUGH_MS)
+
+    /** For the history, which only has the songs that were heard for at least half of their length. */
+    private val historyCounter = PlayCounter()
 
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private var headsetMonitor: HeadsetMonitor? = null
@@ -117,6 +127,11 @@ class XpiderPlaybackService : MediaLibraryService() {
 
     /** While the last queue is put back, which is not the user choosing something. */
     private var isRestoring = false
+
+    private var songMixer: SongMixer? = null
+
+    /** While a mix goes to the next song: the one before it was heard until its end. */
+    private var isMixing = false
 
     private val headsetButton = HeadsetButton(serviceScope, ::onHeadsetPresses) { player?.let { seekBy(it, SEEK_STEP_MS) } }
 
@@ -146,9 +161,10 @@ class XpiderPlaybackService : MediaLibraryService() {
 
         // Files of the phone, and the server through its own client
         val dataSources = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(jellyfinHttp.client))
+        val mediaSources = JellyfinMediaSourceFactory(DefaultMediaSourceFactory(dataSources), jellyfinStreaming)
 
         val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(JellyfinMediaSourceFactory(DefaultMediaSourceFactory(dataSources), jellyfinStreaming))
+            .setMediaSourceFactory(mediaSources)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -160,8 +176,34 @@ class XpiderPlaybackService : MediaLibraryService() {
         player = exoPlayer
         equalizerController.attachToAudioSession(exoPlayer.audioSessionId)
 
-        sleepTimerManager.setPauseCallback {
-            player?.pause()
+        val mixer = SongMixer(
+            main = exoPlayer,
+            scope = serviceScope,
+            buildTail = { buildMixTail(exoPlayer, mediaSources, audioAttributes) },
+            featuresOf = { mediaId ->
+                AutoMediaTree.extractTrackId(mediaId)?.let { libraryRepository.getTrackById(it) }?.let { songAnalysis.featuresOf(it) }
+            },
+            canMix = { !sleepTimerManager.state.value.stopsAfterThisTrack },
+            goTo = { index, positionMs ->
+                isMixing = true
+                exoPlayer.seekTo(index, positionMs)
+                isMixing = false
+            }
+        )
+        songMixer = mixer
+        serviceScope.launch {
+            combine(mixMode.isOn, settingsRepository.mixSettings) { isOn, settings -> settings.takeIf { isOn } }
+                .distinctUntilChanged()
+                .collect {
+                    mixer.setSettings(it)
+                    updatePauseAtTrackEnd(exoPlayer)
+                }
+        }
+
+        sleepTimerManager.setPauseCallback(isPlaying = { exoPlayer.isPlaying }) {
+            // Between two songs it is already paused, about to go on
+            trackGapJob?.cancel()
+            exoPlayer.pause()
         }
 
         exoPlayer.addListener(object : Player.Listener {
@@ -228,10 +270,12 @@ class XpiderPlaybackService : MediaLibraryService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 playCounter.reset()
+                historyCounter.reset()
+                sleepHistory.onNewSong()
                 currentTrackId.value = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
                 if (isRestoring) return
                 savePlace(exoPlayer)
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                if (isMixing || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
                 ) {
                     sleepTimerManager.onTrackFinished()
@@ -243,7 +287,6 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
                 val trackId = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return
                 serviceScope.launch {
-                    libraryRepository.recordPlay(trackId)
                     adaptTo(trackId, exoPlayer)
                 }
             }
@@ -281,6 +324,10 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
         }
         serviceScope.launch {
+            // Another way of shuffling is for the songs that are already in the queue too
+            settingsRepository.shuffleMethod.drop(1).collect { refreshShuffleOrder(exoPlayer) }
+        }
+        serviceScope.launch {
             settingsRepository.headsetSettings.collect { settings ->
                 headsetSettings = settings
                 exoPlayer.setHandleAudioBecomingNoisy(settings.pauseOnDisconnect)
@@ -301,6 +348,9 @@ class XpiderPlaybackService : MediaLibraryService() {
                 updatePauseAtTrackEnd(exoPlayer)
             }
         }
+
+        serviceScope.launch { autoEqualizer.follow(currentTrackId) }
+        serviceScope.launch { autoEqualizer.curve.collect { equalizerController.setAutoLevels(it?.levelsMb) } }
 
         serviceScope.launch {
             settingsRepository.audioSettings.collectLatest { settings ->
@@ -333,6 +383,24 @@ class XpiderPlaybackService : MediaLibraryService() {
         if (headsetConnectedAt == null) headsetConnectedAt = SystemClock.elapsedRealtime()
         resumeOnConnect(HeadsetKind.BLUETOOTH, wasStartedForIt = true)
         return START_NOT_STICKY
+    }
+
+    /** It shares the audio session, so the equalizer is also the same. The focus is the business of the other one. */
+    @OptIn(UnstableApi::class)
+    private fun buildMixTail(main: ExoPlayer, mediaSources: MediaSource.Factory, attributes: AudioAttributes): ExoPlayer {
+        val gain = ReplayGainAudioProcessor().apply { copyGainOf(replayGainProcessor) }
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink = DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(gain)).build()
+        }
+        return ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(mediaSources)
+            .setAudioAttributes(attributes, /* handleAudioFocus = */ false)
+            .build()
+            .also { it.audioSessionId = main.audioSessionId }
     }
 
     @OptIn(UnstableApi::class)
@@ -484,10 +552,14 @@ class XpiderPlaybackService : MediaLibraryService() {
         while (currentCoroutineContext().isActive) {
             delay(1_000L)
             val now = SystemClock.elapsedRealtime()
-            if (playCounter.listen(now - last, player.duration)) {
-                player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
-                    // Not lost if the player is paused at that very moment
-                    ?.let { trackId -> serviceScope.launch { libraryRepository.countPlay(trackId) } }
+            val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
+            val isPlay = playCounter.listen(now - last, player.duration)
+            val isHeard = historyCounter.listen(now - last, player.duration)
+            if (trackId != null) {
+                // In the scope of the service: not lost if the player is paused at that very moment
+                if (isPlay) serviceScope.launch { libraryRepository.countPlay(trackId) }
+                if (isHeard) serviceScope.launch { libraryRepository.recordPlay(trackId) }
+                sleepHistory.onListening(trackId, now - last)
             }
             last = now
             // Android can end the app without notice
@@ -502,7 +574,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     private fun updatePauseAtTrackEnd(player: ExoPlayer) {
         player.pauseAtEndOfMediaItems =
-            !latestAudioSettings.gaplessEnabled || sleepTimerManager.state.value.stopsAfterThisTrack
+            (!latestAudioSettings.gaplessEnabled && !mixMode.isOn.value) || sleepTimerManager.state.value.stopsAfterThisTrack
     }
 
     /** Repeating the queue deals it again, instead of playing the same shuffled order in a loop. */
@@ -515,12 +587,18 @@ class XpiderPlaybackService : MediaLibraryService() {
     private fun refreshShuffleOrder(player: ExoPlayer) {
         shuffleJob?.cancel()
         shuffleJob = serviceScope.launch {
-            val heard = libraryRepository.getHeardInShuffleRound()
-            if (!player.shuffleModeEnabled || player.mediaItemCount == 0) return@launch
-            val ids = (0 until player.mediaItemCount).map { index ->
+            fun queue() = (0 until player.mediaItemCount).map { index ->
                 AutoMediaTree.extractTrackId(player.getMediaItemAt(index).mediaId) ?: -1L
             }
-            player.setShuffleOrder(QueueShuffleOrder(FairShuffle.order(ids, player.currentMediaItemIndex, heard)))
+            while (player.shuffleModeEnabled && player.mediaItemCount > 0) {
+                val ids = queue()
+                val current = player.currentMediaItemIndex
+                val order = queueShuffler.order(ids, current)
+                // The queue can change in the meantime, and then that order is of no use
+                if (current != player.currentMediaItemIndex || ids != queue()) continue
+                if (player.shuffleModeEnabled) player.setShuffleOrder(QueueShuffleOrder(order))
+                return@launch
+            }
         }
     }
 
@@ -582,6 +660,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         player?.let(::savePlace)
         headsetMonitor?.stop()
+        songMixer?.release()
         sleepTimerManager.cancel()
         equalizerController.release()
         mediaLibrarySession?.release()
@@ -713,6 +792,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
+            mixMode.onNewQueue()
             val queue = mediaItems.singleOrNull()?.let { autoMediaTree.queueFor(it) }
             if (queue != null) {
                 MediaSession.MediaItemsWithStartPosition(queue.items, queue.startIndex, startPositionMs)

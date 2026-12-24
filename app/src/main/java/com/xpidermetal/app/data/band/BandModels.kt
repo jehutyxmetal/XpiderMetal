@@ -9,6 +9,24 @@ sealed interface BandLookup<out T> {
     data object Failed : BandLookup<Nothing>
 }
 
+enum class BandSource(val siteName: String) {
+    WIKIPEDIA("Wikipedia"),
+    AUDIO_DB("TheAudioDB"),
+    METAL_ARCHIVES("Encyclopaedia Metallum"),
+    BANDCAMP("Bandcamp")
+}
+
+/** One of those with the same name in a source. */
+data class BandOption(val id: String, val name: String, val detail: String, val imageUrl: String? = null) {
+    companion object {
+        /** What is kept when the user says that none of them is the right one. */
+        const val NONE = "none"
+    }
+}
+
+/** What was found, and everything that it could have been. */
+data class BandMatch<out T>(val lookup: BandLookup<T>, val options: List<BandOption> = emptyList())
+
 data class WikipediaArticle(
     val title: String,
     val description: String?,
@@ -50,7 +68,9 @@ data class MetalArchivesRef(
     val genre: String,
     val country: String,
     val pageUrl: String
-)
+) {
+    val logoUrls: List<String> get() = MetalArchivesBandSource.imageUrls(pageUrl, "_logo")
+}
 
 data class BandMember(val name: String, val role: String, val pageUrl: String? = null) {
     /** Where their photo may be. Not everyone has one. */
@@ -95,6 +115,11 @@ data class MetalArchivesBand(
     val label: String?,
     val yearsActive: String?,
     val lineup: List<BandMember>,
-    val releases: List<BandRelease>,
-    val sameName: List<MetalArchivesRef> = emptyList()
+    val releases: List<BandRelease>
 )
+
+/** The one that the user chose, or the first one, which is the most likely. */
+internal fun <T> matchOf(found: List<T>, chosen: String?, idOf: (T) -> String, optionOf: (T) -> BandOption): BandMatch<T> {
+    val match = if (chosen == BandOption.NONE) null else found.find { idOf(it) == chosen } ?: found.firstOrNull()
+    return BandMatch(match?.let { BandLookup.Found(it) } ?: BandLookup.NotFound, found.map(optionOf))
+}
