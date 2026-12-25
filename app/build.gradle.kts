@@ -9,15 +9,15 @@ plugins {
 }
 
 android {
-    namespace = "com.xpidermetal.app"
+    namespace = "com.jehutyx.apps.xpidermetal"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.xpidermetal.app"
+        applicationId = "com.jehutyx.apps.xpidermetal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 32
-        versionName = "0.4.28"
+        versionCode = 74
+        versionName = "0.4.70"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

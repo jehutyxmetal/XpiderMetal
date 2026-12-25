@@ -1,26 +1,36 @@
-# Jehuty XpiderMetal Player
+# XpiderMetal Player
 
 Reproductor de música local y descargador/sincronizador avanzado de letras para **Android (Kotlin + Jetpack Compose + Material 3 + Media3)**, pensado especialmente para bibliotecas extensas de **Metal** (Black Metal, Death Metal, Heavy Metal, Thrash Metal y subgéneros), Rock, Hard Rock, Pop y Rap.
 
 ## Características principales
 
-* **Reproductor completo (Media3 / ExoPlayer):** reproducción en segundo plano, controles en notificación y Bluetooth, **Android Auto**, *gapless playback*, cola editable, que se recupera al volver a abrir la app con la misma canción y en el mismo minuto, temporizador de apagado (por tiempo o por canciones, con historial de sueño), varios modos de aleatorio, historial, favoritos y playlists.
+* **Bienvenida y dos modos:** la primera vez, seis pantallas explican lo principal, dónde se usa la IA y para qué es cada permiso. Al final eliges el modo **simple** (un reproductor normal) o el **avanzado** (todo); se cambia cuando quieras en **Ajustes → Modo y cumpleaños**.
+* **VIS (Very Important Songs):** las canciones que significan algo para ti, por encima de las favoritas. Se marcan con el diamante de *Reproduciendo* y tienen su lugar en Inicio y en la biblioteca. Con tres o más se dibuja un perfil animado a partir de su género, sonido y años. Se hace en el teléfono, sin IA, y es un juego, no una evaluación psicológica.
+* **Inicio a tu gusto:** ordena los botones y ordena u oculta las secciones. Con tu fecha de nacimiento (opcional), *Surprise me!* señala tu generación y el día de tu cumpleaños hay una selección de canciones.
+* **Reproductor completo (Media3 / ExoPlayer):** reproducción en segundo plano, controles en notificación y Bluetooth, **Android Auto**, *gapless playback*, cola editable, que se recupera al volver a abrir la app con la misma canción y en el mismo minuto, temporizador de apagado (por tiempo o por canciones, con historial de sueño y un volumen propio, que al terminar vuelve al de antes y cierra la app), varios modos de aleatorio, historial, favoritos y playlists.
 * **Información de la canción y de la banda:** datos del archivo y ficha del artista desde Wikipedia, TheAudioDB y Encyclopaedia Metallum (Metal Archives) y Bandcamp (con su logo y su enlace), una tarjeta por origen, con fotos (Wikimedia Commons), videos y las bandas similares que hay en la biblioteca (Metal Archives y Deezer). Cada miembro lleva su foto y el acceso a sus otras bandas y proyectos; cada álbum, su portada y una pantalla con datos, canciones y músicos. Si hay varias bandas con el mismo nombre se elige la correcta, y la app lo recuerda.
 * **Traducción en el teléfono (ML Kit):** detecta el idioma de la letra y la traduce al español junto con el título de la canción (se puede apagar), y los textos de la banda en ambos sentidos. Descarga el idioma (unos 30 MB) la primera vez; el texto no sale del teléfono.
+* **Canciones saltadas:** cuenta cuántas veces pasas a la siguiente durante los primeros 30 segundos de una canción. Tras 5 saltos seguidos sin escucharla (se puede cambiar) aparece en su sección: en Inicio y en Ajustes → Herramientas eliges, una por una o varias a la vez, si las mantienes o borras sus archivos (solo los del teléfono).
 * **Estadísticas:** reproducciones, canciones y artistas más escuchados, lo que nunca se ha reproducido y un resumen de cada mes. Una canción cuenta al pasar la mitad o a los 30 segundos.
 * **Audio profesional:** Ecualizador (desde Inicio) con presets de metal (*Heavy Metal*, *Classic / NWOBHM*, *Thrash / Death*, *Death*, *Black*, *Doom / Stoner*, *Power / Symphonic*, *Progressive*, *Metalcore / Djent*) y *Rock*, *Bass Boost*, *Vocals*, *Custom* + **ReplayGain** con limitador suave. El **ecualizador automático** (apagado por defecto) se adapta a cada canción por su género y cómo suena, y cada género puede tener su propio preset, con una recomendación hecha en el teléfono.
 * **Visualizador en la portada:** reacciona a la música, con cinco estilos, opacidad y tamaño a elegir, sin permiso de micrófono. El marco toma los colores de la portada, gira y cambia con el ritmo, y tiene siete estilos: liso, gradiente, picos, barras, onda, puntos y anillos. La barra de progreso tiene nueve, uno de ellos Nothing OS.
 * **Biblioteca local compatible con Google Play Store:** `MediaStore` + permisos de carpetas **SAF** (`ACTION_OPEN_DOCUMENT_TREE`) para escribir `.lrc` e incrustar tags en **MP3** (`USLT` + opción `SYLT`), **FLAC** (`LYRICS`), **M4A/AAC/ALAC** (`©lyr`), **OGG** y **Opus** (`OpusTags`).
 * **Editor de tags y archivos:** campos y portada (del teléfono o de iTunes, Deezer y Metal Archives, en una canción o todo el álbum), renombrado con tokens (`{track}. {title}`) y, en la vista de carpetas, reestructuración a `{artist}/{year} {album}`. Siempre con vista previa antes de mover o renombrar.
-* **Imágenes de la canción:** ver todas las que lleva dentro el archivo y poner una como portada de todo el álbum, sin perder las anteriores. Con Gemini activo, crea una imagen a partir de la letra, que se descarga o se agrega a la canción. Siempre pregunta antes: Google recibe el título, el artista y la letra, y cobra cada imagen.
-* **Tareas en segundo plano:** las descargas de letras (con hasta 3 intentos), videos, audio y canciones, la sincronización con Jellyfin y los demás trabajos largos siguen mientras usas la app o la dejas. **Ajustes → Tareas en segundo plano** muestra su avance y permite detenerlos o reintentarlos; un contador en Ajustes dice cuántos hay activos y una notificación avisa al terminar cada uno.
-* **YouTube:** busca los videos de una banda, los reproduce dentro de la app y descarga el video o el audio con **yt-dlp** en la carpeta que elijas. Descarga solo lo que es tuyo o para lo que tienes permiso.
+* **Canciones con información incompleta** (*Ajustes → Herramientas*): localiza las que no tienen etiquetas o portada y busca lo que falta en Deezer e iTunes. Muestra lo encontrado antes de guardarlo, no toca lo que el archivo ya tiene y deja sin seleccionar las coincidencias dudosas.
+* **Editor avanzado:** disco, compositor, autor de la letra, sello, pulsaciones y comentario, y varias imágenes por canción.
+* **Imágenes de la canción:** ver todas las que lleva dentro el archivo y poner una como portada de todo el álbum, sin perder las anteriores. Crea una a partir de la letra, que se descarga o se agrega a la canción, con:
+  * **Una IA local:** el servidor de **LLM Hub Desktop** (puerto 8642) o de **Stable Diffusion WebUI** (`--api`), en tu red.
+  * **LLM Hub en el teléfono:** no permite que otras apps le pidan imágenes, así que la app copia el prompt, lo abre y luego toma la imagen de la galería.
+  * **Gemini:** siempre pregunta antes. Google recibe el título, el artista y la letra, y cobra cada imagen.
+* **Tareas en segundo plano:** las descargas de letras, videos, audio y canciones, la sincronización con Jellyfin y los demás trabajos largos siguen mientras usas la app o la dejas. **Ajustes → Tareas en segundo plano** muestra su avance y permite detenerlos o reintentarlos; un contador en Ajustes dice cuántos hay activos y una notificación avisa al terminar cada uno.
+* **YouTube:** busca los videos de una banda, los reproduce dentro de la app y descarga el video o el audio con **yt-dlp** en la carpeta que elijas y con la calidad que elijas (video de 360p a 1080p, audio de 48 o 128 kbps). Un historial guarda cada descarga con su calidad, tamaño y fecha. Descarga solo lo que es tuyo o para lo que tienes permiso.
 * **Descarga desde Jellyfin:** canciones sueltas o álbumes completos, con tags y portada, en `Music/Jellyfin/{artist}/{year} {album}/`.
 * **Motor de letras multi-fuente:**
   * Cascada gratuita: **LRCLIB**, **NetEase**, **Kugou**.
   * APIs con clave propia: **Musixmatch** y **Genius API**.
   * Scraper web *headless* por defecto: **Encyclopaedia Metallum (Metal-Archives)**, **Genius**, **DarkLyrics**, **AZLyrics** y sitios personalizados configurables.
   * **Navegador WebView integrado** con búsqueda DuckDuckGo/Google y un solo botón para usar la letra de la página: la detecta, toma lo seleccionado o deja tocarla.
+  * Las letras sincronizadas van primero. Si hay varias que coinciden, pregunta si quieres verlas y elegir (se apaga en Ajustes).
   * Descarga por canción o por álbum, con el destino (`.lrc`, incrustar o ambos) elegido una vez en Ajustes.
 * **Visor karaoke y Editor de letras:** auto-scroll, resaltado palabra por palabra **Enhanced LRC (`<mm:ss.xx>`)**, tocar línea para saltar, ajuste del tiempo mientras suena, y un editor para sincronizar en automático o a mano, con una marca en la barra por cada línea. En el reproductor se pasa de la portada a las letras deslizando.
 * **Autosincronización con IA:**
@@ -30,10 +40,14 @@ Reproductor de música local y descargador/sincronizador avanzado de letras para
 * **Temas personalizables:** AMOLED + colores dinámicos de carátula, Material You, Oscuro Metálico Fijo y creador de paletas personalizadas (con tokens aislados en `ui/theme/DesignTokens.kt`).
 * **Modos y herramientas**:
   * **Mix Mode**: tus canciones como un set de DJ, con fundido de 3 a 12 s y tempo ajustado cuando dos canciones se parecen.
-  * **Mood Mode**: detecta el mood de tus últimas 30 canciones y crea una playlist. Puede estimarlo en el teléfono (género y sonido, sin IA generativa) o con la IA elegida en Ajustes: **Gemini**, **OpenAI** o tu propio servidor **Ollama**, que reciben títulos, artistas y géneros solo si lo aceptas. Trabaja en segundo plano y avisa al terminar.
+  * **Mood Mode**: detecta el mood de tus últimas 30 canciones y crea una playlist. Puede estimarlo en el teléfono (género y sonido, sin IA generativa) o con la IA elegida en Ajustes: **Gemini**, **OpenAI** o una IA local (**Ollama**, **PocketPal AI**, **llama.cpp** en Termux u otra compatible con OpenAI), que reciben títulos, artistas y géneros solo si lo aceptas. Trabaja en segundo plano y avisa al terminar.
   * **Unir canciones**: varias canciones en un solo archivo M4A, con fundido a compás, volumen igualado, recorte de cada canción y la opción de escuchar cada unión antes de crear el archivo.
-  * **Respaldo y restauración**: ajustes, historial y, si quieres, las claves de IA, en un archivo cifrado con tu contraseña. Sin ella no se puede abrir.
+  * **Respaldo y restauración**: ajustes, historial, VIS, canciones saltadas, favoritos (canciones, álbumes y artistas), listas de reproducción y, si quieres, las claves de IA, en un archivo cifrado con tu contraseña. Sin ella no se puede abrir. Al restaurar, cada dato vuelve a su canción aunque esta haya cambiado de carpeta, de nombre de archivo o de etiquetas. También se guarda y se restaura en **Google Drive**, con el selector de archivos de Android y sin dar a la app acceso a tu cuenta.
   * **Historial con calendario**: las canciones y el mood de cada día.
+
+## Instalar y actualizar
+
+El APK de cada versión está en [Releases](https://github.com/jehutyxmetal/XpiderMetal/releases/latest). Con [Obtainium](https://github.com/ImranR98/Obtainium) se instala y se actualiza agregando la dirección `https://github.com/jehutyxmetal/XpiderMetal`.
 
 ## Descargar APK compilado (GitHub Actions)
 

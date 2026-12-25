@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.xpidermetal.baselineprofile"
+    namespace = "com.jehutyx.apps.xpidermetal.baselineprofile"
     compileSdk = 35
 
     defaultConfig {

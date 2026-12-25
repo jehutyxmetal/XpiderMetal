@@ -7,11 +7,11 @@
 -keepclasseswithmembers class kotlinx.serialization.json.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep,includedescriptorclasses class com.xpidermetal.app.**$$serializer { *; }
--keepclassmembers class com.xpidermetal.app.** {
+-keep,includedescriptorclasses class com.jehutyx.apps.xpidermetal.**$$serializer { *; }
+-keepclassmembers class com.jehutyx.apps.xpidermetal.** {
     *** Companion;
 }
--keepclasseswithmembers class com.xpidermetal.app.** {
+-keepclasseswithmembers class com.jehutyx.apps.xpidermetal.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

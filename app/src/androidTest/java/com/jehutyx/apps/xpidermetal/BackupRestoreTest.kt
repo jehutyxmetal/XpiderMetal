@@ -1,0 +1,182 @@
+package com.jehutyx.apps.xpidermetal
+
+import com.jehutyx.apps.xpidermetal.data.backup.RestoreResult
+import com.jehutyx.apps.xpidermetal.data.db.PlaylistEntity
+import com.jehutyx.apps.xpidermetal.data.db.FavoriteArtistEntity
+import com.jehutyx.apps.xpidermetal.data.db.FavoriteAlbumEntity
+import com.jehutyx.apps.xpidermetal.data.db.YouTubeDownloadEntity
+import com.jehutyx.apps.xpidermetal.data.db.SongSkipEntity
+import com.jehutyx.apps.xpidermetal.data.db.VisSongEntity
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.jehutyx.apps.xpidermetal.data.backup.BackupFile
+import com.jehutyx.apps.xpidermetal.data.backup.BackupParts
+import com.jehutyx.apps.xpidermetal.data.backup.BackupRepository
+import com.jehutyx.apps.xpidermetal.data.db.HistoryEntity
+import com.jehutyx.apps.xpidermetal.data.db.SleepSessionEntity
+import com.jehutyx.apps.xpidermetal.data.db.SleepSongEntity
+import com.jehutyx.apps.xpidermetal.data.db.TrackEntity
+import com.jehutyx.apps.xpidermetal.data.db.XpiderDatabase
+import com.jehutyx.apps.xpidermetal.data.prefs.Secret
+import com.jehutyx.apps.xpidermetal.data.prefs.SecretStore
+import com.jehutyx.apps.xpidermetal.data.prefs.settingsDataStore
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BackupRestoreTest {
+    private companion object {
+        const val PASSWORD = "a good password"
+    }
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val old = Room.inMemoryDatabaseBuilder(context, XpiderDatabase::class.java).build()
+    private val new = Room.inMemoryDatabaseBuilder(context, XpiderDatabase::class.java).build()
+
+    @After
+    fun close() {
+        old.close()
+        new.close()
+    }
+
+    private fun track(id: Long, title: String) = TrackEntity(
+        id = id, contentUri = "content://$id", title = title, artist = "A", album = "B", albumId = 1,
+        albumArtUri = null, genre = "Metal", durationMs = 1000, trackNumber = 1, year = 1990,
+        folderPath = "Music", fileName = "$title.mp3", format = "MP3", bitrateKbps = 320, sizeBytes = 1, dateAddedSec = 1
+    )
+
+    @Test
+    fun theHistoryGoesToAnotherPhoneAndIsNotCountedTwice() = runBlocking {
+        old.trackDao().upsertTracks(listOf(track(1, "One"), track(2, "Two")))
+        listOf(1L to 10L, 2L to 20L, 1L to 30L).forEach { (id, at) -> old.historyDao().recordPlay(HistoryEntity(trackId = id, playedAtMs = at)) }
+        listOf(1L to 10L, 2L to 20L, 1L to 30L).forEach { (id, at) -> old.playStatsDao().countPlay(id, at) }
+        old.sleepDao().saveSession(SleepSessionEntity(5, 9, 4, 60_000, 0, finishesSong = true, isComplete = true))
+        old.sleepDao().addSongs(listOf(SleepSongEntity(5, 0, 2), SleepSongEntity(5, 1, 1)))
+
+        old.songSkipDao().save(listOf(SongSkipEntity(1, 4, 3, 60), SongSkipEntity(2, 9, 9, 70)))
+        new.songSkipDao().save(listOf(SongSkipEntity(70, 2, 1, 80, isKept = true)))
+        val video = YouTubeDownloadEntity("abcdefghijk", isVideo = true, 90, "A - One", "A", 720, 1_000)
+        old.youTubeDownloadDao().add(listOf(video))
+        old.visDao().add(listOf(VisSongEntity(1, 40), VisSongEntity(2, 50)))
+
+        val secrets = SecretStore(context)
+        val parts = BackupParts(settings = false, history = true, keys = false)
+        val backup = BackupFile.decode(BackupRepository(context, old, secrets).create(parts, PASSWORD).encode())!!.open(PASSWORD)!!
+        assertNull(backup.settings)
+
+        // The same song has another id and another place, and the other one is not there
+        new.trackDao().upsertTracks(listOf(track(70, "One").copy(folderPath = "Card/Albums", fileName = "01 - One.mp3")))
+        val target = BackupRepository(context, new, secrets)
+        repeat(2) { assertEquals(1, target.restore(backup, parts).missingSongs) }
+
+        assertEquals(listOf(70L to 10L, 70L to 30L), new.historyDao().observeAll().first().map { it.trackId to it.playedAtMs })
+        assertEquals(listOf(Triple(70L, 2, 30L)), new.playStatsDao().observeAll().first().map { Triple(it.trackId, it.playCount, it.lastPlayedAtMs) })
+        assertEquals(listOf(70L to 2), new.playStatsDao().getAllMonths().map { it.trackId to it.playCount })
+        assertEquals(listOf(4L), new.sleepDao().observeSessions().first().map { it.listenedMs })
+        assertEquals(listOf(70L), new.sleepDao().observeSongs().first().map { it.trackId })
+        assertEquals(listOf(video), new.youTubeDownloadDao().observeAll().first())
+        assertEquals(listOf(VisSongEntity(70, 40)), new.visDao().observeAll().first())
+        assertEquals(listOf(SongSkipEntity(70, 4, 1, 80, isKept = true)), new.songSkipDao().observeAll().first())
+    }
+
+    @Test
+    fun theFavoritesAndPlaylistsGoToAnotherPhone() = runBlocking {
+        old.trackDao().upsertTracks(listOf(track(1, "One"), track(2, "Two"), track(3, "Three"), track(-9, "Server")))
+        listOf(1L, 2L, -9L).forEach { old.trackDao().setFavorite(it, true) }
+        old.collectionFavoritesDao().addAlbum(FavoriteAlbumEntity(1, "B", "A", 5))
+        old.collectionFavoritesDao().addAlbum(FavoriteAlbumEntity(500, "Gone", "A", 6))
+        old.collectionFavoritesDao().addArtist(FavoriteArtistEntity("A", 7))
+        val lists = old.playlistDao()
+        listOf(3L, 1L, -9L).forEach { id -> lists.addTrackToPlaylist(lists.observePlaylists().first().firstOrNull()?.id ?: lists.insertPlaylist(PlaylistEntity(name = "Road", createdAtMs = 40)), id) }
+        lists.insertPlaylist(PlaylistEntity(name = "Empty", createdAtMs = 30))
+
+        val secrets = SecretStore(context)
+        val parts = BackupParts(settings = false, history = false, lists = true)
+        val backup = BackupRepository(context, old, secrets).create(parts, PASSWORD).open(PASSWORD)!!
+        assertNull(backup.history)
+
+        // Moved, with other ids, and 500 is another album here
+        fun moved(id: Long, title: String) = track(id, title).copy(folderPath = "Card", fileName = "x$id.mp3", albumId = 80)
+        new.trackDao().upsertTracks(listOf(moved(71, "One"), moved(73, "Three"), moved(74, "Mine"), moved(75, "Other").copy(album = "Else", albumId = 500)))
+        val target = new.playlistDao()
+        target.createPlaylist("road", listOf(74, 71))
+        val repository = BackupRepository(context, new, secrets)
+        repeat(2) { assertEquals(RestoreResult(missingSongs = 1, needsJellyfin = true), repository.restore(backup, parts)) }
+
+        assertEquals(listOf(71L), new.trackDao().observeFavorites().first().map { it.id })
+        val all = target.observePlaylists().first()
+        assertEquals(listOf("Empty", "road"), all.map { it.name }.sorted())
+        // What was here keeps its order, and what it lacked goes after
+        assertEquals(listOf(74L, 71L, 73L), target.getTracksInPlaylistOnce(all.single { it.name == "road" }.id).map { it.id })
+        val albums = new.collectionFavoritesDao().observeAlbums().first()
+        assertEquals(mapOf("B" to 80L), albums.filter { it.albumId >= 0 }.associate { it.name to it.albumId })
+        assertEquals(setOf("B", "Gone"), albums.mapTo(HashSet()) { it.name })
+        assertEquals(listOf("A"), new.collectionFavoritesDao().observeArtists().first().map { it.name })
+
+        // Once the server is connected, the rest comes with the same backup
+        new.trackDao().upsertTracks(listOf(track(-9, "Server")))
+        assertEquals(RestoreResult(missingSongs = 1), repository.restore(backup, parts))
+        assertEquals(setOf(71L, -9L), new.trackDao().observeFavorites().first().mapTo(HashSet()) { it.id })
+        assertEquals(listOf(74L, 71L, 73L, -9L), target.getTracksInPlaylistOnce(all.single { it.name == "road" }.id).map { it.id })
+    }
+
+    @Test
+    fun theKeysOnlyGoIfAskedFor() = runBlocking {
+        val secrets = SecretStore(context)
+        val before = secrets.secrets.first()[Secret.WHISPERX_AUTH_TOKEN].orEmpty()
+        val repository = BackupRepository(context, new, secrets)
+        try {
+            secrets.set(Secret.WHISPERX_AUTH_TOKEN, "sample-for-tests")
+            val without = repository.create(BackupParts(settings = true, history = true, keys = false), PASSWORD)
+            assertNull(without.open(PASSWORD)!!.keys)
+            val parts = BackupParts(settings = false, history = false, keys = true)
+            val backup = repository.create(parts, PASSWORD)
+            assertNull(repository.unlock(backup, "another password"))
+
+            secrets.set(Secret.WHISPERX_AUTH_TOKEN, "")
+            repository.restore(repository.unlock(backup, PASSWORD)!!, parts)
+            assertEquals("sample-for-tests", secrets.secrets.first()[Secret.WHISPERX_AUTH_TOKEN])
+        } finally {
+            secrets.set(Secret.WHISPERX_AUTH_TOKEN, before)
+        }
+    }
+
+    @Test
+    fun settingsGoBackToThoseOfTheBackup() = runBlocking {
+        val before = context.settingsDataStore.data.first()
+        val kept = stringPreferencesKey("test_backup_kept")
+        val later = stringPreferencesKey("test_backup_later")
+        val plainKey = stringPreferencesKey("gemini_api_key")
+        val repository = BackupRepository(context, new, SecretStore(context))
+        val parts = BackupParts(settings = true, history = false, keys = false)
+        try {
+            context.settingsDataStore.edit {
+                it[kept] = "then"
+                it[plainKey] = "never-in-a-backup"
+            }
+            val backup = repository.unlock(repository.create(parts, PASSWORD), PASSWORD)!!
+            assertNull(backup.settings!![plainKey.name])
+            context.settingsDataStore.edit {
+                it[kept] = "now"
+                it[later] = "now"
+            }
+            repository.restore(backup, parts)
+            val restored = context.settingsDataStore.data.first()
+            assertEquals("then", restored[kept])
+            assertNull(restored[later])
+        } finally {
+            context.settingsDataStore.edit {
+                it.clear()
+                it += before
+            }
+        }
+    }
+}

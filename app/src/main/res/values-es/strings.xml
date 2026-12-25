@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Jehuty XpiderMetal Player</string>
+    <string name="app_name">XpiderMetal Player</string>
 
     <!-- Navigation -->
     <string name="nav_library">Biblioteca</string>
@@ -25,7 +25,7 @@
 
     <!-- Permissions & Scanning -->
     <string name="permission_title">Acceso a tu biblioteca local</string>
-    <string name="permission_desc">Jehuty XpiderMetal Player necesita permiso para leer tu música local (MP3, FLAC, M4A, OGG/Opus). Para guardar letras y etiquetas pide después el acceso a los archivos.</string>
+    <string name="permission_desc">XpiderMetal Player necesita permiso para leer tu música local (MP3, FLAC, M4A, OGG/Opus). Para guardar letras y etiquetas pide después el acceso a los archivos.</string>
     <string name="permission_grant">Conceder permiso de audio</string>
     <string name="scan_library">Escanear biblioteca</string>
     <string name="scanning">Escaneando…</string>
@@ -981,15 +981,15 @@
     <string name="settings_tools">Tools</string>
     <string name="settings_tools_desc">Descargar de YouTube, unir canciones, respaldo y restauración</string>
     <string name="backup_title">Respaldo y restauración</string>
-    <string name="backup_desc">Configuraciones, histórico y claves de IA en un archivo</string>
+    <string name="backup_desc">Configuraciones, histórico, favoritos, listas y claves de IA en un archivo</string>
     <string name="backup_create">Crear un respaldo</string>
     <string name="backup_create_action">Guardar respaldo</string>
     <string name="backup_settings">Configuraciones</string>
     <string name="backup_settings_desc">Aspecto, reproducción, letras, IA y demás opciones. Sin las cuentas de Jellyfin y SFTP ni las claves de las letras.</string>
     <string name="backup_history">Histórico</string>
-    <string name="backup_history_desc">Canciones reproducidas, estadísticas, reproducciones por mes e historial de sueño.</string>
+    <string name="backup_history_desc">Canciones reproducidas, estadísticas, reproducciones por mes, historial de sueño y VIS.</string>
     <string name="backup_keys">Guardar las claves de las IAs</string>
-    <string name="backup_keys_desc">Las de Gemini, OpenAI y WhisperX.</string>
+    <string name="backup_keys_desc">Las de Gemini, OpenAI, WhisperX y tus IAs locales.</string>
     <string name="backup_no_keys">No hay claves de IA guardadas en este teléfono.</string>
     <string name="backup_password">Contraseña</string>
     <string name="backup_password_hint">Todo el respaldo se cifra con ella. Al menos %1$d caracteres. Si la olvidas, el respaldo no se podrá abrir.</string>
@@ -1038,9 +1038,9 @@
         <item quantity="other">de música en %d veces</item>
     </plurals>
     <plurals name="backup_missing_songs">
-        <item quantity="one">%d canción del histórico no está en este teléfono y se omitió.</item>
-        <item quantity="many">%d canciones del histórico no están en este teléfono y se omitieron.</item>
-        <item quantity="other">%d canciones del histórico no están en este teléfono y se omitieron.</item>
+        <item quantity="one">%d canción del respaldo no está en este teléfono y se omitió.</item>
+        <item quantity="many">%d canciones del respaldo no están en este teléfono y se omitieron.</item>
+        <item quantity="other">%d canciones del respaldo no están en este teléfono y se omitieron.</item>
     </plurals>
     <plurals name="recap_sleep_times">
         <item quantity="one">de música, en %d vez</item>
@@ -1201,7 +1201,6 @@
     <string name="task_finished">Terminada</string>
     <string name="task_not_finished">No se completó</string>
     <string name="task_of">%1$d de %2$d</string>
-    <string name="task_attempt">intento %1$d de %2$d</string>
     <string name="task_retrying">Se reintentará en unos segundos: intento %1$d de %2$d</string>
     <string name="task_unknown_error">Algo salió mal</string>
     <string name="task_stop">Detener %1$s</string>
@@ -1233,4 +1232,300 @@
     <string name="lyrics_copy">Copiar letra</string>
     <string name="youtube_search_or_url">Buscar o pegar una URL</string>
     <string name="youtube_paste">Pegar</string>
+
+    <!-- AI apps of the phone -->
+    <string name="engine_local_app">App de IA de este teléfono</string>
+    <string name="engine_local_app_short">App de IA</string>
+    <string name="engine_local_app_desc">PocketPal AI, o llama.cpp u Ollama dentro de Termux</string>
+    <string name="engine_local_app_notice">El Mood Mode pregunta a una app de IA que funciona en este teléfono. Estas apps solo escriben y no pueden escuchar, así que las letras se sincronizan con el método sin conexión.</string>
+    <string name="mood_local_app_warning">Generado con IA. Los títulos, artistas y géneros de tus últimas canciones van a la app de IA que configuraste. Si su dirección es de este teléfono, no salen de él.</string>
+    <string name="local_app_pocketpal">PocketPal AI</string>
+    <string name="local_app_llama">llama.cpp (Termux)</string>
+    <string name="local_app_ollama">Ollama (Termux)</string>
+    <string name="local_app_other">Otra</string>
+    <string name="local_app_pocketpal_help">1. En PocketPal, descarga un modelo y cárgalo.\n2. En sus ajustes, activa el servidor de API local. En la versión de Play Store es parte de PocketPal Plus, que es de pago.\n3. Desactiva ahí la descarga automática de memoria, o el modelo se cierra al volver a esta app.</string>
+    <string name="local_app_llama_help">1. En Termux: pkg install llama-cpp\n2. Después: llama-server -m modelo.gguf --port 8080\n3. Deja Termux abierto, con su wake lock activado.</string>
+    <string name="local_app_ollama_help">1. En Termux: pkg install ollama\n2. Después: ollama serve\n3. En otra sesión de Termux, descarga un modelo pequeño: ollama pull qwen3:1.7b</string>
+    <string name="local_app_other_help">Cualquier app o servidor que responda como la API de OpenAI (/v1/chat/completions). Escribe la dirección que te muestre.</string>
+    <string name="local_app_url">Dirección</string>
+    <string name="local_app_key">Clave de API (solo si pusiste una)</string>
+    <string name="local_app_test">Probar la conexión</string>
+    <string name="local_app_testing">Conectando…</string>
+    <string name="local_app_model">Modelo</string>
+    <string name="local_app_model_auto">El que esté cargado</string>
+    <string name="local_app_ready">Conectado: %1$s</string>
+    <string name="local_app_error_address">Escribe la dirección de la app de IA en Ajustes.</string>
+    <string name="local_app_error_insecure">Sin HTTPS solo se permiten direcciones de este teléfono o de tu propia red.</string>
+    <string name="local_app_error_network">La app de IA no responde. Comprueba que esté abierta y con su servidor activado.</string>
+    <string name="local_app_error_server">La app de IA respondió con un error: %1$s</string>
+    <string name="local_app_error_no_model">La app de IA no tiene ningún modelo cargado.</string>
+    <string name="local_app_error_answer">No se entendió la respuesta de la app de IA. Quizás otro modelo lo haga mejor.</string>
+    <string name="local_image_title">Imágenes con tu propia IA</string>
+    <string name="local_image_desc">Opcional. Con LLM Hub en tu computadora (Ajustes › API local, con acceso desde la red y su clave), las imágenes de las canciones se crean ahí en vez de con Gemini. También funcionan los servidores de Stable Diffusion (stable-diffusion.cpp, o WebUI con --api).\n\nLLM Hub para Android aún no acepta pedidos de otras apps: en Reproduciendo se copia el prompt, se abre LLM Hub y luego eliges la imagen que guardes ahí.</string>
+    <string name="local_image_url">Dirección del servidor de imágenes</string>
+    <string name="local_image_create">Crear con tu IA local</string>
+    <string name="local_image_error">El servidor de imágenes no responde. Revisa su dirección en Ajustes y que esté funcionando.</string>
+
+    <!-- Sleep Mode volume and lyrics to choose -->
+    <string name="sleep_volume">Cambiar el volumen</string>
+    <string name="sleep_volume_desc">Mientras corre el temporizador, el teléfono suena a este volumen. Al terminar, o si lo cierras, el volumen vuelve a como estaba.</string>
+    <string name="sleep_volume_value">%1$d%% del volumen</string>
+    <string name="sleep_closes_app">Al terminar, el reproductor sale de las notificaciones y la app se cierra.</string>
+    <string name="lyrics_choose_title">Hay varias letras</string>
+    <string name="lyrics_choose_desc">Hay %1$d letras que coinciden con «%2$s». Ya se guardó la más parecida. ¿Quieres verlas todas y elegir?</string>
+    <string name="lyrics_choose_see">Ver y elegir</string>
+    <string name="lyrics_choose_keep">Dejar esta</string>
+    <string name="lyrics_choose_setting">Elegir la letra a mano</string>
+    <string name="lyrics_choose_setting_desc">Si coincide más de una al descargar la letra de una canción, te pregunta si quieres verlas. Las sincronizadas siempre van primero.</string>
+
+    <!-- VIS -->
+    <string name="vis_short">VIS</string>
+    <string name="vis_title">Very Important Songs</string>
+    <string name="vis_mark">Marcar como canción muy importante</string>
+    <string name="vis_unmark">Quitar de las canciones muy importantes</string>
+    <string name="vis_intro">Las canciones que significan algo para ti: una persona, un momento, una parte de ti. Valen más que tus favoritas.</string>
+    <string name="vis_empty">Toca el diamante en Reproduciendo para guardar aquí las canciones que más te importan.</string>
+    <plurals name="vis_missing">
+        <item quantity="one">Con una canción más aparece tu perfil.</item>
+        <item quantity="other">Con %1$d canciones más aparece tu perfil.</item>
+    </plurals>
+    <string name="vis_unknown">Todavía se sabe muy poco de estas canciones (género, sonido) para hacer un perfil.</string>
+    <string name="vis_profile">Tu perfil</string>
+    <string name="vis_open_profile">Ver mi perfil</string>
+    <string name="vis_add">Elegir canciones</string>
+    <string name="vis_remove">Quitar %1$s de VIS</string>
+    <string name="vis_scene">Tus canciones más importantes girando alrededor del icono de tu perfil</string>
+    <string name="vis_traits">Lo que muestran tus canciones</string>
+    <string name="vis_notes">Lo que llama la atención</string>
+    <string name="vis_certainty">Hecho con %1$d canciones. Mientras más agregues, más se parecerá a ti.</string>
+    <string name="vis_disclaimer">Es un juego hecho con los géneros, el sonido y los años de tus canciones, no una evaluación psicológica. Se hace en este teléfono, sin IA, y no se envía a ningún lado.</string>
+    <string name="vis_rage">Rebelde</string>
+    <string name="vis_rage_desc">Guardas canciones que gritan lo que otros callan. La fuerza te ayuda a soltar lo que pesa, y sales con más calma.</string>
+    <string name="vis_epic">Alma de leyenda</string>
+    <string name="vis_epic_desc">Buscas historias más grandes que un solo día. La música te da valor y un lugar para imaginar.</string>
+    <string name="vis_energy">Motor imparable</string>
+    <string name="vis_energy_desc">Tus canciones te ponen en marcha. Acudes a ellas para empezar, seguir y no rendirte.</string>
+    <string name="vis_dark">Guardián de la noche</string>
+    <string name="vis_dark_desc">Las sombras no te asustan. Encuentras belleza donde otros apartan la mirada.</string>
+    <string name="vis_melancholy">Corazón profundo</string>
+    <string name="vis_melancholy_desc">Sientes las cosas por completo. Tus canciones guardan personas y momentos que no quieres olvidar.</string>
+    <string name="vis_calm">Mente serena</string>
+    <string name="vis_calm_desc">Buscas aire y espacio. Tus canciones son el lugar donde vuelves a ti.</string>
+    <string name="vis_party">Chispa de la fiesta</string>
+    <string name="vis_party_desc">Para ti la música es mejor en compañía. Tus canciones recuerdan risas, viajes y gente.</string>
+    <string name="vis_trait_intensity">Intensidad</string>
+    <string name="vis_trait_introspection">Introspección</string>
+    <string name="vis_trait_imagination">Imaginación</string>
+    <string name="vis_trait_curiosity">Curiosidad</string>
+    <string name="vis_trait_loyalty">Lealtad</string>
+    <string name="vis_trait_nostalgia">Nostalgia</string>
+    <string name="vis_note_second">También hay mucho de esto en ti: %1$s.</string>
+    <string name="vis_note_genre">Lo que más se repite es %1$s.</string>
+    <string name="vis_note_artist">Vuelves una y otra vez a %1$s.</string>
+    <string name="vis_note_decade">La década que más aparece es la de %1$d.</string>
+    <string name="vis_note_youth">Muchas salieron cuando tenías entre 12 y 22 años: esa música suele quedarse para toda la vida.</string>
+    <string name="vis_note_traits">Lo que más destaca en ellas: %1$s y %2$s.</string>
+
+    <!-- LLM Hub -->
+    <string name="local_image_key">Clave del servidor de imágenes</string>
+    <string name="local_image_error_key">El servidor de imágenes pide una clave, o la de Ajustes no es correcta.</string>
+    <string name="llm_hub_open">Copiar y abrir LLM Hub</string>
+    <string name="llm_hub_open_desc">Pega el prompt en su generador de imágenes, guarda la imagen y vuelve aquí para elegirla.</string>
+    <string name="song_image_pick">Elegir una imagen de la galería</string>
+
+    <!-- Home, birthday and generations -->
+    <string name="home_edit">Organizar Inicio</string>
+    <string name="home_edit_desc">Arrastra para cambiar el orden. Lo que apagues se oculta y puedes volver a mostrarlo cuando quieras.</string>
+    <string name="home_edit_actions">Botones, siempre visibles</string>
+    <string name="home_edit_sections">Secciones</string>
+    <string name="home_edit_reset">Volver al orden original</string>
+    <string name="home_totals">Número de canciones</string>
+    <string name="settings_home">Inicio</string>
+    <string name="settings_home_summary">Orden y qué se muestra</string>
+    <string name="era_yours">Tu generación: %1$s</string>
+    <string name="era_yours_badge">La tuya</string>
+    <string name="birthday_title">¡Feliz cumpleaños!</string>
+    <plurals name="birthday_years">
+        <item quantity="one">%1$d año de música. Aquí tienes unas canciones para celebrarlo.</item>
+        <item quantity="other">%1$d años de música. Aquí tienes unas canciones para celebrarlos.</item>
+    </plurals>
+    <string name="birthday_play">Poner mis canciones de cumpleaños</string>
+    <string name="birthday_label">Fecha de nacimiento</string>
+    <string name="birthday_optional">Opcional. Sirve para saber tu generación en Surprise me!, felicitarte y para tu perfil VIS. Se queda en este teléfono y en tus respaldos.</string>
+    <string name="birthday_none">Sin indicar</string>
+    <string name="birthday_remove">Quitar</string>
+    <string name="birthday_choose">Elegir</string>
+
+    <!-- Welcome and modes -->
+    <string name="welcome_skip">Omitir</string>
+    <string name="welcome_next">Siguiente</string>
+    <string name="welcome_start">Empezar</string>
+    <string name="welcome_page">Página %1$d de %2$d</string>
+    <string name="welcome_music_title">Toda tu música, a tu manera</string>
+    <string name="welcome_music_desc">Las canciones de este teléfono y las de tu servidor Jellyfin, en una sola biblioteca.</string>
+    <string name="welcome_music_1">Letras que siguen la canción, con traducción</string>
+    <string name="welcome_music_2">Ecualizador, visualizadores y Mix Mode</string>
+    <string name="welcome_music_3">Sleep Mode: apaga la música por ti</string>
+    <string name="welcome_music_4">Android Auto, respaldos y estadísticas</string>
+    <string name="welcome_surprise_desc">¿No sabes qué poner? Elige una generación, de Dinosaur a Beta, y deja que el azar haga el resto.</string>
+    <string name="welcome_surprise_1">Usa el año de tus canciones</string>
+    <string name="welcome_surprise_2">Con tu fecha de nacimiento, destaca tu generación</string>
+    <string name="welcome_vis_desc">Hay canciones que son más que favoritas: son parte de ti. Márcalas con el diamante en Reproduciendo.</string>
+    <string name="welcome_vis_1">Tienen su propio lugar en Inicio y en la biblioteca</string>
+    <string name="welcome_vis_2">Desde tres canciones, dibujan un perfil de ti</string>
+    <string name="welcome_vis_3">El perfil se hace en tu teléfono, sin IA</string>
+    <string name="welcome_ai_title">En qué se usa la IA</string>
+    <string name="welcome_ai_desc">Solo en estos lugares, solo cuando tú lo pides y con la IA que elijas. Todo lo demás funciona sin ella.</string>
+    <string name="welcome_ai_1">Sincronizar letras que no tienen tiempos</string>
+    <string name="welcome_ai_2">Mood Mode, si la prefieres a la estimación del teléfono</string>
+    <string name="welcome_ai_3">Crear una imagen para una canción</string>
+    <string name="welcome_ai_4">Gemini y OpenAI reciben lo que les consultas. PocketPal AI, Ollama, llama.cpp y LLM Hub pueden trabajar en tus propios equipos</string>
+    <string name="welcome_permissions_title">Lo que la app necesita</string>
+    <string name="welcome_permissions_desc">Solo el primero es indispensable. Puedes cambiarlos después en los ajustes de Android.</string>
+    <string name="welcome_audio">Música y audio</string>
+    <string name="welcome_audio_desc">Para encontrar y reproducir las canciones de este teléfono.</string>
+    <string name="welcome_notifications">Notificaciones</string>
+    <string name="welcome_notifications_desc">Para los controles del reproductor y avisarte cuando termina una descarga.</string>
+    <string name="welcome_files">Todos los archivos</string>
+    <string name="welcome_files_desc">Para guardar letras, etiquetas y portadas junto a tus canciones sin preguntar cada vez.</string>
+    <string name="welcome_allow">Permitir</string>
+    <string name="welcome_allowed">Permitido</string>
+    <string name="welcome_mode_title">¿Cómo quieres usarla?</string>
+    <string name="welcome_mode_desc">Puedes cambiarlo cuando quieras en Ajustes y no se pierde nada.</string>
+    <string name="mode_simple">Simple</string>
+    <string name="mode_simple_desc">Un reproductor de música y nada más: biblioteca, letras, ecualizador, Sleep Mode, VIS y Surprise me!</string>
+    <string name="mode_advanced">Avanzado</string>
+    <string name="mode_advanced_desc">Todo: IA, Mix y Mood Mode, Jellyfin, YouTube, unión de canciones y editor avanzado de etiquetas.</string>
+    <string name="settings_mode">Modo y cumpleaños</string>
+    <string name="welcome_again">Ver de nuevo la bienvenida</string>
+    <string name="settings_share">Compartir la app</string>
+    <string name="share_summary">Repositorio, descarga y Obtainium</string>
+    <string name="share_desc">XpiderMetal es gratis. Su código y su instalador (APK) están en GitHub.</string>
+    <string name="share_message">XpiderMetal, un reproductor de música para Android.\n\nCódigo: %1$s\nDescarga (APK): %2$s\n\nCompatible con Obtainium: agrega la dirección del código para recibir sus actualizaciones.</string>
+    <string name="share_action">Compartir</string>
+    <string name="share_repository">Código en GitHub</string>
+    <string name="share_release">Última versión (APK)</string>
+    <string name="share_obtainium">Compatible con Obtainium</string>
+    <string name="share_obtainium_desc">Obtainium instala y actualiza apps directamente desde su página. Agrega en ella esta dirección:</string>
+    <string name="share_obtainium_copy">Copiar la dirección</string>
+    <string name="share_no_app">No hay una app para abrirlo.</string>
+
+    <!-- Google Drive and quality of YouTube -->
+    <string name="drive_title">Google Drive</string>
+    <string name="drive_desc">El respaldo se hace con las partes y la contraseña de arriba. La primera vez, elige Drive en el menú del selector de archivos de Android, y la carpeta. Después se reemplaza el mismo archivo.</string>
+    <string name="drive_save">Guardar en Google Drive</string>
+    <string name="drive_restore">Restaurar de Google Drive</string>
+    <string name="drive_last">Último respaldo en Drive: %1$s</string>
+    <string name="drive_other_file">Usar otro archivo</string>
+    <string name="drive_missing">La app de Google Drive no está instalada en este teléfono.</string>
+    <string name="drive_not_drive">El respaldo se guardó, pero en otro lugar y no en Google Drive.</string>
+    <string name="drive_lost">Ya no se puede abrir el archivo de Drive. Elígelo de nuevo.</string>
+    <string name="youtube_quality">Calidad</string>
+    <string name="youtube_quality_value">Video hasta %1$dp · audio a %2$d kbps</string>
+    <string name="youtube_quality_desc">Si un video no la tiene, se usa la más cercana por debajo. YouTube no ofrece H.264 por encima de 1080p.</string>
+    <string name="youtube_audio_high">Alta · 128 kbps</string>
+    <string name="youtube_audio_low">Ligera · 48 kbps</string>
+
+    <!-- Advanced tag editor -->
+    <string name="tags_simple">Simple</string>
+    <string name="tags_advanced">Avanzado</string>
+    <string name="tags_disc">Disco</string>
+    <string name="tags_composer">Compositor</string>
+    <string name="tags_lyricist">Autor de la letra</string>
+    <string name="tags_label">Sello discográfico</string>
+    <string name="tags_bpm">Pulsaciones por minuto</string>
+    <string name="tags_comment">Comentario</string>
+    <string name="tags_images">Imágenes de esta canción</string>
+    <string name="tags_images_desc">Un archivo puede tener varias. La primera es la portada y las demás se ven en Reproduciendo.</string>
+    <string name="tags_image_add">Agregar imágenes</string>
+    <string name="tags_image_cover">Usar como portada</string>
+    <string name="tags_image_remove">Quitar la imagen</string>
+    <string name="tags_image_remove_desc">Se quitará del archivo de esta canción.</string>
+    <string name="tags_images_saving">Guardando imágenes…</string>
+    <string name="tags_images_saved">Imágenes guardadas.</string>
+    <string name="tags_image_position">Imagen %1$d de %2$d</string>
+
+    <!-- Small mini player -->
+    <string name="mini_player_shrink">Minimizar el reproductor</string>
+    <string name="mini_player_expand">Ampliar el reproductor: %1$s, %2$s</string>
+
+    <!-- Web pages of the lyrics browser -->
+    <string name="browser_page_back">Página anterior</string>
+
+    <!-- Skipped songs -->
+    <string name="skipped_title">Canciones saltadas</string>
+    <plurals name="skipped_desc">
+        <item quantity="one">Canciones que saltaste en sus primeros 30 segundos y no has escuchado desde entonces. Elige qué hacer con ellas.</item>
+        <item quantity="other">Canciones que saltaste %d veces seguidas en sus primeros 30 segundos. Elige qué hacer con ellas.</item>
+    </plurals>
+    <string name="skipped_limit">Saltos seguidos</string>
+    <string name="skipped_pending">Por decidir</string>
+    <string name="skipped_kept">Mantenidas</string>
+    <string name="skipped_none">No hay canciones saltadas por decidir.</string>
+    <string name="skipped_none_kept">Aquí estarán las canciones que decidas mantener. Sus saltos se siguen contando.</string>
+    <plurals name="skipped_times">
+        <item quantity="one">Saltada %,d vez</item>
+        <item quantity="other">Saltada %,d veces</item>
+    </plurals>
+    <string name="skipped_keep">Mantener</string>
+    <string name="skipped_review">Volver a decidir</string>
+    <string name="skipped_listen">Reproducir %1$s</string>
+    <string name="skipped_only_server">Solo en Jellyfin</string>
+    <plurals name="skipped_delete_title">
+        <item quantity="one">¿Borrar %,d archivo?</item>
+        <item quantity="other">¿Borrar %,d archivos?</item>
+    </plurals>
+    <string name="skipped_delete_desc">Se borrarán de este teléfono, junto con sus archivos de letra. No se puede deshacer.</string>
+    <string name="skipped_delete_server">Las canciones elegidas que solo están en Jellyfin no se borran.</string>
+    <plurals name="skipped_deleted">
+        <item quantity="one">%,d archivo borrado.</item>
+        <item quantity="other">%,d archivos borrados.</item>
+    </plurals>
+    <plurals name="skipped_failed">
+        <item quantity="one">%,d archivo no se pudo borrar.</item>
+        <item quantity="other">%,d archivos no se pudieron borrar.</item>
+    </plurals>
+
+    <!-- Skipped songs in Tools -->
+    <string name="skipped_short">Decide cuáles mantener o borrar</string>
+
+    <!-- YouTube download history -->
+    <string name="youtube_history">Historial de descargas</string>
+    <string name="youtube_history_empty">Aquí estará lo que descargues de YouTube a partir de ahora.</string>
+    <plurals name="youtube_history_count">
+        <item quantity="one">%1$,d descarga · %2$s</item>
+        <item quantity="other">%1$,d descargas · %2$s</item>
+    </plurals>
+    <string name="youtube_history_clear">Vaciar el historial</string>
+    <string name="youtube_history_clear_desc">Los archivos descargados se quedan donde están.</string>
+    <string name="youtube_history_clear_action">Vaciar</string>
+
+    <!-- Songs with missing information -->
+    <string name="missing_title">Canciones con información incompleta</string>
+    <string name="missing_short">Encuentra las que no tienen etiquetas o portada y descarga lo que les falta</string>
+    <string name="missing_desc">Lo que se encuentra es solo una propuesta: nada se escribe en tus archivos hasta que lo guardas, y lo que ya tienen no se toca. El nombre de la canción y su artista se envían a Deezer e iTunes.</string>
+    <string name="missing_reading">Leyendo archivos: %1$,d de %2$,d</string>
+    <string name="missing_none">A ninguna canción de este teléfono le falta información.</string>
+    <string name="missing_of">Falta: %1$s</string>
+    <string name="missing_cover">Portada</string>
+    <string name="missing_found">Encontrado: %1$s</string>
+    <string name="missing_maybe">Quizá «%1$s» de %2$s: %3$s</string>
+    <string name="missing_not_found">No se encontró nada</string>
+    <string name="missing_offline">Los servidores no respondieron</string>
+    <string name="missing_search">Buscar (%1$,d)</string>
+    <string name="missing_searching">Buscando: %1$,d de %2$,d</string>
+    <string name="missing_saving">Guardando: %1$,d de %2$,d</string>
+    <string name="missing_save">Guardar (%1$,d)</string>
+    <plurals name="missing_saved">
+        <item quantity="one">Guardado en %,d canción.</item>
+        <item quantity="other">Guardado en %,d canciones.</item>
+    </plurals>
+    <string name="missing_needs_folder">La app no puede escribir en las carpetas de algunas de estas canciones.</string>
+    <string name="missing_edit">Editar %1$s a mano</string>
+
+    <!-- Favorites and playlists in the backup -->
+    <string name="backup_lists">Favoritos y listas</string>
+    <string name="backup_lists_desc">Canciones, álbumes y artistas favoritos, y tus listas de reproducción con su orden.</string>
+    <string name="backup_restore_lists_desc">Se suman a los actuales. Una lista que ya está aquí recibe las canciones que le faltan.</string>
+    <string name="backup_missing_jellyfin">Conecta Jellyfin y restaura de nuevo para recuperar las canciones que solo están ahí.</string>
 </resources>
