@@ -1227,6 +1227,7 @@
     <string name="tool_youtube">Descargar de YouTube</string>
     <string name="tool_youtube_desc">Busca un video y guarda su audio o video</string>
     <string name="tool_youtube_short">YouTube</string>
+    <string name="tool_missing_short">Localizar</string>
     <string name="tool_backup_short">Respaldo</string>
     <string name="lyrics_share">Compartir letra</string>
     <string name="lyrics_copy">Copiar letra</string>

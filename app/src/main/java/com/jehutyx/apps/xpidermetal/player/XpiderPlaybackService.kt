@@ -1,6 +1,7 @@
 package com.jehutyx.apps.xpidermetal.player
 
 import com.jehutyx.apps.xpidermetal.core.util.SongSkip
+import com.jehutyx.apps.xpidermetal.data.audio.PlayingSongs
 import com.jehutyx.apps.xpidermetal.data.repository.SkipRepository
 import com.jehutyx.apps.xpidermetal.ui.components.appLogoCover
 import kotlinx.coroutines.Job
@@ -96,6 +97,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var mixMode: MixMode
     @Inject lateinit var queueShuffler: QueueShuffler
     @Inject lateinit var songAnalysis: SongAnalysisRepository
+    @Inject lateinit var playingSongs: PlayingSongs
     @Inject lateinit var strings: AppStrings
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -166,7 +168,7 @@ class XpiderPlaybackService : MediaLibraryService() {
 
         // Files of the phone, and the server through its own client
         val dataSources = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(jellyfinHttp.client))
-        val mediaSources = JellyfinMediaSourceFactory(DefaultMediaSourceFactory(dataSources), jellyfinStreaming)
+        val mediaSources = JellyfinMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(dataSources, playingSongs)), jellyfinStreaming)
 
         val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSources)

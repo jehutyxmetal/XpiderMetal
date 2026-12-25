@@ -5,6 +5,7 @@ import android.net.Uri
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.AppStrings
+import com.jehutyx.apps.xpidermetal.data.audio.PlayingSongs
 import com.jehutyx.apps.xpidermetal.data.lyrics.AudioWriteException
 import com.jehutyx.apps.xpidermetal.data.lyrics.AudioWriteFailure
 import com.jehutyx.apps.xpidermetal.data.lyrics.DocumentOpener
@@ -28,6 +29,7 @@ class AudioEditException(override val message: String, cause: Throwable? = null)
 class AudioFileWriter @Inject constructor(
     @ApplicationContext private val context: Context,
     private val safFolderManager: SafFolderManager,
+    private val playingSongs: PlayingSongs,
     private val strings: AppStrings
 ) {
     private val mutex = Mutex()
@@ -68,9 +70,11 @@ class AudioFileWriter @Inject constructor(
                 copy.outputStream().use { input.copyTo(it) }
             } ?: throw AudioEditException(strings.get(R.string.save_error_read_audio))
             if (copy.length() == 0L) throw AudioEditException(strings.get(R.string.save_error_empty_copy))
-            change(copy)
-            if (!isRight(copy)) throw AudioEditException(strings.get(R.string.save_error_verify))
-            replacer.replace(document.toString(), copy)
+            playingSongs.whileRewriting(track.contentUri, copy) {
+                change(copy)
+                if (!isRight(copy)) throw AudioEditException(strings.get(R.string.save_error_verify))
+                replacer.replace(document.toString(), copy)
+            }
         } catch (e: AudioEditException) {
             throw e
         } catch (e: Exception) {

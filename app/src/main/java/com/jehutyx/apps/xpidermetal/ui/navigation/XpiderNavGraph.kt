@@ -295,6 +295,7 @@ fun XpiderNavGraph(
     val openRecap = { month: YearMonth -> navController.navigate(Routes.recap(month)) { launchSingleTop = true } }
     val openGemini = { page: GeminiPage -> navController.navigate(Routes.geminiWeb(page)) { launchSingleTop = true } }
     val openMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } }
+    val openMissing = { navController.navigate(Routes.MISSING_INFO) { launchSingleTop = true } }
     val openYouTube = { navController.navigate(Routes.youTube("")) { launchSingleTop = true } }
     val openVis = { navController.navigate(Routes.VIS) { launchSingleTop = true } }
     val openSkipped = { navController.navigate(Routes.SKIPPED) { launchSingleTop = true } }
@@ -350,6 +351,7 @@ fun XpiderNavGraph(
                         onOpenRecap = openRecap,
                         onOpenYouTube = openYouTube,
                         onOpenMerge = openMerge,
+                        onOpenMissing = openMissing,
                         onOpenBackup = {
                             navController.navigate(Routes.settingsSection(SettingsSection.BACKUP)) { launchSingleTop = true }
                         },
@@ -408,7 +410,7 @@ fun XpiderNavGraph(
                         onRequestAddSafFolder = onChooseFolder,
                         onOpenSection = { navController.navigate(Routes.settingsSection(it)) { launchSingleTop = true } },
                         onOpenMerge = openMerge,
-                        onOpenMissing = { navController.navigate(Routes.MISSING_INFO) { launchSingleTop = true } },
+                        onOpenMissing = openMissing,
                         onOpenSkipped = openSkipped,
                         onOpenYouTube = openYouTube,
                         onOpenGemini = openGemini,

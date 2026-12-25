@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
@@ -129,6 +130,7 @@ fun HomeScreen(
     onOpenRecap: (YearMonth) -> Unit,
     onOpenYouTube: () -> Unit,
     onOpenMerge: () -> Unit,
+    onOpenMissing: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenLibrary: (LibraryTarget) -> Unit,
     onOpenVis: () -> Unit,
@@ -292,6 +294,20 @@ fun HomeScreen(
                             title = stringResource(R.string.merge_title),
                             onClick = onOpenMerge
                         )
+                        ActionCard(
+                            icon = Icons.Outlined.ImageSearch,
+                            title = stringResource(R.string.tool_missing_short),
+                            onClick = onOpenMissing
+                        )
+                    }
+                    Spacer(Modifier.height(tokens.spaceSm))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = tokens.spaceMd)
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(tokens.spaceSm)
+                    ) {
                         ActionCard(
                             icon = Icons.Outlined.SettingsBackupRestore,
                             title = stringResource(R.string.tool_backup_short),
