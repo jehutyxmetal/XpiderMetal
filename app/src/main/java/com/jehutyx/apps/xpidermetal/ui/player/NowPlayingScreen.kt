@@ -1,7 +1,12 @@
 package com.jehutyx.apps.xpidermetal.ui.player
 
+import androidx.compose.material.icons.automirrored.outlined.Comment
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
+import com.jehutyx.apps.xpidermetal.core.model.LrcLine
+import com.jehutyx.apps.xpidermetal.ui.lyrics.LrcFiles
+import com.jehutyx.apps.xpidermetal.ui.lyrics.rememberLrcPicker
 import com.jehutyx.apps.xpidermetal.ui.vis.VisButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -88,6 +93,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,6 +111,7 @@ import com.jehutyx.apps.xpidermetal.core.util.LyricsCue
 import com.jehutyx.apps.xpidermetal.core.util.LyricsCues
 import com.jehutyx.apps.xpidermetal.ui.components.FormatBadge
 import com.jehutyx.apps.xpidermetal.ui.components.JellyfinBadge
+import com.jehutyx.apps.xpidermetal.ui.components.openInBandcamp
 import com.jehutyx.apps.xpidermetal.ui.components.LyricsStatusBadge
 import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import com.jehutyx.apps.xpidermetal.ui.components.SongTitle
@@ -116,6 +123,7 @@ import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSavingDialogs
 import com.jehutyx.apps.xpidermetal.ui.lyrics.SyncedLyricsViewer
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.ui.theme.NothingDarkScheme
+import com.jehutyx.apps.xpidermetal.ui.vis.VisCommentDialog
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -161,16 +169,29 @@ fun NowPlayingScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var lyricsToDelete by remember { mutableStateOf<Track?>(null) }
+    var songToComment by remember { mutableStateOf<Track?>(null) }
 
     val background by viewModel.background.collectAsStateWithLifecycle()
     val visualizer by viewModel.visualizer.collectAsStateWithLifecycle()
-    val deletion by viewModel.deletion.collectAsStateWithLifecycle()
     val progressEffect by viewModel.progressEffect.collectAsStateWithLifecycle()
 
+    val bandcampPage by viewModel.bandcampPage.collectAsStateWithLifecycle()
     val isAutoEq by viewModel.isAutoEq.collectAsStateWithLifecycle()
     val autoEqCurve by viewModel.autoEqCurve.collectAsStateWithLifecycle()
 
     val track = playback.currentTrack
+    val scope = rememberCoroutineScope()
+    var lyricsToReplace by remember { mutableStateOf<Pair<Track, List<LrcLine>>?>(null) }
+    val lyricsPicker = rememberLrcPicker { lines ->
+        // Another song may have begun while the file was chosen
+        viewModel.lyricsFileTarget?.let { song ->
+            if (activeLyrics == null && song.id == track?.id) viewModel.loadLyricsFile(song, lines) else lyricsToReplace = song to lines
+        }
+    }
+    val pickLyrics = {
+        viewModel.lyricsFileTarget = track
+        lyricsPicker()
+    }
     // New lyrics are loaded once the times are saved, and that closes it
     var showTiming by remember(track?.id, activeLyrics?.rawText) { mutableStateOf(false) }
 
@@ -310,6 +331,7 @@ fun NowPlayingScreen(
                 }
 
                 val visIds by viewModel.visIds.collectAsStateWithLifecycle()
+                val visComments by viewModel.visComments.collectAsStateWithLifecycle()
                 // Shared by both sides, so that it goes on while the card turns
                 val frameStyle = visualizer?.frame ?: FrameStyle.PLAIN
                 val frame = rememberCoverFrame(
@@ -340,7 +362,9 @@ fun NowPlayingScreen(
                             CoverButtons(
                                 isVis = visIds?.contains(track.id) == true,
                                 isFavorite = track.isFavorite,
+                                hasComment = track.id in visComments,
                                 onToggleVis = { viewModel.toggleVis(track) },
+                                onComment = { songToComment = track },
                                 onToggleFavorite = { viewModel.toggleFavorite(track) },
                                 onOpenInfo = { onOpenTrackInfo(track.id) },
                                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -361,6 +385,7 @@ fun NowPlayingScreen(
                             onSeekTo = viewModel.playerController::seekTo,
                             onOpenSearch = { onOpenLyricsSearch(track.id) },
                             onOpenEditor = { onOpenLyricsEditor(track.id) },
+                            onLoadFile = pickLyrics,
                             isTimingShown = showTiming,
                             onCloseTiming = { showTiming = false },
                             onSaveTiming = viewModel::saveTiming,
@@ -430,6 +455,9 @@ fun NowPlayingScreen(
                                     onAdjustTiming = { showTiming = true }.takeIf { canSave && lyrics?.isSynced == true },
                                     onChooseFont = { showLyricsFont = true },
                                     onShare = lyrics?.let { { LyricsShare.share(context, track, it) } },
+                                    // Without times it would only be a text with another name
+                                    onShareFile = lyrics?.takeIf { it.isSynced }?.let { { scope.launch { LrcFiles.share(context, track, it) } } },
+                                    onLoadFile = pickLyrics.takeIf { canSave },
                                     onCopy = lyrics?.let { { clipboard.setText(AnnotatedString(LyricsShare.textOf(track, it))) } },
                                     // Those of a song that is on the phone and also in the server
                                     onUpload = { onUploadLyrics(track) }.takeIf {
@@ -485,6 +513,15 @@ fun NowPlayingScreen(
                         FormatBadge(format = track.format)
                         if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
                         JellyfinBadge(track)
+                        bandcampPage?.let { page ->
+                            IconButton(onClick = { openInBandcamp(context, page) }, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_bandcamp),
+                                    contentDescription = stringResource(R.string.band_open_bandcamp),
+                                    tint = Color.Unspecified
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -587,12 +624,6 @@ fun NowPlayingScreen(
             albumArtUri = track?.albumArtUri,
             background = background ?: BackgroundSettings(),
             onChangeBackground = viewModel::setBackground,
-            onDeleteSong = track?.takeIf { !it.isStreamed }?.let { song ->
-                {
-                    showOptions = false
-                    viewModel.askToDelete(song)
-                }
-            },
             onDismiss = { showOptions = false }
         )
     }
@@ -608,12 +639,15 @@ fun NowPlayingScreen(
         )
     }
 
-    deletion?.let {
-        DeleteSongDialog(
-            state = it,
-            onConfirm = viewModel::confirmDeletion,
-            onConsent = viewModel::onDeletionConsent,
-            onDismiss = viewModel::cancelDeletion
+    songToComment?.let { song ->
+        VisCommentDialog(
+            track = song,
+            comment = viewModel.visComments.collectAsStateWithLifecycle().value[song.id].orEmpty(),
+            onSave = {
+                songToComment = null
+                viewModel.comment(song, it)
+            },
+            onDismiss = { songToComment = null }
         )
     }
 
@@ -636,6 +670,20 @@ fun NowPlayingScreen(
         )
     }
 
+    lyricsToReplace?.let { (song, lines) ->
+        AlertDialog(
+            onDismissRequest = { lyricsToReplace = null },
+            title = { Text(stringResource(R.string.lyrics_replace_title)) },
+            text = { Text(stringResource(R.string.lyrics_replace_desc, song.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    lyricsToReplace = null
+                    viewModel.loadLyricsFile(song, lines)
+                }) { Text(stringResource(R.string.lyrics_replace)) }
+            },
+            dismissButton = { TextButton(onClick = { lyricsToReplace = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
     SongImageScreens(track?.id, songImages)
 
     LyricsSavingDialogs(lyricsSaving, track?.title.orEmpty(), onAllowFolder = onRequestAddSafFolder, onCancel = viewModel::cancelSaving)
@@ -670,6 +718,8 @@ private fun LyricsMenu(
     onAdjustTiming: (() -> Unit)?,
     onChooseFont: () -> Unit,
     onShare: (() -> Unit)?,
+    onShareFile: (() -> Unit)?,
+    onLoadFile: (() -> Unit)?,
     onCopy: (() -> Unit)?,
     onUpload: (() -> Unit)?,
     onDelete: (() -> Unit)?
@@ -686,6 +736,8 @@ private fun LyricsMenu(
                 R.string.lyrics_search_other to onSearch,
                 R.string.lyrics_font to onChooseFont,
                 R.string.lyrics_share to onShare,
+                R.string.lyrics_share_lrc to onShareFile,
+                R.string.lyrics_load_lrc to onLoadFile,
                 R.string.lyrics_copy to onCopy,
                 R.string.lyrics_upload_action to onUpload,
                 R.string.lyrics_delete to onDelete
@@ -783,8 +835,11 @@ internal fun restingAngle(rotation: Float, flipped: Boolean): Float {
 @Composable
 private fun CoverButtons(
     isVis: Boolean,
+    /** Whether the user wrote what the song means to them. */
+    hasComment: Boolean,
     isFavorite: Boolean,
     onToggleVis: () -> Unit,
+    onComment: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenInfo: () -> Unit,
     modifier: Modifier = Modifier
@@ -798,6 +853,14 @@ private fun CoverButtons(
                 .padding(top = 24.dp, bottom = 4.dp)
         ) {
             VisButton(isVis, onToggleVis)
+            if (isVis) {
+                IconButton(onClick = onComment) {
+                    Icon(
+                        imageVector = if (hasComment) Icons.AutoMirrored.Outlined.Comment else Icons.Outlined.AddComment,
+                        contentDescription = stringResource(R.string.vis_comment)
+                    )
+                }
+            }
             LikeButton(isFavorite, onToggleFavorite)
             IconButton(onClick = onOpenInfo) { Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.track_info)) }
         }

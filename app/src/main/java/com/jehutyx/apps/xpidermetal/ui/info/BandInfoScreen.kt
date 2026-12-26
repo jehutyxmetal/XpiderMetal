@@ -79,6 +79,7 @@ import com.jehutyx.apps.xpidermetal.data.band.BandLookup
 import com.jehutyx.apps.xpidermetal.data.band.BandOption
 import com.jehutyx.apps.xpidermetal.data.band.BandSource
 import com.jehutyx.apps.xpidermetal.data.band.BandcampBand
+import com.jehutyx.apps.xpidermetal.data.band.BandcampRelease
 import com.jehutyx.apps.xpidermetal.data.band.BandMember
 import com.jehutyx.apps.xpidermetal.data.band.BandPhoto
 import com.jehutyx.apps.xpidermetal.data.band.BandRelease
@@ -86,6 +87,7 @@ import com.jehutyx.apps.xpidermetal.data.band.BandVideo
 import com.jehutyx.apps.xpidermetal.data.band.MetalArchivesBand
 import com.jehutyx.apps.xpidermetal.data.band.WikipediaArticle
 import com.jehutyx.apps.xpidermetal.data.lyrics.HttpHeaders
+import com.jehutyx.apps.xpidermetal.ui.components.openInBandcamp
 import com.jehutyx.apps.xpidermetal.ui.library.CoverCard
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
@@ -99,7 +101,8 @@ fun BandInfoScreen(
     onOpenVideo: (BandVideo, artist: String) -> Unit,
     /** With the band whose lineup they are in. */
     onOpenMember: (BandMember, bandId: Long) -> Unit,
-    onOpenAlbum: (BandRelease, bandId: Long) -> Unit
+    onOpenAlbum: (BandRelease, bandId: Long) -> Unit,
+    onOpenBandcampAlbum: (BandcampRelease) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showChooser by rememberSaveable { mutableStateOf(false) }
@@ -127,7 +130,7 @@ fun BandInfoScreen(
         state.bandcamp.found()?.let { band ->
             val detail = listOfNotNull(band.ref.location, band.ref.tags.firstOrNull()).joinToString(" · ")
             SourceCard(BandSource.BANDCAMP, detail.ifEmpty { band.ref.name }, listOfNotNull(band.ref.imageUrl)) {
-                BandcampContent(band, band.biography?.let(state.translations::get)) {
+                BandcampContent(band, band.biography?.let(state.translations::get), onOpenBandcampAlbum) {
                     viewModel.toggleTranslation(band.biography.orEmpty(), null)
                 }
             }
@@ -140,7 +143,8 @@ fun BandInfoScreen(
                 }
             }
         }
-        SourcesStatus(state, viewModel::load)
+        SourcesStatus(state) { viewModel.load(it) }
+        state.otherGenre?.let { NotMetal(it) { viewModel.load(BandSource.METAL_ARCHIVES, isForced = true) } }
         state.photos?.takeIf { it.isNotEmpty() }?.let {
             Spacer(Modifier.height(32.dp))
             SectionTitle(stringResource(R.string.band_photos))
@@ -213,6 +217,12 @@ private fun SourcesStatus(state: BandInfoUiState, onRetry: (BandSource) -> Unit)
     }
 }
 
+@Composable
+private fun NotMetal(genre: String, onSearch: () -> Unit) {
+    Message(stringResource(R.string.band_not_metal, genre))
+    TextButton(onClick = onSearch) { Text(stringResource(R.string.band_search_anyway).uppercase()) }
+}
+
 /** Which one is the right one in each source, among those with the same name. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -265,7 +275,12 @@ private fun OptionRow(title: String, detail: String, pictures: List<String>?, is
 }
 
 @Composable
-private fun BandcampContent(band: BandcampBand, translation: TextTranslation?, onTranslate: () -> Unit) {
+private fun BandcampContent(
+    band: BandcampBand,
+    translation: TextTranslation?,
+    onOpenAlbum: (BandcampRelease) -> Unit,
+    onTranslate: () -> Unit
+) {
     // The band chooses its colors for a page of its own, so the logo may need something dark behind
     band.logoUrl?.let {
         WebImage(
@@ -284,7 +299,6 @@ private fun BandcampContent(band: BandcampBand, translation: TextTranslation?, o
         TranslatableText(it, null, translation, onTranslate)
     }
     if (band.releases.isNotEmpty()) {
-        val uriHandler = LocalUriHandler.current
         Spacer(Modifier.height(16.dp))
         SectionTitle(stringResource(R.string.band_discography))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -296,12 +310,12 @@ private fun BandcampContent(band: BandcampBand, translation: TextTranslation?, o
                     placeholder = Icons.Outlined.Album,
                     titleLines = 2,
                     modifier = Modifier.width(120.dp),
-                    onClick = { runCatching { uriHandler.openUri(release.pageUrl) } }
+                    onClick = { onOpenAlbum(release) }
                 )
             }
         }
     }
-    OpenPageButton(band.ref.pageUrl, R.string.band_open_bandcamp)
+    OpenBandcampButton(band.ref.pageUrl)
 }
 
 @Composable
@@ -652,9 +666,20 @@ internal fun WebPicture(urls: List<String>, placeholder: ImageVector, shape: Sha
 @Composable
 internal fun OpenPageButton(url: String, label: Int = R.string.band_open_page) {
     val uriHandler = LocalUriHandler.current
+    // Throws when no app can open web pages
+    OpenButton(label) { runCatching { uriHandler.openUri(url) } }
+}
+
+@Composable
+internal fun OpenBandcampButton(url: String) {
+    val context = LocalContext.current
+    OpenButton(R.string.band_open_bandcamp) { openInBandcamp(context, url) }
+}
+
+@Composable
+private fun OpenButton(label: Int, onClick: () -> Unit) {
     OutlinedButton(
-        // Throws when no app can open web pages
-        onClick = { runCatching { uriHandler.openUri(url) } },
+        onClick = onClick,
         modifier = Modifier.padding(top = 16.dp)
     ) {
         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))

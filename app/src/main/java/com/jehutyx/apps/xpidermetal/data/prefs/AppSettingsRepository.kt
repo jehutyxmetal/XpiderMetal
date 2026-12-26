@@ -101,8 +101,11 @@ class AppSettingsRepository @Inject constructor(
         val VISUALIZER_SIZE = floatPreferencesKey("visualizer_size")
         val BACKGROUND_EFFECT = stringPreferencesKey("player_background_effect")
         val BACKGROUND_VISIBILITY = floatPreferencesKey("player_background_visibility")
+        val PIP = booleanPreferencesKey("picture_in_picture")
         val AUTO_TRANSLATE = booleanPreferencesKey("lyrics_auto_translate")
         val LYRICS_FONT = stringPreferencesKey("lyrics_font")
+        val TAG_SUGGESTIONS = booleanPreferencesKey("tag_suggestions")
+        val TAG_ADVANCED = booleanPreferencesKey("tag_editor_advanced")
 
         val HEADSET_PAUSE = booleanPreferencesKey("headset_pause_on_disconnect")
         val HEADSET_RESUME_BLUETOOTH = booleanPreferencesKey("headset_resume_bluetooth")
@@ -316,6 +319,31 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setAutoTranslate(isOn: Boolean) {
         context.settingsDataStore.edit { it[Keys.AUTO_TRANSLATE] = isOn }
+    }
+
+    /** Whether a small window stays when the user leaves the app while it plays. */
+    val isPipOn: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.PIP] ?: true }.distinctUntilChanged()
+
+    suspend fun setPipOn(isOn: Boolean) {
+        context.settingsDataStore.edit { it[Keys.PIP] = isOn }
+    }
+
+    /** Whether the tag editor suggests what the library already has. */
+    val tagSuggestions: Flow<Boolean> = context.settingsDataStore.data
+        .map { it[Keys.TAG_SUGGESTIONS] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setTagSuggestions(isOn: Boolean) {
+        context.settingsDataStore.edit { it[Keys.TAG_SUGGESTIONS] = isOn }
+    }
+
+    /** Whether the tag editor shows everything that a file can have. In the simple mode of the app it never does. */
+    val tagEditorAdvanced: Flow<Boolean> = context.settingsDataStore.data
+        .map { it[Keys.TAG_ADVANCED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setTagEditorAdvanced(isAdvanced: Boolean) {
+        context.settingsDataStore.edit { it[Keys.TAG_ADVANCED] = isAdvanced }
     }
 
     val lyricsFont: Flow<LyricsFont> = context.settingsDataStore.data

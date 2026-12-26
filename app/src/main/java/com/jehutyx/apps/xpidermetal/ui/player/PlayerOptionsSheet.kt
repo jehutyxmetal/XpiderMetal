@@ -26,13 +26,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -84,14 +83,20 @@ internal fun PlayerOptionsSheet(
     albumArtUri: String?,
     background: BackgroundSettings,
     onChangeBackground: (BackgroundSettings) -> Unit,
-    /** Null for a song that is not on this phone. */
-    onDeleteSong: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
+        // It stays in view while the rest moves
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(R.string.player_options), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close)) }
+        }
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
@@ -145,20 +150,6 @@ internal fun PlayerOptionsSheet(
                         .fillMaxWidth()
                         .height(28.dp)
                 )
-            }
-            if (onDeleteSong != null) {
-                Spacer(Modifier.height(24.dp))
-                OutlinedButton(
-                    onClick = onDeleteSong,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.delete_song).uppercase())
-                }
             }
         }
     }
@@ -343,5 +334,10 @@ internal val ProgressEffect.label: Int
         ProgressEffect.CAPSULE -> R.string.effect_capsule
         ProgressEffect.TICKS -> R.string.effect_ticks
         ProgressEffect.PULSE -> R.string.effect_pulse
+        ProgressEffect.ZIGZAG -> R.string.effect_zigzag
+        ProgressEffect.COMET -> R.string.effect_comet
+        ProgressEffect.STRING -> R.string.effect_string
+        ProgressEffect.DIAMONDS -> R.string.effect_diamonds
+        ProgressEffect.TAPE -> R.string.effect_tape
         ProgressEffect.NOTHING -> R.string.effect_nothing
     }

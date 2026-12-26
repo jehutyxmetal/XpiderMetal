@@ -1090,6 +1090,10 @@
     <string name="band_choose_none">Ninguna de ellas</string>
     <string name="band_sources_failed">Sin respuesta de: %1$s. Revisa tu conexión.</string>
     <string name="band_open_bandcamp">Abrir en Bandcamp</string>
+    <string name="bandcamp_price">Disco digital</string>
+    <string name="bandcamp_price_free">Pon tú el precio</string>
+    <string name="bandcamp_about">Acerca de</string>
+    <string name="bandcamp_credits">Créditos</string>
     <string name="band_logo_of">Logo de %1$s</string>
 
     <!-- YouTube -->
@@ -1217,7 +1221,7 @@
 
     <!-- Prompt of the images, search in the queue and tools of the home screen -->
     <string name="song_image_prompt">Prompt para la imagen</string>
-    <string name="song_image_prompt_desc">Copia este prompt y pégalo en la IA que prefieras (ChatGPT, Gemini, Copilot…). Si quieres, adjunta también la portada del álbum.</string>
+    <string name="song_image_prompt_desc">Copia este prompt y pégalo en la IA que prefieras (ChatGPT, Gemini, Copilot…). Si quieres, adjunta también la portada del álbum, por sus colores.</string>
     <string name="song_image_prompt_copy">Copiar prompt</string>
     <string name="song_image_prompt_copied">Copiado</string>
     <string name="song_image_create_gemini">Crear aquí con Gemini</string>
@@ -1299,7 +1303,7 @@
     <string name="vis_traits">Lo que muestran tus canciones</string>
     <string name="vis_notes">Lo que llama la atención</string>
     <string name="vis_certainty">Hecho con %1$d canciones. Mientras más agregues, más se parecerá a ti.</string>
-    <string name="vis_disclaimer">Es un juego hecho con los géneros, el sonido y los años de tus canciones, no una evaluación psicológica. Se hace en este teléfono, sin IA, y no se envía a ningún lado.</string>
+    <string name="vis_disclaimer">Es un juego hecho con los géneros, el sonido y los años de tus canciones, y con tus comentarios, no una evaluación psicológica. Se hace en este teléfono, sin IA, y no se envía a ningún lado.</string>
     <string name="vis_rage">Rebelde</string>
     <string name="vis_rage_desc">Guardas canciones que gritan lo que otros callan. La fuerza te ayuda a soltar lo que pesa, y sales con más calma.</string>
     <string name="vis_epic">Alma de leyenda</string>
@@ -1506,7 +1510,7 @@
     <string name="missing_short">Encuentra las que no tienen etiquetas o portada y descarga lo que les falta</string>
     <string name="missing_desc">Lo que se encuentra es solo una propuesta: nada se escribe en tus archivos hasta que lo guardas, y lo que ya tienen no se toca. El nombre de la canción y su artista se envían a Deezer e iTunes.</string>
     <string name="missing_reading">Leyendo archivos: %1$,d de %2$,d</string>
-    <string name="missing_none">A ninguna canción de este teléfono le falta información.</string>
+    <string name="missing_none">A ninguna canción de tu biblioteca le falta información.</string>
     <string name="missing_of">Falta: %1$s</string>
     <string name="missing_cover">Portada</string>
     <string name="missing_found">Encontrado: %1$s</string>
@@ -1529,4 +1533,89 @@
     <string name="backup_lists_desc">Canciones, álbumes y artistas favoritos, y tus listas de reproducción con su orden.</string>
     <string name="backup_restore_lists_desc">Se suman a los actuales. Una lista que ya está aquí recibe las canciones que le faltan.</string>
     <string name="backup_missing_jellyfin">Conecta Jellyfin y restaura de nuevo para recuperar las canciones que solo están ahí.</string>
+    <string name="vis_comment">Lo que significa para ti</string>
+    <string name="vis_comment_hint">¿A quién o a qué te recuerda?</string>
+    <string name="vis_comment_desc">Se queda en este teléfono y ayuda a hacer tu perfil. El dictado lo hace el reconocedor de voz del teléfono.</string>
+    <string name="vis_comment_add">Comentar %1$s</string>
+    <string name="vis_comment_edit">Editar el comentario de %1$s</string>
+    <string name="vis_comment_invite">Escribe por qué te importa cada canción: el perfil también se hace con eso.</string>
+    <plurals name="vis_commented">
+        <item quantity="one">Con lo que escribiste de %1$d canción.</item>
+        <item quantity="many">Con lo que escribiste de %1$d canciones.</item>
+        <item quantity="other">Con lo que escribiste de %1$d canciones.</item>
+    </plurals>
+    <string name="vis_dictate">Dictar</string>
+    <string name="vis_dictate_missing">Este teléfono no tiene reconocedor de voz. También puedes dictar con el micrófono del teclado.</string>
+    <string name="vis_note_theme">Tus comentarios hablan sobre todo de %1$s.</string>
+    <string name="vis_note_themes">Tus comentarios hablan sobre todo de %1$s y %2$s.</string>
+    <string name="vis_theme_love">amor</string>
+    <string name="vis_theme_family">tu familia</string>
+    <string name="vis_theme_friendship">tus amigos</string>
+    <string name="vis_theme_loss">lo que has perdido</string>
+    <string name="vis_theme_strength">lo que has superado</string>
+    <string name="vis_theme_memories">tus recuerdos</string>
+    <string name="vis_theme_freedom">libertad</string>
+    <string name="effect_zigzag">Zigzag</string>
+    <string name="effect_comet">Cometa</string>
+    <string name="effect_string">Cuerda</string>
+    <string name="effect_diamonds">Rombos</string>
+    <string name="effect_tape">Casete</string>
+    <string name="visualizer_leds">Luces</string>
+    <string name="visualizer_fangs">Colmillos</string>
+    <string name="visualizer_blob">Líquido</string>
+    <string name="visualizer_spiral">Espiral</string>
+    <string name="frame_wire">Alambre de púas</string>
+    <string name="frame_corners">Esquinas</string>
+    <string name="frame_neon">Neón</string>
+    <string name="sleep_notice_title">Modo sleep activo</string>
+    <string name="sleep_notice_ends_at">La música se apaga a las %1$s</string>
+    <plurals name="sleep_notice_songs">
+        <item quantity="one">Queda %1$d canción</item>
+        <item quantity="many">Quedan %1$d canciones</item>
+        <item quantity="other">Quedan %1$d canciones</item>
+    </plurals>
+    <string name="sleep_notice_time_finish">Por tiempo: %1$s, y termina la canción</string>
+    <string name="sleep_notice_time_cut">Por tiempo: %1$s, y corta la canción</string>
+    <string name="sleep_notice_by_songs">Por canciones: %1$s</string>
+    <string name="sleep_notice_stop">Detener</string>
+    <string name="task_retry_gone">Esta tarea ya no está en la lista. Iníciala de nuevo en la app.</string>
+    <string name="tags_suggest">Autocompletar</string>
+    <string name="tags_suggest_desc">Mientras escribes, sugiere los artistas, álbumes y géneros de tu biblioteca.</string>
+    <string name="tags_complete">Completar lo que falta</string>
+    <string name="tags_completing">Buscando…</string>
+    <string name="tags_complete_nothing">Los tags principales ya están completos.</string>
+    <string name="tags_complete_none">No se encontró nada de lo que falta.</string>
+    <string name="tags_complete_done">Completado con «%1$s». Revísalo antes de guardar.</string>
+    <string name="tags_case">Mayúsculas</string>
+    <string name="tags_case_words">Cada Palabra Así</string>
+    <string name="tags_case_sentence">Solo la primera palabra</string>
+    <string name="tags_case_upper">TODO EN MAYÚSCULAS</string>
+    <string name="tags_case_lower">todo en minúsculas</string>
+    <string name="lyrics_share_lrc">Compartir como archivo .lrc</string>
+    <string name="lyrics_load_lrc">Cargar archivo .lrc</string>
+    <string name="lyrics_file_invalid">Ese archivo no tiene una letra que se pueda leer.</string>
+    <string name="lyrics_file_not_written">No se pudo crear el archivo. Revisa el espacio libre.</string>
+    <string name="lyrics_file_no_picker">No hay ninguna app para elegir archivos.</string>
+    <string name="lyrics_file_loaded">Letra cargada del archivo. Revísala y guarda.</string>
+    <string name="lyrics_replace_title">¿Reemplazar la letra?</string>
+    <string name="lyrics_replace_desc">La letra de «%1$s» se reemplazará por la del archivo.</string>
+    <string name="lyrics_replace">Reemplazar</string>
+    <string name="band_not_metal">No se buscó en Encyclopaedia Metallum porque el género es «%1$s».</string>
+    <string name="band_search_anyway">Buscar de todos modos</string>
+    <string name="lyrics_zip_title">Letras en un ZIP</string>
+    <string name="lyrics_zip_short">Reúne las letras de tus canciones en un archivo, para guardarlo o compartirlo</string>
+    <string name="lyrics_zip_desc">Las letras sincronizadas van en archivos .lrc y las de texto plano en .txt. Solo se incluyen las guardadas en este teléfono.</string>
+    <string name="lyrics_zip_none">Ninguna canción de este teléfono tiene letra todavía.</string>
+    <string name="lyrics_zip_synced">Sincronizada</string>
+    <string name="lyrics_zip_plain">Texto plano</string>
+    <string name="lyrics_zip_share">Compartir</string>
+    <string name="lyrics_zip_save">Guardar</string>
+    <string name="lyrics_zip_working">Leyendo letras: %1$,d de %2$,d</string>
+    <string name="lyrics_zip_saved">Se guardó el archivo ZIP.</string>
+    <string name="lyrics_zip_missing">Canciones que no se incluyeron porque no se pudo leer su letra: %1$,d</string>
+    <string name="pip_title">Ventana flotante</string>
+    <string name="pip_switch">Mostrar al salir de la app</string>
+    <string name="pip_desc">Mientras suena música, una ventana pequeña con la portada y los botones queda sobre las demás apps (Picture-in-Picture). Cerrarla no detiene la música.</string>
+    <string name="pip_on">Activada</string>
+    <string name="pip_off">Desactivada</string>
 </resources>

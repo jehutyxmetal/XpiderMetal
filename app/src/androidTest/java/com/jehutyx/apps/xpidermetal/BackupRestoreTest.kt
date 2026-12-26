@@ -6,6 +6,7 @@ import com.jehutyx.apps.xpidermetal.data.db.FavoriteArtistEntity
 import com.jehutyx.apps.xpidermetal.data.db.FavoriteAlbumEntity
 import com.jehutyx.apps.xpidermetal.data.db.YouTubeDownloadEntity
 import com.jehutyx.apps.xpidermetal.data.db.SongSkipEntity
+import com.jehutyx.apps.xpidermetal.data.db.VisCommentEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisSongEntity
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -66,6 +67,7 @@ class BackupRestoreTest {
         val video = YouTubeDownloadEntity("abcdefghijk", isVideo = true, 90, "A - One", "A", 720, 1_000)
         old.youTubeDownloadDao().add(listOf(video))
         old.visDao().add(listOf(VisSongEntity(1, 40), VisSongEntity(2, 50)))
+        old.visDao().saveComments(listOf(VisCommentEntity(1, "It reminds me of home", 45)))
 
         val secrets = SecretStore(context)
         val parts = BackupParts(settings = false, history = true, keys = false)
@@ -84,6 +86,7 @@ class BackupRestoreTest {
         assertEquals(listOf(70L), new.sleepDao().observeSongs().first().map { it.trackId })
         assertEquals(listOf(video), new.youTubeDownloadDao().observeAll().first())
         assertEquals(listOf(VisSongEntity(70, 40)), new.visDao().observeAll().first())
+        assertEquals(listOf(VisCommentEntity(70, "It reminds me of home", 45)), new.visDao().observeComments().first())
         assertEquals(listOf(SongSkipEntity(70, 4, 1, 80, isKept = true)), new.songSkipDao().observeAll().first())
     }
 

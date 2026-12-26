@@ -246,6 +246,12 @@ class LibraryRepository @Inject constructor(
     /** The files of the phone, also those of folders that were taken out of the library. */
     suspend fun getLocalTracksOnce(): List<Track> = trackDao.getLocalTracksOnce().map { it.toDomain() }
 
+    /** The files of the phone that the library shows. */
+    suspend fun getLibraryFilesOnce(): List<Track> {
+        val removed = settingsRepository.removedFolders.first()
+        return getLocalTracksOnce().filter { it.folderPath !in removed }
+    }
+
     suspend fun getTrackById(trackId: Long): Track? = getTracksByIds(listOf(trackId)).firstOrNull()
 
     /** In the same order, without those that no longer exist. */

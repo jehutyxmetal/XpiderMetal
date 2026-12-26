@@ -1084,6 +1084,10 @@
     <string name="band_choose_none">None of them</string>
     <string name="band_sources_failed">No answer from: %1$s. Check your connection.</string>
     <string name="band_open_bandcamp">Open in Bandcamp</string>
+    <string name="bandcamp_price">Digital album</string>
+    <string name="bandcamp_price_free">Name your price</string>
+    <string name="bandcamp_about">About</string>
+    <string name="bandcamp_credits">Credits</string>
     <string name="band_logo_of">Logo of %1$s</string>
 
     <!-- YouTube -->
@@ -1207,7 +1211,7 @@
 
     <!-- Prompt of the images, search in the queue and tools of the home screen -->
     <string name="song_image_prompt">Prompt for the image</string>
-    <string name="song_image_prompt_desc">Copy this prompt and paste it into the AI that you prefer (ChatGPT, Gemini, Copilot…). If you like, attach the album cover too.</string>
+    <string name="song_image_prompt_desc">Copy this prompt and paste it into the AI that you prefer (ChatGPT, Gemini, Copilot…). If you like, attach the album cover too, for its colors.</string>
     <string name="song_image_prompt_copy">Copy prompt</string>
     <string name="song_image_prompt_copied">Copied</string>
     <string name="song_image_create_gemini">Create here with Gemini</string>
@@ -1289,7 +1293,7 @@
     <string name="vis_traits">What your songs show</string>
     <string name="vis_notes">What stands out</string>
     <string name="vis_certainty">Based on %1$d songs. The more you add, the more it looks like you.</string>
-    <string name="vis_disclaimer">It is a game made from the genres, the sound and the years of your songs, not a psychological assessment. It is made on this phone, without AI, and is not sent anywhere.</string>
+    <string name="vis_disclaimer">It is a game made from the genres, the sound and the years of your songs, and from your comments, not a psychological assessment. It is made on this phone, without AI, and is not sent anywhere.</string>
     <string name="vis_rage">The Rebel</string>
     <string name="vis_rage_desc">You keep songs that say out loud what others keep quiet. Strength helps you let go, and you come out lighter.</string>
     <string name="vis_epic">The Dreamer of Legends</string>
@@ -1496,7 +1500,7 @@
     <string name="missing_short">Find those without tags or cover, and download what they lack</string>
     <string name="missing_desc">What is found is only a proposal: nothing is written in your files until you save it, and what they already have is not touched. The name of the song and its artist are sent to Deezer and iTunes.</string>
     <string name="missing_reading">Reading files: %1$,d of %2$,d</string>
-    <string name="missing_none">No song on this phone lacks information.</string>
+    <string name="missing_none">No song in your library lacks information.</string>
     <string name="missing_of">Missing: %1$s</string>
     <string name="missing_cover">Cover</string>
     <string name="missing_found">Found: %1$s</string>
@@ -1519,4 +1523,87 @@
     <string name="backup_lists_desc">Favorite songs, albums and artists, and your playlists with their order.</string>
     <string name="backup_restore_lists_desc">Are added to the current ones. A playlist that is already here gets the songs that it lacks.</string>
     <string name="backup_missing_jellyfin">Connect Jellyfin and restore again to bring back the songs that are only there.</string>
+    <string name="vis_comment">What it means to you</string>
+    <string name="vis_comment_hint">Who or what does it remind you of?</string>
+    <string name="vis_comment_desc">It stays on this phone and helps to make your profile. The dictation is done by the voice recognizer of your phone.</string>
+    <string name="vis_comment_add">Comment on %1$s</string>
+    <string name="vis_comment_edit">Edit the comment on %1$s</string>
+    <string name="vis_comment_invite">Write why each song matters to you: the profile is also made with that.</string>
+    <plurals name="vis_commented">
+        <item quantity="one">With what you wrote about %1$d song.</item>
+        <item quantity="other">With what you wrote about %1$d songs.</item>
+    </plurals>
+    <string name="vis_dictate">Dictate</string>
+    <string name="vis_dictate_missing">This phone has no voice recognizer. You can also dictate with the microphone of the keyboard.</string>
+    <string name="vis_note_theme">Your comments talk above all about %1$s.</string>
+    <string name="vis_note_themes">Your comments talk above all about %1$s and %2$s.</string>
+    <string name="vis_theme_love">love</string>
+    <string name="vis_theme_family">your family</string>
+    <string name="vis_theme_friendship">your friends</string>
+    <string name="vis_theme_loss">what you have lost</string>
+    <string name="vis_theme_strength">what you have overcome</string>
+    <string name="vis_theme_memories">your memories</string>
+    <string name="vis_theme_freedom">freedom</string>
+    <string name="effect_zigzag">Zigzag</string>
+    <string name="effect_comet">Comet</string>
+    <string name="effect_string">String</string>
+    <string name="effect_diamonds">Diamonds</string>
+    <string name="effect_tape">Cassette</string>
+    <string name="visualizer_leds">Lights</string>
+    <string name="visualizer_fangs">Fangs</string>
+    <string name="visualizer_blob">Liquid</string>
+    <string name="visualizer_spiral">Spiral</string>
+    <string name="frame_wire">Barbed wire</string>
+    <string name="frame_corners">Corners</string>
+    <string name="frame_neon">Neon</string>
+    <string name="sleep_notice_title">Sleep mode is on</string>
+    <string name="sleep_notice_ends_at">The music stops at %1$s</string>
+    <plurals name="sleep_notice_songs">
+        <item quantity="one">%1$d song left</item>
+        <item quantity="other">%1$d songs left</item>
+    </plurals>
+    <string name="sleep_notice_time_finish">By time: %1$s, and it finishes the song</string>
+    <string name="sleep_notice_time_cut">By time: %1$s, and it cuts the song</string>
+    <string name="sleep_notice_by_songs">By songs: %1$s</string>
+    <string name="sleep_notice_stop">Stop</string>
+    <string name="task_retry_gone">This task is no longer in the list. Start it again in the app.</string>
+    <string name="tags_suggest">Autocomplete</string>
+    <string name="tags_suggest_desc">While you write, it suggests the artists, albums and genres of your library.</string>
+    <string name="tags_complete">Fill in what is missing</string>
+    <string name="tags_completing">Searching…</string>
+    <string name="tags_complete_nothing">The main tags are already filled in.</string>
+    <string name="tags_complete_none">Nothing was found for what is missing.</string>
+    <string name="tags_complete_done">Filled in with “%1$s”. Check it before saving.</string>
+    <string name="tags_case">Capital letters</string>
+    <string name="tags_case_words">Every Word Like This</string>
+    <string name="tags_case_sentence">Only the first word</string>
+    <string name="tags_case_upper">EVERYTHING IN CAPITALS</string>
+    <string name="tags_case_lower">everything in lowercase</string>
+    <string name="lyrics_share_lrc">Share as .lrc file</string>
+    <string name="lyrics_load_lrc">Load .lrc file</string>
+    <string name="lyrics_file_invalid">That file has no lyrics that can be read.</string>
+    <string name="lyrics_file_not_written">The file could not be created. Check the free space.</string>
+    <string name="lyrics_file_no_picker">There is no app to choose files.</string>
+    <string name="lyrics_file_loaded">Lyrics loaded from the file. Check them and save.</string>
+    <string name="lyrics_replace_title">Replace the lyrics?</string>
+    <string name="lyrics_replace_desc">The lyrics of “%1$s” will be replaced with those of the file.</string>
+    <string name="lyrics_replace">Replace</string>
+    <string name="band_not_metal">Encyclopaedia Metallum was not searched, because the genre is “%1$s”.</string>
+    <string name="band_search_anyway">Search anyway</string>
+    <string name="lyrics_zip_title">Lyrics in a ZIP</string>
+    <string name="lyrics_zip_short">Takes the lyrics of your songs out in one file, to save or share it</string>
+    <string name="lyrics_zip_desc">Synced lyrics go in .lrc files and plain ones in .txt files. Only lyrics saved on this phone are included.</string>
+    <string name="lyrics_zip_none">No song on this phone has lyrics yet.</string>
+    <string name="lyrics_zip_synced">Synced</string>
+    <string name="lyrics_zip_plain">Plain text</string>
+    <string name="lyrics_zip_share">Share</string>
+    <string name="lyrics_zip_save">Save</string>
+    <string name="lyrics_zip_working">Reading lyrics: %1$,d of %2$,d</string>
+    <string name="lyrics_zip_saved">The ZIP file was saved.</string>
+    <string name="lyrics_zip_missing">Songs left out because their lyrics could not be read: %1$,d</string>
+    <string name="pip_title">Floating window</string>
+    <string name="pip_switch">Show when leaving the app</string>
+    <string name="pip_desc">While music plays, a small window with the cover and the buttons stays over your other apps (Picture-in-Picture). Closing it does not stop the music.</string>
+    <string name="pip_on">On</string>
+    <string name="pip_off">Off</string>
 </resources>

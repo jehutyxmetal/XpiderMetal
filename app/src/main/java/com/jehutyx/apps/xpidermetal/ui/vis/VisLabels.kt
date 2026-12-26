@@ -3,6 +3,7 @@ package com.jehutyx.apps.xpidermetal.ui.vis
 import androidx.annotation.StringRes
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.util.Mood
+import com.jehutyx.apps.xpidermetal.core.util.VisTheme
 import com.jehutyx.apps.xpidermetal.core.util.VisTrait
 
 /** What somebody is called whose most important songs are of this mood. */
@@ -39,4 +40,16 @@ internal val VisTrait.label: Int
         VisTrait.CURIOSITY -> R.string.vis_trait_curiosity
         VisTrait.LOYALTY -> R.string.vis_trait_loyalty
         VisTrait.NOSTALGIA -> R.string.vis_trait_nostalgia
+    }
+
+@get:StringRes
+internal val VisTheme.label: Int
+    get() = when (this) {
+        VisTheme.LOVE -> R.string.vis_theme_love
+        VisTheme.FAMILY -> R.string.vis_theme_family
+        VisTheme.FRIENDSHIP -> R.string.vis_theme_friendship
+        VisTheme.LOSS -> R.string.vis_theme_loss
+        VisTheme.STRENGTH -> R.string.vis_theme_strength
+        VisTheme.MEMORIES -> R.string.vis_theme_memories
+        VisTheme.FREEDOM -> R.string.vis_theme_freedom
     }

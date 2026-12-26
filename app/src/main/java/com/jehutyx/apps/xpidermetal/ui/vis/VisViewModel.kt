@@ -18,7 +18,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class VisUiState(val songs: List<Track> = emptyList(), val profile: VisProfile? = null)
+data class VisUiState(
+    val songs: List<Track> = emptyList(),
+    val profile: VisProfile? = null,
+    /** By the id of the song. */
+    val comments: Map<Long, String> = emptyMap()
+)
 
 @HiltViewModel
 class VisViewModel @Inject constructor(
@@ -28,7 +33,7 @@ class VisViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** Null until it is read. */
-    val state: StateFlow<VisUiState?> = combine(visRepository.songs, visRepository.profile, ::VisUiState)
+    val state: StateFlow<VisUiState?> = combine(visRepository.songs, visRepository.profile, visRepository.comments, ::VisUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val choices: StateFlow<SongChoices> = SongSet.choices(libraryRepository)
@@ -36,6 +41,10 @@ class VisViewModel @Inject constructor(
 
     fun remove(track: Track) {
         viewModelScope.launch { visRepository.set(track.id, isVis = false) }
+    }
+
+    fun comment(track: Track, text: String) {
+        viewModelScope.launch { visRepository.comment(track.id, text) }
     }
 
     fun choose(tracks: List<Track>) {

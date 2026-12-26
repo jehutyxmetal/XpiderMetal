@@ -103,6 +103,7 @@ fun SyncedLyricsViewer(
     onSeekTo: (Long) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenEditor: () -> Unit,
+    onLoadFile: () -> Unit,
     isTimingShown: Boolean,
     onCloseTiming: () -> Unit,
     onSaveTiming: (String) -> Unit,
@@ -129,7 +130,7 @@ fun SyncedLyricsViewer(
             Box(modifier = Modifier.weight(1f)) {
                 LyricsContent(
                     track, parsedLyrics, serverLyrics, onRetry, isDownloading, onDownload, positionMs, exactPositionMs, onSeekTo,
-                    onOpenSearch, onOpenEditor, isTimingShown, onCloseTiming, onSaveTiming, canUpload, translation, translatedTitle,
+                    onOpenSearch, onOpenEditor, onLoadFile, isTimingShown, onCloseTiming, onSaveTiming, canUpload, translation, translatedTitle,
                     isLarge, font
                 )
             }
@@ -150,6 +151,7 @@ private fun LyricsContent(
     onSeekTo: (Long) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenEditor: () -> Unit,
+    onLoadFile: () -> Unit,
     isTimingShown: Boolean,
     onCloseTiming: () -> Unit,
     onSaveTiming: (String) -> Unit,
@@ -214,6 +216,7 @@ private fun LyricsContent(
                 // The editor saves next to the file
                 if (!track.isRemote) {
                     TextButton(onClick = onOpenEditor) { Text(stringResource(R.string.write_lyrics_manually).uppercase()) }
+                    TextButton(onClick = onLoadFile) { Text(stringResource(R.string.lyrics_load_lrc).uppercase()) }
                 }
             }
         }

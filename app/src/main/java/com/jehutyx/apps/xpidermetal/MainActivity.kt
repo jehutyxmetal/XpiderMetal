@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import com.jehutyx.apps.xpidermetal.player.SleepNotification
 import com.jehutyx.apps.xpidermetal.ui.welcome.WelcomePermissions
 import com.jehutyx.apps.xpidermetal.ui.welcome.WelcomeScreen
 import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
@@ -48,6 +49,8 @@ import com.jehutyx.apps.xpidermetal.data.upload.SongUploadManager
 import com.jehutyx.apps.xpidermetal.data.upload.SongUploadService
 import com.jehutyx.apps.xpidermetal.player.PlayerController
 import com.jehutyx.apps.xpidermetal.ui.navigation.XpiderNavGraph
+import com.jehutyx.apps.xpidermetal.ui.pip.PipController
+import com.jehutyx.apps.xpidermetal.ui.pip.PipPlayer
 import com.jehutyx.apps.xpidermetal.ui.theme.AlbumArtPaletteExtractor
 import com.jehutyx.apps.xpidermetal.ui.theme.DynamicArtColors
 import com.jehutyx.apps.xpidermetal.ui.theme.XpiderMetalTheme
@@ -65,7 +68,9 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var songUploads: SongUploadManager
     @Inject lateinit var songDownloads: SongDownloadManager
     @Inject lateinit var backgroundTasks: BackgroundTasks
+    @Inject lateinit var sleepNotification: SleepNotification
 
+    private val pip by lazy { PipController(this) }
     private var hasAudioPermissionState by mutableStateOf(false)
     private var hasNotificationPermissionState by mutableStateOf(false)
 
@@ -106,6 +111,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) showWhatWasTouched(intent)
 
         hasAudioPermissionState = hasAudioPermission()
+        pip.start(settingsRepository, playerController)
 
         lifecycleScope.launch {
             settingsRepository.themeConfig.map { it.language.tag }.distinctUntilChanged().collect { tag ->
@@ -145,6 +151,8 @@ class MainActivity : ComponentActivity() {
                         false -> Welcome()
                         true -> Player()
                     }
+                    // Over the screen that was open, which is still there on the way back
+                    if (pip.isInPip) PipPlayer(playbackState.currentTrack)
                 }
             }
         }
@@ -193,6 +201,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Deprecated("All the screens that are opened go through here")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        pip.onOpenOther()
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        pip.onUserLeave()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         showWhatWasTouched(intent)
@@ -204,6 +224,7 @@ class MainActivity : ComponentActivity() {
             SongUploadService.ACTION_SHOW -> songUploads.show()
             SongDownloadService.ACTION_SHOW -> songDownloads.show()
             TaskNotifications.ACTION_SHOW -> backgroundTasks.askForScreen()
+            SleepNotification.ACTION_SHOW -> sleepNotification.askForScreen()
         }
     }
 

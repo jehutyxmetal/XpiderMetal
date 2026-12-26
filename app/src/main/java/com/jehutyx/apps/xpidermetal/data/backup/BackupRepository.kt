@@ -3,6 +3,7 @@ package com.jehutyx.apps.xpidermetal.data.backup
 import com.jehutyx.apps.xpidermetal.data.db.PlaylistEntity
 import com.jehutyx.apps.xpidermetal.data.db.FavoriteArtistEntity
 import com.jehutyx.apps.xpidermetal.data.db.FavoriteAlbumEntity
+import com.jehutyx.apps.xpidermetal.data.db.VisCommentEntity
 import com.jehutyx.apps.xpidermetal.data.db.YouTubeDownloadEntity
 import com.jehutyx.apps.xpidermetal.data.db.SongSkipEntity
 import android.content.Context
@@ -181,11 +182,12 @@ class BackupRepository @Inject constructor(
         val sessions = db.sleepDao().observeSessions().first()
         val sleepSongs = db.sleepDao().observeSongs().first()
         val vis = db.visDao().observeAll().first()
+        val comments = db.visDao().observeComments().first()
         val skips = db.songSkipDao().observeAll().first()
 
         val ids = listOf(
             plays.map { it.trackId }, stats.map { it.trackId }, months.map { it.trackId }, sleepSongs.map { it.trackId },
-            vis.map { it.trackId }, skips.map { it.trackId }
+            vis.map { it.trackId }, comments.map { it.trackId }, skips.map { it.trackId }
         ).flatten().distinct()
         val known = ids.chunked(900).flatMap { db.trackDao().getTracksByIds(it) }.associateBy { it.id }
         val songs = ids.mapNotNull { id -> known[id]?.toBackup() ?: BackupSong(id).takeIf { id < 0L } }
@@ -203,6 +205,7 @@ class BackupRepository @Inject constructor(
                 )
             },
             vis = vis.mapNotNull { song -> indexOf[song.trackId]?.let { BackupVis(it, song.addedAtMs) } },
+            visComments = comments.mapNotNull { row -> indexOf[row.trackId]?.let { BackupVisComment(it, row.text, row.updatedAtMs) } },
             skips = skips.mapNotNull { row -> indexOf[row.trackId]?.let { BackupSkip(it, row.skipCount, row.streak, row.lastSkippedAtMs, row.isKept) } },
             youTube = db.youTubeDownloadDao().observeAll().first().map {
                 BackupYouTube(it.videoId, it.isVideo, it.downloadedAtMs, it.title, it.channel, it.quality, it.sizeBytes)
@@ -310,6 +313,13 @@ class BackupRepository @Inject constructor(
             sleepDao.addSongs(row.songs.mapNotNull(::idOf).mapIndexed { index, id -> SleepSongEntity(row.startedAtMs, index, id) })
         }
         db.visDao().add(history.vis.mapNotNull { row -> idOf(row.song)?.let { VisSongEntity(it, row.addedAtMs) } })
+        // The last one that was written stays
+        val commentsHere = db.visDao().observeComments().first().associateBy { it.trackId }
+        db.visDao().saveComments(
+            history.visComments.mapNotNull { row -> idOf(row.song)?.let { VisCommentEntity(it, row.text, row.atMs) } }
+                .groupBy { it.trackId }.values.map { rows -> rows.maxBy { it.updatedAtMs } }
+                .filter { it.updatedAtMs > (commentsHere[it.trackId]?.updatedAtMs ?: 0L) }
+        )
         // As with the plays, the highest one of both
         val skipDao = db.songSkipDao()
         val skipsHere = skipDao.observeAll().first().associateBy { it.trackId }

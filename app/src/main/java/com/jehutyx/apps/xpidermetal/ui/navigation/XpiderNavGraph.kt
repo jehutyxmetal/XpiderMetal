@@ -1,5 +1,9 @@
 package com.jehutyx.apps.xpidermetal.ui.navigation
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import com.jehutyx.apps.xpidermetal.ui.sleep.SleepReminder
+import com.jehutyx.apps.xpidermetal.ui.sleep.SleepReminderViewModel
+import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsZipScreen
 import com.jehutyx.apps.xpidermetal.ui.tags.MissingInfoScreen
 import com.jehutyx.apps.xpidermetal.ui.skipped.SkippedSongsScreen
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,6 +92,7 @@ import com.jehutyx.apps.xpidermetal.ui.info.AlbumInfoViewModel
 import com.jehutyx.apps.xpidermetal.ui.youtube.YouTubeScreen
 import com.jehutyx.apps.xpidermetal.ui.youtube.YouTubeViewModel
 import com.jehutyx.apps.xpidermetal.ui.info.BandInfoScreen
+import com.jehutyx.apps.xpidermetal.ui.info.BandcampAlbumScreen
 import com.jehutyx.apps.xpidermetal.ui.info.BandInfoViewModel
 import com.jehutyx.apps.xpidermetal.ui.info.MemberInfoScreen
 import com.jehutyx.apps.xpidermetal.ui.info.MemberInfoViewModel
@@ -141,6 +146,7 @@ object Routes {
     const val BAND_INFO = "band_info/{trackId}"
     const val MEMBER_INFO = "member_info/{bandId}?name={name}&url={url}"
     const val ALBUM_INFO = "album_info/{bandId}?name={name}&url={url}"
+    const val BANDCAMP_ALBUM = "bandcamp_album?name={name}&url={url}"
     const val YOUTUBE = "youtube?${YouTubeViewModel.QUERY}={${YouTubeViewModel.QUERY}}" +
         "&${YouTubeViewModel.IS_VIDEO}={${YouTubeViewModel.IS_VIDEO}}&${YouTubeViewModel.VIDEO_ID}={${YouTubeViewModel.VIDEO_ID}}" +
         "&${YouTubeViewModel.TITLE}={${YouTubeViewModel.TITLE}}&${YouTubeViewModel.CHANNEL}={${YouTubeViewModel.CHANNEL}}"
@@ -150,6 +156,7 @@ object Routes {
     const val VIS = "vis"
     const val SKIPPED = "skipped"
     const val MISSING_INFO = "missing_info"
+    const val LYRICS_ZIP = "lyrics_zip"
     const val MERGE = "merge"
     const val TAG_EDITOR = "tag_editor/{trackId}"
     const val SLEEP = "sleep"
@@ -169,6 +176,7 @@ object Routes {
         "member_info/$bandId?name=${Uri.encode(name)}&url=${Uri.encode(url)}"
     fun albumInfo(name: String, url: String, bandId: Long) =
         "album_info/$bandId?name=${Uri.encode(name)}&url=${Uri.encode(url)}"
+    fun bandcampAlbum(name: String, url: String) = "bandcamp_album?name=${Uri.encode(name)}&url=${Uri.encode(url)}"
     fun youTube(query: String) = "youtube?${YouTubeViewModel.QUERY}=${Uri.encode(query)}"
 
     /** Of some videos only the title is known: then the first one that YouTube finds is shown. */
@@ -284,6 +292,15 @@ fun XpiderNavGraph(
         }
     }
 
+    val sleepVm: SleepReminderViewModel = hiltViewModel()
+    LaunchedEffect(sleepVm) {
+        // Somebody touched the notification of the sleep timer, which may have ended by now
+        sleepVm.notification.needsScreen.filter { it }.collect {
+            sleepVm.notification.onScreenOpened()
+            if (sleepVm.manager.state.value.isActive) navController.navigate(Routes.SLEEP) { launchSingleTop = true }
+        }
+    }
+
     val openNowPlaying = { openTopLevel(Routes.NOW_PLAYING) }
     // Closes the screens in between: otherwise they would be kept, and come back instead of Now Playing or the library
     val leaveForNowPlaying = {
@@ -295,6 +312,7 @@ fun XpiderNavGraph(
     val openRecap = { month: YearMonth -> navController.navigate(Routes.recap(month)) { launchSingleTop = true } }
     val openGemini = { page: GeminiPage -> navController.navigate(Routes.geminiWeb(page)) { launchSingleTop = true } }
     val openMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } }
+    val openLyricsZip = { navController.navigate(Routes.LYRICS_ZIP) { launchSingleTop = true } }
     val openMissing = { navController.navigate(Routes.MISSING_INFO) { launchSingleTop = true } }
     val openYouTube = { navController.navigate(Routes.youTube("")) { launchSingleTop = true } }
     val openVis = { navController.navigate(Routes.VIS) { launchSingleTop = true } }
@@ -352,6 +370,7 @@ fun XpiderNavGraph(
                         onOpenYouTube = openYouTube,
                         onOpenMerge = openMerge,
                         onOpenMissing = openMissing,
+                        onOpenLyricsZip = openLyricsZip,
                         onOpenBackup = {
                             navController.navigate(Routes.settingsSection(SettingsSection.BACKUP)) { launchSingleTop = true }
                         },
@@ -411,6 +430,7 @@ fun XpiderNavGraph(
                         onOpenSection = { navController.navigate(Routes.settingsSection(it)) { launchSingleTop = true } },
                         onOpenMerge = openMerge,
                         onOpenMissing = openMissing,
+                        onOpenLyricsZip = openLyricsZip,
                         onOpenSkipped = openSkipped,
                         onOpenYouTube = openYouTube,
                         onOpenGemini = openGemini,
@@ -487,6 +507,9 @@ fun XpiderNavGraph(
                             release.pageUrl?.let { url ->
                                 navController.navigate(Routes.albumInfo(release.title, url, bandId)) { launchSingleTop = true }
                             }
+                        },
+                        onOpenBandcampAlbum = { release ->
+                            navController.navigate(Routes.bandcampAlbum(release.title, release.pageUrl)) { launchSingleTop = true }
                         }
                     )
                 }
@@ -523,6 +546,16 @@ fun XpiderNavGraph(
                     )
                 }
                 composable(
+                    route = Routes.BANDCAMP_ALBUM,
+                    arguments = listOf(navArgument("name") { defaultValue = "" }, navArgument("url") { defaultValue = "" })
+                ) {
+                    BandcampAlbumScreen(
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() },
+                        onOpenNowPlaying = leaveForNowPlaying
+                    )
+                }
+                composable(
                     route = Routes.TAG_EDITOR,
                     arguments = listOf(navArgument("trackId") { type = NavType.LongType })
                 ) {
@@ -532,6 +565,9 @@ fun XpiderNavGraph(
                         onBack = { navController.popBackStack() },
                         onAuthorizeFolder = onRequestFileAccess
                     )
+                }
+                composable(Routes.LYRICS_ZIP) {
+                    LyricsZipScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() })
                 }
                 composable(Routes.MISSING_INFO) {
                     MissingInfoScreen(
@@ -644,6 +680,13 @@ fun XpiderNavGraph(
                     )
                 }
             }
+
+            SleepReminder(
+                manager = sleepVm.manager,
+                isAllowed = currentRoute != Routes.SLEEP,
+                onOpen = openSleep,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp)
+            )
 
             var isPlayerMinimized by rememberSaveable { mutableStateOf(false) }
             if (showChrome && currentRoute != Routes.NOW_PLAYING) {

@@ -29,7 +29,12 @@ import androidx.media3.session.R as Media3R
  * of the one of Media3, and the other way around once it plays.
  */
 @OptIn(UnstableApi::class)
-internal class QueueNotification(private val service: Service, private val closeIntent: () -> Intent) {
+internal class QueueNotification(
+    private val service: Service,
+    private val isVis: () -> Boolean,
+    private val visIntent: () -> Intent,
+    private val closeIntent: () -> Intent
+) {
     private var cover: ListenableFuture<Bitmap>? = null
 
     fun show(session: MediaSession) {
@@ -81,12 +86,16 @@ internal class QueueNotification(private val service: Service, private val close
             .addAction(Media3R.drawable.media3_icon_play, service.getString(R.string.play), press(KeyEvent.KEYCODE_MEDIA_PLAY))
             .addAction(Media3R.drawable.media3_icon_next, service.getString(R.string.next), press(KeyEvent.KEYCODE_MEDIA_NEXT))
             .addAction(
-                R.drawable.ic_dots_close, service.getString(R.string.close_player),
-                PendingIntent.getService(service, 0, closeIntent(), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                if (isVis()) R.drawable.ic_dots_vis else R.drawable.ic_dots_vis_border,
+                service.getString(if (isVis()) R.string.vis_unmark else R.string.vis_mark), start(visIntent())
             )
+            .addAction(R.drawable.ic_dots_close, service.getString(R.string.close_player), start(closeIntent()))
             .setStyle(MediaStyleNotificationHelper.MediaStyle(session).setShowActionsInCompactView(0, 1, 2))
             .build()
     }
+
+    private fun start(intent: Intent): PendingIntent =
+        PendingIntent.getService(service, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /** With the service as its component, the session knows that it doesn't come from a headset. */
     private fun press(keyCode: Int): PendingIntent = PendingIntent.getForegroundService(

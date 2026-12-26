@@ -3,6 +3,7 @@ package com.jehutyx.apps.xpidermetal.data.repository
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.VisProfile
 import com.jehutyx.apps.xpidermetal.data.audio.SongAnalysisRepository
+import com.jehutyx.apps.xpidermetal.data.db.VisCommentEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisDao
 import com.jehutyx.apps.xpidermetal.data.db.VisSongEntity
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
@@ -32,12 +33,23 @@ class VisRepository @Inject constructor(
         rows.mapNotNull { byId[it.trackId] }
     }.flowOn(Dispatchers.Default)
 
+    /** What the user wrote about each song, also of those that are no longer Very Important. */
+    val comments: Flow<Map<Long, String>> =
+        visDao.observeComments().map { rows -> rows.associate { it.trackId to it.text } }.distinctUntilChanged()
+
     /** Null until there are enough songs. */
-    val profile: Flow<VisProfile?> = combine(songs, songAnalysis.features, settingsRepository.birthday) { songs, features, birthday ->
-        VisProfile.of(songs, features, birthday?.year, LocalDate.now().year)
-    }.flowOn(Dispatchers.Default)
+    val profile: Flow<VisProfile?> =
+        combine(songs, songAnalysis.features, settingsRepository.birthday, comments) { songs, features, birthday, comments ->
+            VisProfile.of(songs, features, birthday?.year, LocalDate.now().year, comments)
+        }.flowOn(Dispatchers.Default)
 
     suspend fun set(trackId: Long, isVis: Boolean) {
         if (isVis) visDao.add(listOf(VisSongEntity(trackId))) else visDao.remove(listOf(trackId))
+    }
+
+    /** Without words there is no comment. */
+    suspend fun comment(trackId: Long, text: String) {
+        val words = text.trim()
+        if (words.isEmpty()) visDao.removeComment(trackId) else visDao.saveComments(listOf(VisCommentEntity(trackId, words)))
     }
 }

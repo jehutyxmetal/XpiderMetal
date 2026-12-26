@@ -298,6 +298,17 @@ class LyricsEditorViewModel @Inject constructor(
         _state.update { it.copy(shiftMs = it.shiftMs + deltaMs) }
     }
 
+    /** Those of a file, in place of the ones that there are. It can be undone. */
+    fun load(lines: List<LrcLine>) {
+        change(lines, cursor = 0)
+        _state.update {
+            it.copy(
+                mode = LyricsEditorMode.LINES, text = "", shiftMs = 0L, isTimingShown = false,
+                statusMessage = strings.get(R.string.lyrics_file_loaded)
+            )
+        }
+    }
+
     fun removeTimes() {
         change(_state.value.lines.map { LrcLine(timestampMs = -1L, text = it.text) }, cursor = 0)
         _state.update { it.copy(shiftMs = 0L, isTimingShown = false) }

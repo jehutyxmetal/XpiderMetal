@@ -1,5 +1,11 @@
 package com.jehutyx.apps.xpidermetal.ui.tags
 
+import com.jehutyx.apps.xpidermetal.core.util.MissingInfo
+import com.jehutyx.apps.xpidermetal.core.util.SongClue
+import com.jehutyx.apps.xpidermetal.core.util.TagCase
+import com.jehutyx.apps.xpidermetal.core.util.TagSuggestions
+import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
+import com.jehutyx.apps.xpidermetal.data.tags.SongInfoSource
 import com.jehutyx.apps.xpidermetal.data.tags.TagSaveResult
 import com.jehutyx.apps.xpidermetal.data.tags.SongPicture
 import android.net.Uri
@@ -57,6 +63,8 @@ data class TagEditorUiState(
     val albumTracks: List<Track> = emptyList(),
     val isCoverForAlbum: Boolean = true,
     val search: CoverSearch? = null,
+    /** While the internet is asked for the tags that are blank. */
+    val isCompleting: Boolean = false,
     /** What is happening, which can't be interrupted. */
     val working: String? = null,
     /** It takes a while, and doesn't need this screen. */
@@ -75,11 +83,14 @@ class TagEditorViewModel @Inject constructor(
     private val tagRepository: SongTagRepository,
     private val coverSource: CoverSource,
     private val organizer: FileOrganizer,
+    private val infoSource: SongInfoSource,
+    private val settingsRepository: AppSettingsRepository,
     private val strings: AppStrings,
     safFolderManager: SafFolderManager
 ) : ViewModel() {
     private val trackId: Long = savedStateHandle["trackId"] ?: 0L
     private var searchJob: Job? = null
+    private var library = TagSuggestions(emptyList())
 
     private val _uiState = MutableStateFlow(TagEditorUiState())
     val uiState: StateFlow<TagEditorUiState> = _uiState.asStateFlow()
@@ -89,8 +100,66 @@ class TagEditorViewModel @Inject constructor(
         state.track != null && !safFolderManager.hasWriteAccessForFolder(state.track.folderPath, granted)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val suggests: StateFlow<Boolean> = settingsRepository.tagSuggestions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     init {
         viewModelScope.launch { load() }
+        viewModelScope.launch {
+            // The simple mode of the app has no way to leave the advanced one
+            combine(settingsRepository.tagEditorAdvanced, settingsRepository.appMode) { isAdvanced, mode -> isAdvanced && mode.isAdvanced }
+                .collect { isAdvanced -> _uiState.update { it.copy(isAdvanced = isAdvanced) } }
+        }
+    }
+
+    fun setSuggests(isOn: Boolean) {
+        viewModelScope.launch { settingsRepository.setTagSuggestions(isOn) }
+    }
+
+    /** What the library has that goes on like what is written. */
+    fun suggestionsFor(field: SongField, fields: Map<SongField, String>): List<String> = library.of(field, fields)
+
+    /** An album also brings what its other songs have in common. */
+    fun accept(field: SongField, value: String) {
+        setField(field, value)
+        if (field == SongField.ALBUM) _uiState.update { it.copy(fields = it.fields + library.ofAlbum(value, it.fields)) }
+    }
+
+    /** Of the names that are shown. Numbers and comments stay as they are. */
+    fun changeCase(case: TagCase) = _uiState.update { state ->
+        val shown = state.fields.filter { (field, _) ->
+            !field.isNumber && field != SongField.COMMENT && (state.isAdvanced || !field.isAdvanced)
+        }
+        state.copy(fields = state.fields + shown.mapValues { (_, value) -> case.apply(value) }, message = null)
+    }
+
+    /** Asks the internet for the tags that are blank. They are not saved until the user has seen them. */
+    fun complete() {
+        val state = _uiState.value
+        val track = state.track ?: return
+        if (state.isCompleting || state.working != null) return
+        val missing = MissingInfo.of(state.fields, hasCover = true)
+        if (missing.isEmpty()) return _uiState.update { it.copy(isError = false, message = strings.get(R.string.tags_complete_nothing)) }
+        _uiState.update { it.copy(isCompleting = true, message = null) }
+        viewModelScope.launch {
+            val clue = SongClue.of(state.fields, track.fileName, track.folderPath, track.durationMs)
+            val answer = infoSource.find(clue)
+            val found = answer.match?.fill(missing, clue).orEmpty()
+            _uiState.update { now ->
+                // Not over what was written meanwhile
+                val blank = MissingInfo.of(now.fields, hasCover = true).mapNotNull { it.field }
+                val match = answer.match
+                now.copy(
+                    isCompleting = false,
+                    fields = now.fields + found.filterKeys { it in blank },
+                    isError = found.isEmpty(),
+                    message = when {
+                        found.isEmpty() -> strings.get(if (answer.hasFailed) R.string.cover_search_failed else R.string.tags_complete_none)
+                        else -> strings.get(R.string.tags_complete_done, "${match?.title} · ${match?.artist}")
+                    }
+                )
+            }
+        }
     }
 
     /** Keeps what was written and not saved yet. */
@@ -99,6 +168,7 @@ class TagEditorViewModel @Inject constructor(
         val track = local.find { it.id == trackId }
         val tags = track?.let { tagRepository.load(it) }
         val pictures = track?.let { tagRepository.pictures(it) }.orEmpty()
+        library = TagSuggestions(local)
         _uiState.update { state ->
             state.copy(
                 isLoading = false,
@@ -133,7 +203,10 @@ class TagEditorViewModel @Inject constructor(
         }
     }
 
-    fun setAdvanced(isAdvanced: Boolean) = _uiState.update { it.copy(isAdvanced = isAdvanced) }
+    /** It is kept for the next songs. */
+    fun setAdvanced(isAdvanced: Boolean) {
+        viewModelScope.launch { settingsRepository.setTagEditorAdvanced(isAdvanced) }
+    }
 
     fun addPictures(uris: List<Uri>) = editPictures { track ->
         val images = uris.map { tagRepository.readImage(it) }

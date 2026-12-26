@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.settings
 
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.ImageSearch
 import com.jehutyx.apps.xpidermetal.ui.components.Stepper
 import androidx.compose.material.icons.outlined.FastForward
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PendingActions
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Translate
@@ -91,6 +93,7 @@ enum class SettingsSection(
     TASKS(SettingsGroup.INTERFACE, R.string.tasks_title, Icons.Outlined.PendingActions),
     APPEARANCE(SettingsGroup.INTERFACE, R.string.settings_theme_section, Icons.Outlined.Palette),
     TABS(SettingsGroup.INTERFACE, R.string.settings_tabs, Icons.Outlined.Tab),
+    PIP(SettingsGroup.INTERFACE, R.string.pip_title, Icons.Outlined.PictureInPictureAlt),
     LANGUAGE(SettingsGroup.INTERFACE, R.string.settings_language, Icons.Outlined.Translate),
     PLAYBACK(SettingsGroup.MUSIC, R.string.progress_effect, Icons.Outlined.GraphicEq),
     COVER_FRAME(SettingsGroup.MUSIC, R.string.cover_frame, Icons.Outlined.FilterFrames, isAdvanced = true),
@@ -152,7 +155,7 @@ fun SettingsSectionScreen(
     onRequestFileAccess: () -> Unit,
     onRequestAddSafFolder: () -> Unit,
     onOpenSection: (SettingsSection) -> Unit,
-    onOpenMerge: () -> Unit, onOpenSkipped: () -> Unit, onOpenMissing: () -> Unit,
+    onOpenMerge: () -> Unit, onOpenSkipped: () -> Unit, onOpenMissing: () -> Unit, onOpenLyricsZip: () -> Unit,
     onOpenYouTube: () -> Unit,
     onOpenGemini: (GeminiPage) -> Unit,
     onBack: () -> Unit
@@ -176,7 +179,7 @@ fun SettingsSectionScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (section) {
-                SettingsSection.TOOLS -> ToolsContent(viewModel, onOpenYouTube, onOpenMerge, onOpenSkipped, onOpenMissing, onOpenBackup = { onOpenSection(SettingsSection.BACKUP) })
+                SettingsSection.TOOLS -> ToolsContent(viewModel, onOpenYouTube, onOpenMerge, onOpenSkipped, onOpenMissing, onOpenLyricsZip, onOpenBackup = { onOpenSection(SettingsSection.BACKUP) })
                 SettingsSection.MODE -> ModeSettings(viewModel)
                 SettingsSection.HOME -> HomeLayoutSettings(viewModel)
                 SettingsSection.SHARE -> ShareContent()
@@ -192,6 +195,7 @@ fun SettingsSectionScreen(
                     )
                     tabs?.let { LibraryTabsEditor(tabs = it, onChange = viewModel::setLibraryTabs) }
                 }
+                SettingsSection.PIP -> PipSettings(viewModel)
                 SettingsSection.LANGUAGE -> LanguageSettings(viewModel)
                 SettingsSection.PLAYBACK -> {
                     val effect by viewModel.progressEffect.collectAsStateWithLifecycle()
@@ -229,6 +233,7 @@ private fun ToolsContent(
     onOpenMerge: () -> Unit,
     onOpenSkipped: () -> Unit,
     onOpenMissing: () -> Unit,
+    onOpenLyricsZip: () -> Unit,
     onOpenBackup: () -> Unit
 ) {
     val skipLimit by viewModel.skipLimit.collectAsStateWithLifecycle()
@@ -254,6 +259,13 @@ private fun ToolsContent(
             title = stringResource(R.string.missing_title),
             detail = stringResource(R.string.missing_short),
             onClick = onOpenMissing,
+            contentPadding = PaddingValues(0.dp)
+        )
+        OptionRow(
+            icon = Icons.Outlined.FolderZip,
+            title = stringResource(R.string.lyrics_zip_title),
+            detail = stringResource(R.string.lyrics_zip_short),
+            onClick = onOpenLyricsZip,
             contentPadding = PaddingValues(0.dp)
         )
         OptionRow(
@@ -303,6 +315,10 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
             val tabs by viewModel.libraryTabs.collectAsStateWithLifecycle()
             val names = tabs?.visible.orEmpty().map { tabLabel(it) }
             names.joinToString(", ")
+        }
+        SettingsSection.PIP -> {
+            val isOn by viewModel.isPipOn.collectAsStateWithLifecycle()
+            isOn?.let { stringResource(if (it) R.string.pip_on else R.string.pip_off) }.orEmpty()
         }
         SettingsSection.LANGUAGE -> when (theme.language) {
             AppLanguage.SYSTEM -> stringResource(R.string.follow_system)

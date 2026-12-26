@@ -205,6 +205,14 @@ data class VisSongEntity(
     val addedAtMs: Long = System.currentTimeMillis()
 )
 
+/** What a song means to the user, in their words. It stays if the song is no longer a Very Important one, in case it is again. */
+@Entity(tableName = "vis_comments")
+data class VisCommentEntity(
+    @PrimaryKey val trackId: Long,
+    val text: String,
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+
 /**
  * How many times a song was skipped at its beginning, and how many of them in a row since it was last heard. With [isKept] the user already decided that it stays.
  */

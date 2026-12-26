@@ -22,10 +22,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SleepSessionEntity::class,
         SleepSongEntity::class,
         VisSongEntity::class,
+        VisCommentEntity::class,
         SongSkipEntity::class,
         YouTubeDownloadEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -168,6 +169,14 @@ abstract class XpiderDatabase : RoomDatabase() {
                         "CREATE TABLE IF NOT EXISTS youtube_downloads (videoId TEXT NOT NULL, isVideo INTEGER NOT NULL, " +
                             "downloadedAtMs INTEGER NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, quality INTEGER NOT NULL, " +
                             "sizeBytes INTEGER NOT NULL, PRIMARY KEY(videoId, isVideo, downloadedAtMs))"
+                    )
+                }
+            },
+            object : Migration(11, 12) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS vis_comments (trackId INTEGER NOT NULL, text TEXT NOT NULL, " +
+                            "updatedAtMs INTEGER NOT NULL, PRIMARY KEY(trackId))"
                     )
                 }
             }

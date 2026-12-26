@@ -26,7 +26,7 @@ enum class VisTrait {
 }
 
 /**
- * A portrait made in the phone from the genres, the sound and the years of the songs. It is a game and not a diagnosis,
+ * A portrait made in the phone from the genres, the sound and the years of the songs, and from what the user wrote about them. It is a game and not a diagnosis,
  * and the app says so.
  */
 data class VisProfile(
@@ -42,7 +42,11 @@ data class VisProfile(
     /** The decade of most of the songs, such as 1990. */
     val decade: Int?,
     /** Whether those years are the ones of the youth of the user. Null without a birthday. */
-    val isOfYouth: Boolean?
+    val isOfYouth: Boolean?,
+    /** How many of the songs have a comment. */
+    val commented: Int = 0,
+    /** What the comments are about the most. */
+    val themes: List<VisTheme> = emptyList()
 ) {
     val strongestTraits: List<VisTrait> get() = traits.entries.sortedByDescending { it.value }.take(2).map { it.key }
 
@@ -56,11 +60,34 @@ data class VisProfile(
         /** The years in which the music that is heard stays for life. */
         private val YOUTH = 12..22
 
-        /** Null with too few songs, or if nothing is known about them. */
-        fun of(songs: List<Track>, features: Map<Long, SongFeatures>, birthYear: Int?, thisYear: Int): VisProfile? {
+        /** What the user says about a song tells more than its genre. */
+        private const val COMMENT_WEIGHT = 1.5f
+
+        /**
+         * Null with too few songs, or if nothing is known about them.
+         * @param comments by the id of the song. Those of other songs don't count
+         */
+        fun of(
+            songs: List<Track>,
+            features: Map<Long, SongFeatures>,
+            birthYear: Int?,
+            thisYear: Int,
+            comments: Map<Long, String> = emptyMap()
+        ): VisProfile? {
             if (songs.size < MIN_SONGS) return null
             // Unlike what was heard lately, all of them count the same
-            val moods = MoodProfile.blend(songs.mapNotNull { track -> MoodAnalyzer.of(track, features[track.id])?.let { it to 1f } }) ?: return null
+            val written = VisComments.of(songs.mapNotNull { track -> comments[track.id]?.let { track.id to it } }.toMap())
+            val moods = MoodProfile.blend(
+                songs.mapNotNull { track ->
+                    MoodProfile.blend(
+                        listOfNotNull(
+                            MoodAnalyzer.of(track, features[track.id])?.let { it to 1f },
+                            written.moods[track.id]?.let { it to COMMENT_WEIGHT }
+                        )
+                    )?.let { it to 1f }
+                }
+            ) ?: return null
+            fun shareOf(count: Int?) = (count ?: 0) / songs.size.toFloat()
             val ranked = Mood.entries.sortedByDescending { moods[it] }
             val genres = songs.map { it.genre.trim().lowercase() }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
             val artists = songs.map { it.artist }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
@@ -76,20 +103,27 @@ data class VisProfile(
                 second = ranked[1].takeIf { moods[it] >= moods[ranked[0]] * 0.4f },
                 traits = mapOf(
                     VisTrait.INTENSITY to scaled(moods[Mood.RAGE] + moods[Mood.ENERGY] + moods[Mood.PARTY] * 0.5f),
-                    VisTrait.INTROSPECTION to scaled(moods[Mood.MELANCHOLY] + moods[Mood.CALM] + moods[Mood.DARK]),
+                    VisTrait.INTROSPECTION to scaled(
+                        // Writing about them is already looking inside
+                        moods[Mood.MELANCHOLY] + moods[Mood.CALM] + moods[Mood.DARK] + 0.2f * shareOf(written.count)
+                    ),
                     VisTrait.IMAGINATION to scaled(moods[Mood.EPIC] * 1.5f + moods[Mood.DARK] * 0.5f),
                     VisTrait.CURIOSITY to variety(genres.values),
                     VisTrait.LOYALTY to if (artists.isEmpty()) 0f else 1f - variety(artists.values),
-                    VisTrait.NOSTALGIA to when {
-                        years.isEmpty() -> 0f
-                        ofYouth != null -> maxOf(ofYouth / years.size.toFloat(), age(years, thisYear))
-                        else -> age(years, thisYear)
-                    }
+                    VisTrait.NOSTALGIA to (
+                        when {
+                            years.isEmpty() -> 0f
+                            ofYouth != null -> maxOf(ofYouth / years.size.toFloat(), age(years, thisYear))
+                            else -> age(years, thisYear)
+                        } + 0.5f * shareOf(written.themes[VisTheme.MEMORIES])
+                        ).coerceAtMost(1f)
                 ),
                 topGenre = topGenre?.let { name -> songs.first { it.genre.trim().equals(name, ignoreCase = true) }.genre.trim() },
                 topArtist = topArtist?.key,
                 decade = decade,
-                isOfYouth = ofYouth?.let { years.isNotEmpty() && it * 2 >= years.size }
+                isOfYouth = ofYouth?.let { years.isNotEmpty() && it * 2 >= years.size },
+                commented = written.count,
+                themes = written.topThemes
             )
         }
 

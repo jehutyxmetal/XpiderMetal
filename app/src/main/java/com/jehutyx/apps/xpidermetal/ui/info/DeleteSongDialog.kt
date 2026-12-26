@@ -1,4 +1,4 @@
-package com.jehutyx.apps.xpidermetal.ui.player
+package com.jehutyx.apps.xpidermetal.ui.info
 
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult

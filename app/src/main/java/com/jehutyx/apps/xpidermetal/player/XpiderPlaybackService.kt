@@ -3,6 +3,7 @@ package com.jehutyx.apps.xpidermetal.player
 import com.jehutyx.apps.xpidermetal.core.util.SongSkip
 import com.jehutyx.apps.xpidermetal.data.audio.PlayingSongs
 import com.jehutyx.apps.xpidermetal.data.repository.SkipRepository
+import com.jehutyx.apps.xpidermetal.data.repository.VisRepository
 import com.jehutyx.apps.xpidermetal.ui.components.appLogoCover
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -93,6 +94,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var jellyfinStreaming: JellyfinStreaming
     @Inject lateinit var audioSpectrum: AudioSpectrum
     @Inject lateinit var lastQueueStore: LastQueueStore
+    @Inject lateinit var visRepository: VisRepository
     @Inject lateinit var skipRepository: SkipRepository
     @Inject lateinit var mixMode: MixMode
     @Inject lateinit var queueShuffler: QueueShuffler
@@ -105,7 +107,12 @@ class XpiderPlaybackService : MediaLibraryService() {
 
     private var player: ExoPlayer? = null
     private var mediaLibrarySession: MediaLibrarySession? = null
-    private val queueNotification = QueueNotification(this) { Intent(this, XpiderPlaybackService::class.java).setAction(ACTION_CLOSE) }
+    private val queueNotification = QueueNotification(
+        this,
+        isVis = { isCurrentVis },
+        visIntent = { Intent(this, XpiderPlaybackService::class.java).setAction(ACTION_VIS) },
+        closeIntent = { Intent(this, XpiderPlaybackService::class.java).setAction(ACTION_CLOSE) }
+    )
     private var latestAudioSettings: AudioSettings = AudioSettings()
 
     /** Running while the player is paused between two tracks because gapless playback is off. */
@@ -131,6 +138,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     /** For the buttons of the notification and of the car. */
     private val currentTrackId = MutableStateFlow<Long?>(null)
     private val isShuffled = MutableStateFlow(false)
+    private var isCurrentVis = false
 
     /** While the last queue is put back, which is not the user choosing something. */
     private var isRestoring = false
@@ -341,8 +349,12 @@ class XpiderPlaybackService : MediaLibraryService() {
             // The favorites tell when it changes, also from the app
             val isFavorite = combine(currentTrackId, libraryRepository.favorites) { trackId, _ -> trackId }
                 .mapLatest { trackId -> trackId?.let { libraryRepository.getTrackById(it) }?.isFavorite == true }
-            combine(isFavorite, isShuffled, ::Pair).distinctUntilChanged().collect { (isFavorite, isShuffled) ->
-                mediaLibrarySession?.setCustomLayout(PlayerButtons.of(isFavorite, isShuffled, strings))
+            val isVis = combine(currentTrackId, visRepository.ids) { trackId, ids -> trackId in ids }
+            combine(isVis, isFavorite, isShuffled, ::Triple).distinctUntilChanged().collect { (isVis, isFavorite, isShuffled) ->
+                isCurrentVis = isVis
+                mediaLibrarySession?.setCustomLayout(PlayerButtons.of(isVis, isFavorite, isShuffled, strings))
+                // Media3 only looks after its own notification
+                if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.mediaItemCount > 0) updateNotification()
             }
         }
         serviceScope.launch {
@@ -393,6 +405,10 @@ class XpiderPlaybackService : MediaLibraryService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CLOSE) {
             closePlayer()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_VIS) {
+            player?.let { serviceScope.launch { toggleVis(it) } }
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_RESUME) return super.onStartCommand(intent, flags, startId)
@@ -563,6 +579,12 @@ class XpiderPlaybackService : MediaLibraryService() {
         return true
     }
 
+    private suspend fun toggleVis(player: Player): Boolean {
+        val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return false
+        visRepository.set(trackId, isVis = trackId !in visRepository.ids.first())
+        return true
+    }
+
     private fun seekBy(player: Player, offsetMs: Long) {
         val end = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
         player.seekTo((player.currentPosition + offsetMs).coerceIn(0L, end))
@@ -730,6 +752,7 @@ class XpiderPlaybackService : MediaLibraryService() {
         private const val TRACK_GAP_MS = 700L
         private const val CONNECT_SETTLE_MS = 1_000L
         private const val SEEK_STEP_MS = 10_000L
+        private const val ACTION_VIS = "com.jehutyx.apps.xpidermetal.TOGGLE_VIS"
         private const val ACTION_CLOSE = "com.jehutyx.apps.xpidermetal.CLOSE_PLAYER"
         private const val ACTION_RESUME = "com.jehutyx.apps.xpidermetal.RESUME_ON_CONNECT"
 
@@ -746,6 +769,7 @@ class XpiderPlaybackService : MediaLibraryService() {
                 CarCovers.allowReading(this@XpiderPlaybackService, controller.packageName)
             }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(PlayerButtons.VIS)
                 .add(PlayerButtons.FAVORITE)
                 .add(PlayerButtons.CLOSE)
                 .add(PlayerButtons.SHUFFLE)
@@ -760,6 +784,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             args: Bundle
         ): ListenableFuture<SessionResult> = serviceScope.future {
             val isDone = when (customCommand) {
+                PlayerButtons.VIS -> toggleVis(session.player)
                 PlayerButtons.FAVORITE -> toggleFavorite(session.player)
                 PlayerButtons.CLOSE -> {
                     closePlayer()

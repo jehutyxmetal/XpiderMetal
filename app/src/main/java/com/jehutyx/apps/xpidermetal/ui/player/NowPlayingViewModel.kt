@@ -1,10 +1,11 @@
 package com.jehutyx.apps.xpidermetal.ui.player
 
+import com.jehutyx.apps.xpidermetal.core.model.LrcLine
+import com.jehutyx.apps.xpidermetal.core.util.LrcParser
 import com.jehutyx.apps.xpidermetal.data.repository.VisRepository
 import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
 import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSaver
 import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSavingState
-import android.content.IntentSender
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jehutyx.apps.xpidermetal.R
@@ -14,6 +15,8 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.model.BackgroundSettings
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.util.AppStrings
+import com.jehutyx.apps.xpidermetal.data.band.BandSource
+import com.jehutyx.apps.xpidermetal.data.band.BandcampLinks
 import com.jehutyx.apps.xpidermetal.data.jellyfin.JellyfinCatalogRepository
 import com.jehutyx.apps.xpidermetal.data.jellyfin.JellyfinException
 import com.jehutyx.apps.xpidermetal.data.jellyfin.JellyfinLyricsRepository
@@ -22,8 +25,6 @@ import com.jehutyx.apps.xpidermetal.data.lyrics.LyricsRepository
 import com.jehutyx.apps.xpidermetal.data.lyrics.LyricsSaveResult
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
-import com.jehutyx.apps.xpidermetal.data.repository.SongDeleteResult
-import com.jehutyx.apps.xpidermetal.data.repository.SongDeleter
 import com.jehutyx.apps.xpidermetal.core.util.TranslationText
 import com.jehutyx.apps.xpidermetal.data.translate.MeteredDownloadException
 import com.jehutyx.apps.xpidermetal.data.translate.TextTranslator
@@ -36,6 +37,7 @@ import com.jehutyx.apps.xpidermetal.player.PlayerController
 import com.jehutyx.apps.xpidermetal.player.SleepTimerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,8 +46,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -75,14 +81,6 @@ enum class ServerLyricsState { NOT_NEEDED, LOADING, NONE, FAILED }
 
 private data class TranslationWork(val lyrics: ParsedLyrics?, val isShowing: Boolean, val allowMetered: Boolean)
 
-/** A song that is about to be deleted. With a [request], Android has to ask the user. */
-data class SongDeletion(
-    val track: Track,
-    val isWorking: Boolean = false,
-    val request: IntentSender? = null,
-    val error: String? = null
-)
-
 @HiltViewModel
 class NowPlayingViewModel @Inject constructor(
     val playerController: PlayerController,
@@ -95,11 +93,11 @@ class NowPlayingViewModel @Inject constructor(
     jellyfinCatalog: JellyfinCatalogRepository,
     private val settingsRepository: AppSettingsRepository,
     private val translator: TextTranslator,
-    private val songDeleter: SongDeleter,
     private val saver: LyricsSaver,
     val spectrum: AudioSpectrum,
     val mixMode: MixMode,
     autoEqualizer: AutoEqualizerMode,
+    private val bandcampLinks: BandcampLinks,
     private val strings: AppStrings
 ) : ViewModel() {
 
@@ -140,39 +138,6 @@ class NowPlayingViewModel @Inject constructor(
 
     fun setBackground(settings: BackgroundSettings) {
         viewModelScope.launch { settingsRepository.setPlayerBackground(settings) }
-    }
-
-    private val _deletion = MutableStateFlow<SongDeletion?>(null)
-    val deletion: StateFlow<SongDeletion?> = _deletion.asStateFlow()
-
-    fun askToDelete(track: Track) {
-        _deletion.value = SongDeletion(track)
-    }
-
-    fun cancelDeletion() {
-        _deletion.value = null
-    }
-
-    fun confirmDeletion() = runDeletion { songDeleter.delete(it) }
-
-    /** What the user answered to Android. */
-    fun onDeletionConsent(isGranted: Boolean) {
-        if (isGranted) runDeletion { songDeleter.afterConsent(it) } else cancelDeletion()
-    }
-
-    private fun runDeletion(step: suspend (Track) -> SongDeleteResult) {
-        val track = _deletion.value?.track ?: return
-        _deletion.value = SongDeletion(track, isWorking = true)
-        viewModelScope.launch {
-            when (val result = step(track)) {
-                is SongDeleteResult.Deleted -> {
-                    playerController.removeFromQueue(result.ids)
-                    _deletion.value = null
-                }
-                is SongDeleteResult.NeedsConsent -> _deletion.value = SongDeletion(track, isWorking = true, request = result.request)
-                is SongDeleteResult.Failed -> _deletion.value = SongDeletion(track, error = result.message)
-            }
-        }
     }
 
     private val _activeLyrics = MutableStateFlow<ParsedLyrics?>(null)
@@ -321,6 +286,21 @@ class NowPlayingViewModel @Inject constructor(
         }
     }
 
+    /** Whose lyrics the file that is being chosen has. It has to outlive the screen, which may turn meanwhile. */
+    var lyricsFileTarget: Track? = null
+
+    /** The lyrics of a file, in place of the ones that there are. */
+    fun loadLyricsFile(track: Track, lines: List<LrcLine>) {
+        if (timingJob?.isActive == true) return
+        _lyricsMessage.value = null
+        timingJob = viewModelScope.launch {
+            val error = saver.save(track, LrcParser.serialize(lines, synced = lines.any { it.timestampMs >= 0L }))
+            if (playerController.state.value.currentTrack?.id != track.id) return@launch
+            _lyricsMessage.value = error ?: strings.get(R.string.lyrics_saved)
+            if (error == null) loadLyrics(track.id)
+        }
+    }
+
     fun cancelSaving() {
         timingJob?.cancel()
     }
@@ -355,8 +335,28 @@ class NowPlayingViewModel @Inject constructor(
         }
     }
 
+    /** Of the band that plays. Null while it isn't known, and if it has none. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val bandcampPage: StateFlow<String?> = playerController.state.map { it.currentTrack }.distinctUntilChangedBy { it?.artist }
+        .flatMapLatest { track ->
+            if (track == null || track.artist.isBlank() || track.artist == strings.get(R.string.unknown_artist)) return@flatMapLatest flowOf<String?>(null)
+            settingsRepository.bandChoices(track.artist).map { it[BandSource.BANDCAMP.name] }.distinctUntilChanged()
+                .transformLatest { chosen ->
+                    emit(null)
+                    emit(bandcampLinks.pageOf(track, chosen))
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Null until it is read, so that the diamond doesn't change by itself. */
     val visIds: StateFlow<Set<Long>?> = visRepository.ids.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val visComments: StateFlow<Map<Long, String>> = visRepository.comments
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun comment(track: Track, text: String) {
+        viewModelScope.launch { visRepository.comment(track.id, text) }
+    }
 
     fun toggleVis(track: Track) {
         val ids = visIds.value ?: return

@@ -123,6 +123,13 @@ class SettingsViewModel @Inject constructor(
     )
 
     /** Null until it is read, so that the switches don't move by themselves. */
+    /** Null until it is read. */
+    val isPipOn: StateFlow<Boolean?> = settingsRepository.isPipOn.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setPipOn(isOn: Boolean) {
+        viewModelScope.launch { settingsRepository.setPipOn(isOn) }
+    }
+
     val headsetSettings: StateFlow<HeadsetSettings?> = settingsRepository.headsetSettings.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

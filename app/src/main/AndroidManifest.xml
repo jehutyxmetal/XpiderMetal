@@ -32,11 +32,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Google Drive keeps the backups, and LLM Hub makes the images of the songs -->
+    <!-- Google Drive keeps the backups, LLM Hub makes the images of the songs, and Bandcamp opens the pages of the bands -->
     <queries>
         <package android:name="com.google.android.apps.docs" />
         <package android:name="app.llmhub" />
         <package android:name="com.llmhub.llmhub" />
+        <package android:name="com.bandcamp.android" />
     </queries>
 
     <application
@@ -62,6 +63,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.XpiderMetal">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -87,6 +89,12 @@
                 <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".player.SleepNotificationReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".data.tasks.TaskRetryReceiver"
+            android:exported="false" />
         <service
             android:name=".data.upload.SongUploadService"
             android:exported="false"

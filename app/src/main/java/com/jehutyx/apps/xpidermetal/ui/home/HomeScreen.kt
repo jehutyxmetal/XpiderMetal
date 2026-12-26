@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
@@ -131,6 +132,7 @@ fun HomeScreen(
     onOpenYouTube: () -> Unit,
     onOpenMerge: () -> Unit,
     onOpenMissing: () -> Unit,
+    onOpenLyricsZip: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenLibrary: (LibraryTarget) -> Unit,
     onOpenVis: () -> Unit,
@@ -312,6 +314,11 @@ fun HomeScreen(
                             icon = Icons.Outlined.SettingsBackupRestore,
                             title = stringResource(R.string.tool_backup_short),
                             onClick = onOpenBackup
+                        )
+                        ActionCard(
+                            icon = Icons.Outlined.FolderZip,
+                            title = stringResource(R.string.lyrics_zip_title),
+                            onClick = onOpenLyricsZip
                         )
                         ActionCard(
                             icon = Icons.Outlined.BarChart,

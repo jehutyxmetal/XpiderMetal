@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.SweepGradientShader
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +75,10 @@ internal val FrameStyle.label: Int
         FrameStyle.WAVE -> R.string.effect_wave
         FrameStyle.DOTS -> R.string.effect_dots
         FrameStyle.RINGS -> R.string.frame_rings
+        FrameStyle.BARBED_WIRE -> R.string.frame_wire
+        FrameStyle.CORNERS -> R.string.frame_corners
+        FrameStyle.DIAMONDS -> R.string.effect_diamonds
+        FrameStyle.NEON -> R.string.frame_neon
     }
 
 /** The room that it needs around the cover. */
@@ -175,6 +180,78 @@ internal fun DrawScope.drawFrameStyle(style: FrameStyle, levels: FloatArray, bru
                 )
             }
         }
+        FrameStyle.BARBED_WIRE -> {
+            val middle = reach * 0.45f
+            val wire = width * 0.08f
+            fun strand(shift: Double) = smoothPath(
+                List(160) { index ->
+                    outline.at(index / 160f, middle + width * 0.07f * sin(index * PI / 4 + shift).toFloat())
+                }
+            )
+            // Two that are twisted together
+            drawPath(strand(0.0), brush, style = Stroke(wire))
+            drawPath(strand(PI), brush, style = Stroke(wire))
+            val barbs = 28
+            repeat(barbs) { index ->
+                val place = (index + 0.5f) / barbs
+                val half = reach * (0.16f + 0.38f * levelAt(levels, place))
+                val lean = half * 0.6f / outline.length
+                listOf(lean, -lean).forEach { side ->
+                    drawLine(
+                        brush,
+                        outline.at((place - side + 1f) % 1f, (middle - half).coerceAtLeast(0f)),
+                        outline.at((place + side + 1f) % 1f, middle + half),
+                        strokeWidth = wire * 1.2f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+        FrameStyle.CORNERS -> {
+            ring(base * 0.6f)
+            val bass = (levels[0] + levels[1]) / 2
+            val stroke = width * 0.2f
+            val inset = (reach - stroke) * (1f - bass) + stroke / 2
+            val arm = min(size.width, size.height) * (0.16f + 0.2f * bass)
+            for (left in listOf(0f, size.width - arm)) {
+                for (top in listOf(0f, size.height - arm)) {
+                    clipRect(left, top, left + arm, top + arm) {
+                        drawRoundRect(
+                            brush = brush,
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - 2 * inset, size.height - 2 * inset),
+                            cornerRadius = CornerRadius(corner + width - inset),
+                            style = Stroke(stroke)
+                        )
+                    }
+                }
+            }
+        }
+        FrameStyle.DIAMONDS -> {
+            ring(base * 0.6f)
+            val count = 52
+            repeat(count) { index ->
+                val place = (index + 0.5f) / count
+                val half = reach * (0.14f + 0.34f * levelAt(levels, place))
+                drawDiamond(brush, outline.at(place, reach / 2), min(half, outline.length / count * 0.48f), half)
+            }
+        }
+        FrameStyle.NEON -> {
+            val loud = levels.average().toFloat()
+            val bass = (levels[0] + levels[1]) / 2
+            // Each layer is wider and fainter
+            repeat(5) { layer ->
+                val glow = base + (reach - base) * (layer + 1) / 5f * (0.35f + 0.65f * bass)
+                drawRoundRect(
+                    brush = brush,
+                    topLeft = Offset(width - glow, width - glow),
+                    size = Size(size.width - 2 * (width - glow), size.height - 2 * (width - glow)),
+                    cornerRadius = CornerRadius(corner + glow),
+                    alpha = 0.12f + 0.16f * loud
+                )
+            }
+            ring(base)
+        }
         FrameStyle.PLAIN, FrameStyle.GRADIENT -> Unit
     }
 }
@@ -195,7 +272,7 @@ private fun sharpPath(points: List<Offset>) = Path().apply {
 }
 
 /** Through the middle of each two points, bending at them. */
-private fun smoothPath(points: List<Offset>) = Path().apply {
+internal fun smoothPath(points: List<Offset>) = Path().apply {
     val start = (points.last() + points.first()) / 2f
     moveTo(start.x, start.y)
     points.forEachIndexed { index, point ->

@@ -42,6 +42,11 @@ internal val VisualizerStyle.label: Int
         VisualizerStyle.MIRROR -> R.string.visualizer_mirror
         VisualizerStyle.WAVE -> R.string.effect_wave
         VisualizerStyle.RADIAL -> R.string.visualizer_radial
+        VisualizerStyle.LEDS -> R.string.visualizer_leds
+        VisualizerStyle.FANGS -> R.string.visualizer_fangs
+        VisualizerStyle.BLOB -> R.string.visualizer_blob
+        VisualizerStyle.SPIRAL -> R.string.visualizer_spiral
+        VisualizerStyle.RINGS -> R.string.frame_rings
     }
 
 /** Moves with what is heard. While paused it falls to rest and stops drawing. */
@@ -174,6 +179,82 @@ internal fun DrawScope.drawSpectrum(style: VisualizerStyle, scale: Float, levels
                     end = center + direction * (inner + stroke + level * reach),
                     strokeWidth = stroke,
                     cap = StrokeCap.Round
+                )
+            }
+        }
+        VisualizerStyle.LEDS -> {
+            val lightHeight = step * 0.45f
+            val rows = (tallest / lightHeight).toInt().coerceAtLeast(4)
+            levels.forEachIndexed { band, level ->
+                // The lowest one is always on
+                val lit = (level * rows).roundToInt().coerceAtLeast(1)
+                repeat(lit) { row ->
+                    drawRect(
+                        color = if (row >= rows * 0.8f) signal else color.copy(alpha = 0.55f + 0.45f * row / rows),
+                        topLeft = Offset(margin + band * step + step * 0.12f, bottom - (row + 1) * lightHeight),
+                        size = Size(step * 0.76f, lightHeight * 0.62f)
+                    )
+                }
+            }
+        }
+        VisualizerStyle.FANGS -> {
+            val reach = size.height * min(0.42f * scale, 0.48f)
+            val teeth = Path()
+            levels.forEachIndexed { band, level ->
+                val left = margin + band * step
+                val length = (level * reach).coerceAtLeast(step * 0.5f)
+                teeth.moveTo(left, 0f)
+                teeth.lineTo(left + step / 2, length)
+                teeth.lineTo(left + step, 0f)
+                teeth.close()
+                // The lower ones fit between the upper ones
+                teeth.moveTo(left - step / 2, size.height)
+                teeth.lineTo(left, size.height - length)
+                teeth.lineTo(left + step / 2, size.height)
+                teeth.close()
+            }
+            drawPath(teeth, color.copy(alpha = 0.92f))
+        }
+        VisualizerStyle.BLOB -> {
+            val inner = size.minDimension * 0.17f * scale
+            val reach = min(size.minDimension * 0.28f * scale, size.minDimension * 0.47f - inner)
+            fun shape(share: Float): Path {
+                val points = List(levels.size * 2) { index ->
+                    val level = levels[if (index < levels.size) index else levels.size * 2 - 1 - index]
+                    val angle = (2 * PI * (index + 0.5f) / (levels.size * 2) + PI / 2).toFloat()
+                    center + Offset(cos(angle), sin(angle)) * (inner + level * reach) * share
+                }
+                return smoothPath(points)
+            }
+            drawPath(shape(1f), color.copy(alpha = 0.25f))
+            drawPath(shape(1f), color, style = Stroke(2.5.dp.toPx()))
+            drawPath(shape(0.62f), color.copy(alpha = 0.45f), style = Stroke(1.5.dp.toPx()))
+        }
+        VisualizerStyle.SPIRAL -> {
+            val largest = size.minDimension * min(0.44f * scale, 0.46f)
+            val dots = levels.size * 5
+            repeat(dots) { index ->
+                val share = (index + 1f) / dots
+                // The bass in the middle
+                val level = levels[(share * (levels.size - 1)).toInt()]
+                val angle = share * 3.5f * 2 * PI.toFloat()
+                drawCircle(
+                    color = if (level > 0.85f) signal else color.copy(alpha = 0.35f + 0.65f * level),
+                    radius = size.minDimension * (0.005f + 0.02f * level) * min(1f, scale),
+                    center = center + Offset(cos(angle), sin(angle)) * (largest * share)
+                )
+            }
+        }
+        VisualizerStyle.RINGS -> {
+            val rings = 5
+            val largest = size.minDimension * min(0.42f * scale, 0.44f)
+            val bands = levels.size / rings
+            repeat(rings) { ring ->
+                val level = (ring * bands until (ring + 1) * bands).maxOf { levels[it] }
+                drawCircle(
+                    color = color.copy(alpha = 0.25f + 0.75f * level),
+                    radius = largest * (ring + 1f) / rings * (0.88f + 0.14f * level),
+                    style = Stroke((1.5f + 7f * level).dp.toPx())
                 )
             }
         }

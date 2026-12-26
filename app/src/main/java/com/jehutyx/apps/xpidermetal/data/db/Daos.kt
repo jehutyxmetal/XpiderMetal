@@ -159,6 +159,7 @@ interface TrackDao {
         moveMonthlyPlays(oldId, newId)
         moveSleepSongs(oldId, newId)
         moveVis(oldId, newId)
+        moveVisComment(oldId, newId)
         moveSkips(oldId, newId)
         deleteTracksByIds(listOf(oldId))
     }
@@ -183,6 +184,9 @@ interface TrackDao {
 
     @Query("UPDATE OR IGNORE vis_songs SET trackId = :newId WHERE trackId = :oldId")
     suspend fun moveVis(oldId: Long, newId: Long)
+
+    @Query("UPDATE OR IGNORE vis_comments SET trackId = :newId WHERE trackId = :oldId")
+    suspend fun moveVisComment(oldId: Long, newId: Long)
 
     @Query("UPDATE OR IGNORE song_skips SET trackId = :newId WHERE trackId = :oldId")
     suspend fun moveSkips(oldId: Long, newId: Long)
@@ -398,6 +402,15 @@ interface VisDao {
 
     @Query("DELETE FROM vis_songs WHERE trackId IN (:trackIds)")
     suspend fun remove(trackIds: List<Long>)
+
+    @Query("SELECT * FROM vis_comments")
+    fun observeComments(): Flow<List<VisCommentEntity>>
+
+    @Upsert
+    suspend fun saveComments(comments: List<VisCommentEntity>)
+
+    @Query("DELETE FROM vis_comments WHERE trackId = :trackId")
+    suspend fun removeComment(trackId: Long)
 }
 
 @Dao

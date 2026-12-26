@@ -73,7 +73,7 @@ class MissingInfoViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val tracks = libraryRepository.getLocalTracksOnce()
+            val tracks = libraryRepository.getLibraryFilesOnce()
             _state.update { it.copy(total = tracks.size) }
             val songs = missingInfo.incomplete(tracks) { done -> _state.update { it.copy(done = done) } }
             _state.update { it.copy(songs = songs.sortedWith(ORDER), work = null) }
@@ -164,7 +164,7 @@ class MissingInfoViewModel @Inject constructor(
     /** Those that now have it all leave the list. */
     private suspend fun recheck(tracks: List<Track>) {
         val ids = tracks.mapTo(HashSet()) { it.id }
-        val now = missingInfo.incomplete(libraryRepository.getLocalTracksOnce().filter { it.id in ids })
+        val now = missingInfo.incomplete(libraryRepository.getLibraryFilesOnce().filter { it.id in ids })
         _state.update { state ->
             state.copy(
                 songs = (state.songs.orEmpty().filter { it.track.id !in ids } + now).sortedWith(ORDER),

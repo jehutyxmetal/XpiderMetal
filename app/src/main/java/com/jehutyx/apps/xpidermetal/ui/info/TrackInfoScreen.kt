@@ -1,6 +1,9 @@
 package com.jehutyx.apps.xpidermetal.ui.info
 
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,11 +66,14 @@ fun TrackInfoScreen(
     onEditTags: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val deletion by viewModel.deletion.collectAsStateWithLifecycle()
+    val isDeleted by viewModel.isDeleted.collectAsStateWithLifecycle()
+    LaunchedEffect(isDeleted) { if (isDeleted) onBack() }
     InfoScaffold(title = stringResource(R.string.track_info), onBack = onBack) {
         val track = state.track
         if (track != null) {
-            TrackDetails(track, onOpenBandInfo, onEditTags)
-        } else if (!state.isLoading) {
+            TrackDetails(track, onOpenBandInfo, onEditTags, onDelete = { viewModel.askToDelete(track) })
+        } else if (!state.isLoading && !isDeleted) {
             Text(
                 text = stringResource(R.string.info_track_missing),
                 style = MaterialTheme.typography.bodyLarge,
@@ -75,10 +81,18 @@ fun TrackInfoScreen(
             )
         }
     }
+    deletion?.let {
+        DeleteSongDialog(
+            state = it,
+            onConfirm = viewModel::confirmDeletion,
+            onConsent = viewModel::onDeletionConsent,
+            onDismiss = viewModel::cancelDeletion
+        )
+    }
 }
 
 @Composable
-private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit, onEditTags: () -> Unit) {
+private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit, onEditTags: () -> Unit, onDelete: () -> Unit) {
     val tokens = LocalXpiderTokens.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         TrackArtwork(uri = track.albumArtUri, size = 112.dp, cornerRadius = tokens.radiusAlbumArt)
@@ -177,6 +191,20 @@ private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit, onEditTags: (
             )
             InfoRow(R.string.info_file, track.fileName)
             InfoRow(R.string.info_folder, track.folderPath)
+        }
+    }
+    if (!track.isStreamed) {
+        OutlinedButton(
+            onClick = onDelete,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = tokens.spaceLg)
+                .heightIn(min = 48.dp)
+        ) {
+            Icon(Icons.Outlined.Delete, contentDescription = null)
+            Spacer(Modifier.width(tokens.spaceSm))
+            Text(stringResource(R.string.delete_song).uppercase())
         }
     }
 }

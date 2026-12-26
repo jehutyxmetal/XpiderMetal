@@ -106,9 +106,16 @@ class BackgroundTasks @Inject constructor(
 
     fun retry(task: BackgroundTask) {
         history.forget(task.id)
-        notifications.forget(task)
+        notifications.forget(task.id)
         _tasks.update { all -> all.filterNot { it.id == task.id && !it.isActive } }
         task.retry?.invoke()
+    }
+
+    /** From its notification. False if nothing is left of the task, because the app was ended in the meantime. */
+    fun retry(id: String): Boolean {
+        val task = _tasks.value.find { it.id == id && it.status == TaskStatus.FAILED && it.retry != null }
+        if (task == null) notifications.forget(id) else retry(task)
+        return task != null
     }
 
     private fun ofYouTube(download: YouTubeDownload) = BackgroundTask(

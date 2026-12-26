@@ -77,7 +77,7 @@ fun AlbumInfoScreen(
 }
 
 @Composable
-private fun TrackRow(track: AlbumTrack) {
+internal fun TrackRow(track: AlbumTrack) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(track.number, style = MaterialTheme.typography.labelMedium, color = quiet, modifier = Modifier.width(32.dp))

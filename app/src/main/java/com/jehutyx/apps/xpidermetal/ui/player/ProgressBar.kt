@@ -28,17 +28,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
 import kotlin.math.abs
@@ -108,7 +114,7 @@ internal fun ProgressTrack(
     val played = MaterialTheme.colorScheme.primary
     val pending = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
     val signal = LocalXpiderTokens.current.signal
-    val moves = effect == ProgressEffect.WAVE || effect == ProgressEffect.BARS || effect == ProgressEffect.PULSE
+    val moves = effect in MOVING
     val phase = if (animate && moves) rememberPhase() else remember { mutableFloatStateOf(0f) }
     val heights = remember(seed) { Random(seed).let { random -> List(BARS) { 0.25f + 0.6f * random.nextFloat() } } }
 
@@ -140,6 +146,11 @@ internal fun ProgressTrack(
             ProgressEffect.CAPSULE -> capsule(fraction, played, pending)
             ProgressEffect.TICKS -> ticks(fraction, played, pending)
             ProgressEffect.PULSE -> pulse(fraction, phase.value, played, pending)
+            ProgressEffect.ZIGZAG -> zigzag(fraction, played, pending)
+            ProgressEffect.COMET -> comet(fraction, phase.value, played, pending)
+            ProgressEffect.STRING -> string(fraction, phase.value, played, pending)
+            ProgressEffect.DIAMONDS -> diamonds(fraction, played, pending)
+            ProgressEffect.TAPE -> tape(fraction, phase.value, played, pending)
             ProgressEffect.NOTHING -> matrix(fraction, heights, played, signal)
         }
     }
@@ -268,6 +279,103 @@ private fun DrawScope.matrix(fraction: Float, heights: List<Float>, played: Colo
     }
 }
 
+private fun DrawScope.zigzag(fraction: Float, played: Color, pending: Color) {
+    val step = size.width / ZIGZAGS
+    val reach = 7.dp.toPx()
+    val path = Path().apply {
+        moveTo(0f, size.height / 2)
+        repeat(ZIGZAGS) { index ->
+            lineTo((index + 0.5f) * step, size.height / 2 + if (index % 2 == 0) -reach else reach)
+        }
+        lineTo(size.width, size.height / 2)
+    }
+    val end = size.width * fraction
+    clipRect(left = end) { drawPath(path, pending, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Miter)) }
+    clipRect(right = end) { drawPath(path, played, style = Stroke(3.dp.toPx(), join = StrokeJoin.Miter)) }
+}
+
+private fun DrawScope.comet(fraction: Float, phase: Float, played: Color, pending: Color) {
+    val y = size.height / 2
+    val end = size.width * fraction
+    drawLine(pending, Offset(end, y), Offset(size.width, y), 1.5.dp.toPx())
+    if (end <= 0f) return
+    val tail = Path().apply {
+        moveTo(0f, y)
+        lineTo(end, y - 6.dp.toPx())
+        lineTo(end, y + 6.dp.toPx())
+        close()
+    }
+    drawPath(tail, Brush.horizontalGradient(listOf(played.copy(alpha = 0.12f), played), startX = 0f, endX = end))
+    drawCircle(played.copy(alpha = 0.25f), (10f + 2f * sin(phase)).dp.toPx(), Offset(end, y))
+    drawCircle(played, 6.dp.toPx(), Offset(end, y))
+}
+
+private fun DrawScope.string(fraction: Float, phase: Float, played: Color, pending: Color) {
+    val y = size.height / 2
+    val end = size.width * fraction
+    drawLine(pending, Offset(end, y), Offset(size.width, y), 1.5.dp.toPx())
+    if (end <= 0f) return
+    // Still at both ends, with one belly for each stretch
+    val bellies = (end / 72.dp.toPx()).roundToInt().coerceAtLeast(1)
+    fun line(swing: Float) = Path().apply {
+        moveTo(0f, y)
+        var x = 0f
+        while (x < end) {
+            x = (x + 2.dp.toPx()).coerceAtMost(end)
+            lineTo(x, y + swing * sin((x / end * bellies * PI).toFloat()))
+        }
+    }
+    val reach = 9.dp.toPx()
+    drawPath(line(reach * cos(phase * 2 + 1f)), played.copy(alpha = 0.35f), style = Stroke(1.5.dp.toPx()))
+    drawPath(line(reach * cos(phase * 2)), played, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+}
+
+private fun DrawScope.diamonds(fraction: Float, played: Color, pending: Color) {
+    val step = size.width / DIAMONDS
+    repeat(DIAMONDS) { index ->
+        val isOn = index < fraction * DIAMONDS
+        val half = if (isOn) minOf(step * 0.48f, 7.dp.toPx()) else minOf(step * 0.3f, 4.dp.toPx())
+        drawDiamond(SolidColor(if (isOn) played else pending), Offset((index + 0.5f) * step, size.height / 2), half, half)
+    }
+}
+
+internal fun DrawScope.drawDiamond(brush: Brush, center: Offset, halfWidth: Float, halfHeight: Float) = drawPath(
+    Path().apply {
+        moveTo(center.x, center.y - halfHeight)
+        lineTo(center.x + halfWidth, center.y)
+        lineTo(center.x, center.y + halfHeight)
+        lineTo(center.x - halfWidth, center.y)
+        close()
+    },
+    brush
+)
+
+private fun DrawScope.tape(fraction: Float, phase: Float, played: Color, pending: Color) {
+    val y = size.height / 2
+    val full = size.height / 2
+    val hub = full * 0.42f
+    val left = Offset(full, y)
+    val right = Offset(size.width - full, y)
+    val end = left.x + (right.x - left.x) * fraction
+    drawLine(played, left, Offset(end, y), 3.dp.toPx())
+    drawLine(pending, Offset(end, y), right, 1.5.dp.toPx())
+    listOf(left to 1f - fraction, right to fraction).forEach { (center, share) ->
+        // It is the area that goes from one to the other
+        val radius = sqrt(hub * hub + (full * full - hub * hub) * share)
+        drawCircle(played, (radius + hub * 0.8f) / 2, center, style = Stroke(radius - hub * 0.8f))
+        repeat(3) { spoke ->
+            val angle = phase + spoke * (2 * PI / 3).toFloat()
+            drawLine(played, center, center + Offset(cos(angle), sin(angle)) * (hub * 0.8f), 1.5.dp.toPx())
+        }
+    }
+}
+
+/** Those that are drawn again and again while the song plays. */
+private val MOVING = setOf(
+    ProgressEffect.WAVE, ProgressEffect.BARS, ProgressEffect.PULSE, ProgressEffect.COMET, ProgressEffect.STRING, ProgressEffect.TAPE
+)
+private const val ZIGZAGS = 36
+private const val DIAMONDS = 26
 private const val MATRIX_COLUMNS = 52
 private const val MATRIX_ROWS = 5
 private const val TICKS = 51

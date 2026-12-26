@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import com.jehutyx.apps.xpidermetal.MainActivity
 import com.jehutyx.apps.xpidermetal.R
@@ -32,12 +33,20 @@ class TaskNotifications @Inject constructor(@ApplicationContext private val cont
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openTasks(context))
             .setAutoCancel(true)
+            .apply { if (task.retry != null) addAction(0, strings.get(R.string.retry), retry(task)) }
             .build()
         manager.notify(task.id, DONE_ID, notification)
     }
 
     /** It is being tried again. */
-    fun forget(task: BackgroundTask) = manager.cancel(task.id, DONE_ID)
+    fun forget(taskId: String) = manager.cancel(taskId, DONE_ID)
+
+    private fun retry(task: BackgroundTask): PendingIntent = PendingIntent.getBroadcast(
+        context, 0,
+        // The data makes it another intent for each task
+        Intent(context, TaskRetryReceiver::class.java).setData(Uri.fromParts("task", task.id, null)),
+        PendingIntent.FLAG_IMMUTABLE
+    )
 
     companion object {
         /** Opens the app with the list of tasks. */

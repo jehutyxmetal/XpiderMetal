@@ -1,5 +1,13 @@
 package com.jehutyx.apps.xpidermetal.ui.tags
 
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.ui.focus.onFocusChanged
+import com.jehutyx.apps.xpidermetal.core.util.TagCase
 import java.nio.ByteBuffer
 import coil.request.CachePolicy
 import androidx.compose.material3.TextButton
@@ -172,6 +180,9 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
         if (state.isAdvanced) PictureList(state.pictures, canEdit, viewModel)
 
         Spacer(Modifier.height(8.dp))
+        val suggests by viewModel.suggests.collectAsStateWithLifecycle()
+        TextTools(suggests, state.isCompleting, canEdit, viewModel)
+        var focused by remember { mutableStateOf<SongField?>(null) }
         SongField.entries.filter { state.isAdvanced || !it.isAdvanced }.forEach { field ->
             OutlinedTextField(
                 value = state.fields[field].orEmpty(),
@@ -183,8 +194,21 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
                     keyboardType = if (field.isNumber) KeyboardType.Number else KeyboardType.Text,
                     imeAction = ImeAction.Next
                 ),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .onFocusChanged { if (it.isFocused) focused = field else if (focused == field) focused = null }
             )
+            if (suggests && canEdit && focused == field) {
+                val options = remember(state.fields) { viewModel.suggestionsFor(field, state.fields) }
+                if (options.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(options) { option ->
+                            SuggestionChip(onClick = { viewModel.accept(field, option) }, label = { Text(option, maxLines = 1) })
+                        }
+                    }
+                }
+            }
         }
         Button(
             onClick = viewModel::save,
@@ -216,6 +240,58 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
         CoverSearchSheet(search, onSearch = viewModel::search, onChoose = viewModel::useWebImage, onDismiss = viewModel::closeSearch)
     }
 }
+
+/** What is done with all the texts at once. Nothing is written in the file until it is saved. */
+@Composable
+private fun TextTools(suggests: Boolean, isCompleting: Boolean, canEdit: Boolean, viewModel: TagEditorViewModel) {
+    var isMenuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(suggests, role = Role.Switch, onValueChange = viewModel::setSuggests)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(stringResource(R.string.tags_suggest), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.tags_suggest_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = suggests, onCheckedChange = null)
+    }
+    Column(modifier = Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CoverButton(
+            Icons.Outlined.AutoFixHigh, if (isCompleting) R.string.tags_completing else R.string.tags_complete,
+            canEdit && !isCompleting, viewModel::complete
+        )
+        Box {
+            CoverButton(Icons.Outlined.TextFields, R.string.tags_case, canEdit) { isMenuOpen = true }
+            DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
+                TagCase.entries.forEach { case ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(case.label)) },
+                        onClick = {
+                            isMenuOpen = false
+                            viewModel.changeCase(case)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Each one is written the way that it leaves the texts. */
+private val TagCase.label: Int
+    get() = when (this) {
+        TagCase.WORDS -> R.string.tags_case_words
+        TagCase.SENTENCE -> R.string.tags_case_sentence
+        TagCase.UPPER -> R.string.tags_case_upper
+        TagCase.LOWER -> R.string.tags_case_lower
+    }
 
 internal val SongField.label: Int
     get() = when (this) {

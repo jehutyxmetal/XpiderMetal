@@ -89,6 +89,7 @@ data class BackupHistory(
     val sleep: List<BackupSleep> = emptyList(),
     /** The Very Important Songs. The backups from before they existed don't have them. */
     val vis: List<BackupVis> = emptyList(),
+    val visComments: List<BackupVisComment> = emptyList(),
     val skips: List<BackupSkip> = emptyList(),
     val youTube: List<BackupYouTube> = emptyList()
 )
@@ -150,6 +151,9 @@ data class BackupStat(val song: Int, val count: Int, val lastMs: Long)
 
 @Serializable
 data class BackupVis(val song: Int, val addedAtMs: Long)
+
+@Serializable
+data class BackupVisComment(val song: Int, val text: String, val atMs: Long)
 
 @Serializable
 data class BackupSkip(val song: Int, val count: Int, val streak: Int, val lastMs: Long, val isKept: Boolean = false)

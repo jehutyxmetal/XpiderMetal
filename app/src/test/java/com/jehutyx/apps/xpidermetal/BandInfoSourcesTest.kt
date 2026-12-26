@@ -5,7 +5,10 @@ import com.jehutyx.apps.xpidermetal.data.band.AudioDbBandSource
 import com.jehutyx.apps.xpidermetal.data.band.BandLookup
 import com.jehutyx.apps.xpidermetal.data.band.BandOption
 import com.jehutyx.apps.xpidermetal.data.band.BandcampBandSource
+import com.jehutyx.apps.xpidermetal.data.band.BandcampLinks
+import com.jehutyx.apps.xpidermetal.data.band.BandcampPrice
 import com.jehutyx.apps.xpidermetal.data.band.BandcampRelease
+import com.jehutyx.apps.xpidermetal.data.band.MusicBrainzSource
 import com.jehutyx.apps.xpidermetal.data.band.matchOf
 import com.jehutyx.apps.xpidermetal.data.band.BandMediaSource
 import com.jehutyx.apps.xpidermetal.data.band.AlbumTrack
@@ -21,6 +24,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
 
 class BandInfoSourcesTest {
 
@@ -247,6 +252,56 @@ class BandInfoSourcesTest {
         assertEquals(null, BandcampBandSource.parsePage("<html></html>", ref).logoUrl)
         assertTrue(BandcampBandSource.sharesGenre(ref.tags, "Black Metal"))
         assertFalse(BandcampBandSource.sharesGenre(listOf("hip-hop"), "Black Metal"))
+    }
+
+    @Test
+    fun readsAnAlbumOfBandcamp() {
+        fun page(data: String) = BandcampBandSource.parseAlbum("""<script type="application/ld+json">$data</script>""")
+        val album = page(
+            """{"@id":"https://b/album/a","name":"First","byArtist":{"name":"Band"},"image":"https://x/a.jpg","datePublished":"16 Oct 2015 00:00:00 GMT",
+            "creditText":"Ana: bass","albumRelease":[{"@id":"https://b/album/a#p1","offers":{"price":25,"priceCurrency":"USD"},"musicReleaseFormat":"VinylFormat"},
+            {"@id":"https://b/album/a","offers":{"price":7.5,"priceCurrency":"EUR"},"musicReleaseFormat":"DigitalFormat"}],
+            "track":{"itemListElement":[{"position":1,"item":{"name":"One","duration":"P00H04M07S"}},
+            {"position":2,"item":{"name":"Two","duration":"P01H02M03S"}},{"position":3,"item":{"name":"Soon","duration":"P00H00M00S"}}]}}"""
+        )
+        assertEquals("Band", album.artist)
+        assertEquals(LocalDate.of(2015, 10, 16), album.releaseDate)
+        assertEquals(BandcampPrice(BigDecimal("7.5"), "EUR"), album.price)
+        assertEquals("Ana: bass", album.credits)
+        assertEquals(listOf("4:07", "1:02:03", ""), album.tracks.map { it.length })
+        val bare = page("""{"name":"Song"}""")
+        assertNull(bare.price)
+        assertEquals(emptyList<Any>(), bare.tracks)
+    }
+
+    @Test
+    fun musicBrainzTellsApartTheBandsByTheirAlbum() {
+        fun group(title: String, artist: String, id: String) = """{"title":"$title","artist-credit":[{"artist":{"id":"$id","name":"$artist"}}]}"""
+        val body = """{"release-groups":[${group("Human", "Death Angel", "1")},${group("Human Waste", "Death", "2")},${group("Human", "Death", "3")}]}"""
+        assertEquals("3", MusicBrainzSource.parseArtistId(body, "Death", "Human (Remastered)"))
+        assertNull(MusicBrainzSource.parseArtistId(body, "Death", "Symbolic"))
+    }
+
+    @Test
+    fun musicBrainzLinksToBandcamp() {
+        fun link(type: String, url: String, ended: Boolean = false) = """{"type":"$type","ended":$ended,"url":{"resource":"$url"}}"""
+        fun find(vararg links: String) = MusicBrainzSource.parseBandcampPage("""{"relations":[${links.joinToString(",")}]}""")
+        assertEquals(
+            "https://band.bandcamp.com",
+            find(link("lyrics", "https://x.com/"), link("bandcamp", "https://old.bandcamp.com/", ended = true), link("bandcamp", "https://band.bandcamp.com/"))
+        )
+        assertNull(find(link("bandcamp", "https://label.bandcamp.com/album/a")))
+        assertNull(find(link("bandcamp", "https://bandcamp.com.example/")))
+    }
+
+    @Test
+    fun theLinkOfABandIsKeptForAWhile() {
+        val day = 24 * 60 * 60 * 1000L
+        assertEquals("https://b", BandcampLinks.decode("0 https://b", 30 * day))
+        assertNull(BandcampLinks.decode("0 https://b", 91 * day))
+        assertEquals("", BandcampLinks.decode("0 ", day))
+        assertNull(BandcampLinks.decode("0 ", 30 * day))
+        assertNull(BandcampLinks.decode(null, 0))
     }
 
     @Test

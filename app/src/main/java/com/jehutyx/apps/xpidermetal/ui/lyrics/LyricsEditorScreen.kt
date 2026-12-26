@@ -107,6 +107,7 @@ fun LyricsEditorScreen(
         if (state.track?.id != trackId) viewModel.loadTrack(trackId)
     }
 
+    val pickFile = rememberLrcPicker(viewModel::load)
     val goBack = { if (!viewModel.leaveMode()) onBack() }
     BackHandler(onBack = goBack)
 
@@ -156,7 +157,7 @@ fun LyricsEditorScreen(
                             Text(stringResource(R.string.save).uppercase())
                         }
                     }
-                    if (state.mode == LyricsEditorMode.LINES) EditorMenu(state.isSynced, viewModel)
+                    if (state.mode == LyricsEditorMode.LINES) EditorMenu(state.isSynced, pickFile, viewModel)
                 }
             )
         },
@@ -195,7 +196,7 @@ fun LyricsEditorScreen(
             }
             when {
                 state.isLoading -> Unit
-                state.mode == LyricsEditorMode.TEXT -> TextPane(state, aiSettings, viewModel)
+                state.mode == LyricsEditorMode.TEXT -> TextPane(state, aiSettings, pickFile, viewModel)
                 else -> {
                     if (!state.isSynced && !isMarking) SyncChoice(aiSettings, viewModel)
                     if (state.isTimingShown) {
@@ -252,7 +253,7 @@ fun LyricsEditorScreen(
 }
 
 @Composable
-private fun EditorMenu(isSynced: Boolean, viewModel: LyricsEditorViewModel) {
+private fun EditorMenu(isSynced: Boolean, onPickFile: () -> Unit, viewModel: LyricsEditorViewModel) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { isOpen = true }) {
@@ -268,6 +269,7 @@ private fun EditorMenu(isSynced: Boolean, viewModel: LyricsEditorViewModel) {
                 }
             )
             Item(R.string.editor_edit_text, viewModel::editText)
+            Item(R.string.lyrics_load_lrc, onPickFile)
             if (isSynced) {
                 Item(R.string.lyrics_adjust_timing) { viewModel.showTiming(true) }
                 Item(R.string.editor_automatic_again) { viewModel.syncWithAi() }
@@ -316,7 +318,7 @@ private fun AiHint(settings: AiSyncSettings) {
 }
 
 @Composable
-private fun TextPane(state: LyricsEditorUiState, aiSettings: AiSyncSettings, viewModel: LyricsEditorViewModel) {
+private fun TextPane(state: LyricsEditorUiState, aiSettings: AiSyncSettings, onPickFile: () -> Unit, viewModel: LyricsEditorViewModel) {
     Column(
         modifier = Modifier.fillMaxSize().imePadding().navigationBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -328,6 +330,11 @@ private fun TextPane(state: LyricsEditorUiState, aiSettings: AiSyncSettings, vie
             textStyle = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
+        if (state.text.isBlank()) {
+            OutlinedButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.lyrics_load_lrc).uppercase())
+            }
+        }
         if (state.text.isNotBlank()) {
             Button(onClick = viewModel::finishText, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.editor_continue).uppercase())

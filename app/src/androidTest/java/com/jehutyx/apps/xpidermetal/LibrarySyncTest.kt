@@ -2,6 +2,7 @@ package com.jehutyx.apps.xpidermetal
 
 import org.junit.Assert.assertTrue
 import com.jehutyx.apps.xpidermetal.data.db.SongSkipEntity
+import com.jehutyx.apps.xpidermetal.data.db.VisCommentEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisSongEntity
 import android.content.Context
 import androidx.room.Room
@@ -239,6 +240,11 @@ class LibrarySyncTest {
             vis.add(listOf(VisSongEntity(1, 40)))
             vis.add(listOf(VisSongEntity(1, 90)))
             assertEquals(listOf(VisSongEntity(1, 40)), vis.observeAll().first())
+            vis.saveComments(listOf(VisCommentEntity(1, "First", 50)))
+            vis.saveComments(listOf(VisCommentEntity(1, "Second", 60)))
+            assertEquals(listOf(VisCommentEntity(1, "Second", 60)), vis.observeComments().first())
+            vis.removeComment(1)
+            assertTrue(vis.observeComments().first().isEmpty())
             val favorites = migrated.collectionFavoritesDao()
             favorites.addAlbum(FavoriteAlbumEntity(7, "One", "A"))
             // The same album after its id changed

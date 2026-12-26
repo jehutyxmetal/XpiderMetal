@@ -7,7 +7,18 @@ enum class VisualizerStyle {
     BARS,
     MIRROR,
     WAVE,
-    RADIAL
+    RADIAL,
+
+    /** Stacked lights, like those of a stereo. */
+    LEDS,
+
+    /** Teeth that close from above and from below. */
+    FANGS,
+
+    /** A closed shape that swells with the sound. */
+    BLOB,
+    SPIRAL,
+    RINGS
 }
 
 /** What goes around the cover. */
@@ -19,7 +30,11 @@ enum class FrameStyle {
     BARS,
     WAVE,
     DOTS,
-    RINGS
+    RINGS,
+    BARBED_WIRE,
+    CORNERS,
+    DIAMONDS,
+    NEON
 }
 
 data class VisualizerSettings(

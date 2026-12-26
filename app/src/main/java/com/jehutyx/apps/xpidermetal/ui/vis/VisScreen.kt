@@ -21,8 +21,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,9 +45,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.VisProfile
 import com.jehutyx.apps.xpidermetal.core.util.VisTrait
 import com.jehutyx.apps.xpidermetal.ui.components.SongLabel
@@ -61,6 +65,7 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
     val current by viewModel.state.collectAsStateWithLifecycle()
     val choices by viewModel.choices.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
+    var commented by remember { mutableStateOf<Track?>(null) }
     val tokens = LocalXpiderTokens.current
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -139,7 +144,26 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
                         .padding(start = tokens.spaceMd, end = tokens.spaceXs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SongLabel(track.title, "${track.artist} · ${track.album}", track.albumArtUri, Modifier.weight(1f).padding(vertical = tokens.spaceSm))
+                    val comment = state.comments[track.id]
+                    Column(modifier = Modifier.weight(1f).padding(vertical = tokens.spaceSm)) {
+                        SongLabel(track.title, "${track.artist} · ${track.album}", track.albumArtUri)
+                        if (comment != null) {
+                            Text(
+                                text = "“$comment”",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = tokens.spaceXs)
+                            )
+                        }
+                    }
+                    IconButton(onClick = { commented = track }) {
+                        Icon(
+                            imageVector = if (comment == null) Icons.Outlined.AddComment else Icons.AutoMirrored.Outlined.Comment,
+                            contentDescription = stringResource(if (comment == null) R.string.vis_comment_add else R.string.vis_comment_edit, track.title)
+                        )
+                    }
                     IconButton(onClick = { viewModel.remove(track) }) {
                         Icon(Icons.Filled.Diamond, contentDescription = stringResource(R.string.vis_remove, track.title), tint = VisGold)
                     }
@@ -157,6 +181,17 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
                 viewModel.choose(it)
             },
             onDismiss = { showPicker = false }
+        )
+    }
+    commented?.let { track ->
+        VisCommentDialog(
+            track = track,
+            comment = current?.comments?.get(track.id).orEmpty(),
+            onSave = {
+                commented = null
+                viewModel.comment(track, it)
+            },
+            onDismiss = { commented = null }
         )
     }
 }
@@ -177,6 +212,12 @@ private fun Profile(profile: VisProfile) {
     Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)) {
         Text(stringResource(R.string.vis_notes).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
         notesOf(profile).forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+        Text(
+            text = if (profile.commented == 0) stringResource(R.string.vis_comment_invite)
+            else pluralStringResource(R.plurals.vis_commented, profile.commented, profile.commented),
+            style = MaterialTheme.typography.bodyMedium,
+            color = quiet
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceXs)) {
         if (profile.certainty < 1f) {
@@ -189,7 +230,13 @@ private fun Profile(profile: VisProfile) {
 @Composable
 private fun notesOf(profile: VisProfile): List<String> {
     val (first, second) = profile.strongestTraits.map { stringResource(it.label).lowercase() }
+    val themes = profile.themes.map { stringResource(it.label) }
     return listOfNotNull(
+        when (themes.size) {
+            0 -> null
+            1 -> stringResource(R.string.vis_note_theme, themes[0])
+            else -> stringResource(R.string.vis_note_themes, themes[0], themes[1])
+        },
         stringResource(R.string.vis_note_traits, first, second),
         profile.second?.let { stringResource(R.string.vis_note_second, stringResource(it.visName)) },
         profile.topArtist?.let { stringResource(R.string.vis_note_artist, it) },
