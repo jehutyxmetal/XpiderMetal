@@ -1,6 +1,5 @@
 package com.jehutyx.apps.xpidermetal.ui.components
 
-import com.jehutyx.apps.xpidermetal.player.SleepVolume
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -58,7 +57,7 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.SleepSettings
 import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
-import com.jehutyx.apps.xpidermetal.player.SleepTimerManager
+import com.jehutyx.apps.xpidermetal.player.SleepStarter
 import com.jehutyx.apps.xpidermetal.player.SleepTimerState
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -66,7 +65,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private val MINUTE_PRESETS = listOf(15, 30, 45, 60, 90, 120)
@@ -83,8 +81,7 @@ fun sleepTimerLabel(state: SleepTimerState): String? = when {
 
 @HiltViewModel
 class SleepTimerViewModel @Inject constructor(
-    private val manager: SleepTimerManager,
-    private val volume: SleepVolume,
+    private val starter: SleepStarter,
     private val settingsRepository: AppSettingsRepository
 ) : ViewModel() {
     private val _settings = MutableStateFlow<SleepSettings?>(null)
@@ -93,7 +90,8 @@ class SleepTimerViewModel @Inject constructor(
     val settings: StateFlow<SleepSettings?> = _settings.asStateFlow()
 
     init {
-        viewModelScope.launch { _settings.value = settingsRepository.sleepSettings.first() }
+        // Its widget changes them too
+        viewModelScope.launch { settingsRepository.sleepSettings.collect { _settings.value = it } }
     }
 
     fun change(settings: SleepSettings) {
@@ -102,9 +100,7 @@ class SleepTimerViewModel @Inject constructor(
     }
 
     fun start() {
-        val chosen = settings.value ?: return
-        if (chosen.changesVolume) volume.change(chosen.volumePercent)
-        if (chosen.bySongs) manager.startTracks(chosen.songs) else manager.startMinutes(chosen.minutes, chosen.finishesSong)
+        settings.value?.let(starter::start)
     }
 }
 

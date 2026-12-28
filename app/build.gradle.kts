@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -16,8 +19,8 @@ android {
         applicationId = "com.jehutyx.apps.xpidermetal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 90
-        versionName = "1.0.0"
+        versionCode = 106
+        versionName = "1.0.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -110,7 +113,27 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Its license doesn't let the repository include it, so it is downloaded from Nothing the first time, always the same file
+val glyphSdk = layout.projectDirectory.file("libs/glyph-matrix-sdk-2.0.aar").asFile
+val downloadGlyphSdk by tasks.registering {
+    val file = glyphSdk
+    val url = "https://raw.githubusercontent.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit/" +
+        "999b1143a6bff0dd79db11d21b92c15c56a346b1/glyph-matrix-sdk-2.0.aar"
+    val sha256 = "be00ee9cd7115f6b11984c6e31fe98e298fb726940d1555063610685ef3bbf29"
+    outputs.file(file)
+    onlyIf { !file.exists() }
+    doLast {
+        val bytes = URI(url).toURL().openStream().use { it.readBytes() }
+        val found = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(found == sha256) { "The Glyph Matrix SDK is not the expected file: $found" }
+        file.parentFile.mkdirs()
+        file.writeBytes(bytes)
+    }
+}
+
 dependencies {
+    // The lights of the Nothing Phone (3)
+    implementation(files(glyphSdk).builtBy(downloadGlyphSdk))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

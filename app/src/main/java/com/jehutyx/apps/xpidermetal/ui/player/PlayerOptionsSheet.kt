@@ -1,5 +1,9 @@
 package com.jehutyx.apps.xpidermetal.ui.player
 
+import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
+import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
+import com.jehutyx.apps.xpidermetal.core.model.CoverMotion
+import com.jehutyx.apps.xpidermetal.core.model.CoverLook
 import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -81,6 +85,8 @@ internal fun PlayerOptionsSheet(
     visualizer: VisualizerSettings,
     onChangeVisualizer: (VisualizerSettings) -> Unit,
     albumArtUri: String?,
+    look: CoverLook,
+    onChangeLook: (CoverLook) -> Unit,
     background: BackgroundSettings,
     onChangeBackground: (BackgroundSettings) -> Unit,
     onDismiss: () -> Unit
@@ -119,6 +125,18 @@ internal fun PlayerOptionsSheet(
                 Spacer(Modifier.height(8.dp))
                 PercentSlider(R.string.background_visibility, background.visibility, BackgroundSettings.VISIBILITIES) {
                     onChangeBackground(background.copy(visibility = it))
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            SectionTitle(R.string.cover_effects)
+            StylePicker(listOf(null) + CoverEffect.entries, look.effect, { it.label }, { onChangeLook(look.copy(effect = it)) }) { option ->
+                TrackArtwork(albumArtUri, size = 76.dp, cornerRadius = 0.dp, effect = option)
+            }
+            Spacer(Modifier.height(24.dp))
+            SectionTitle(R.string.cover_motion)
+            StylePicker(CoverMotion.entries, look.motion, CoverMotion::label, { onChangeLook(look.copy(motion = it)) }) { option ->
+                MovingCover(option, isMoving = true, Modifier.fillMaxSize()) {
+                    TrackArtwork(albumArtUri, size = 76.dp, cornerRadius = 0.dp, effect = look.effect)
                 }
             }
             Spacer(Modifier.height(24.dp))

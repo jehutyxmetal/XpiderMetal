@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.player
 
+import com.jehutyx.apps.xpidermetal.core.model.CoverLook
 import com.jehutyx.apps.xpidermetal.core.model.LrcLine
 import com.jehutyx.apps.xpidermetal.core.util.LrcParser
 import com.jehutyx.apps.xpidermetal.data.repository.VisRepository
@@ -130,6 +131,14 @@ class NowPlayingViewModel @Inject constructor(
 
     fun setVisualizer(settings: VisualizerSettings) {
         viewModelScope.launch { settingsRepository.setVisualizer(settings) }
+    }
+
+    /** Null until it is read, so that the cover doesn't change in sight. */
+    val coverLook: StateFlow<CoverLook?> = settingsRepository.coverLook
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setCoverLook(look: CoverLook) {
+        viewModelScope.launch { settingsRepository.setCoverLook(look) }
     }
 
     /** Null until it is read, so that the picture doesn't show up for a moment when it isn't wanted. */

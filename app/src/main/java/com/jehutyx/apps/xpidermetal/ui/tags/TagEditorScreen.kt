@@ -1,5 +1,13 @@
 package com.jehutyx.apps.xpidermetal.ui.tags
 
+import androidx.compose.foundation.shape.CircleShape
+import com.jehutyx.apps.xpidermetal.ui.tags.TagEditorViewModel.Companion.MAX_PICTURES
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.TextFields
@@ -149,7 +157,7 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
                 CoverButton(Icons.Outlined.PhotoLibrary, R.string.cover_local, canEdit) {
                     imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
-                CoverButton(Icons.Outlined.ImageSearch, R.string.cover_web, canEdit, viewModel::openSearch)
+                CoverButton(Icons.Outlined.ImageSearch, R.string.cover_web, canEdit) { viewModel.openSearch() }
             }
         }
         if (state.albumTracks.size > 1) {
@@ -237,7 +245,12 @@ fun TagEditorScreen(viewModel: TagEditorViewModel, onBack: () -> Unit, onAuthori
 
     state.working?.let { SavingTagsDialog(it, song = state.track?.title.orEmpty(), onBackground = onBack.takeIf { state.isSavingAlbum }) }
     state.search?.let { search ->
-        CoverSearchSheet(search, onSearch = viewModel::search, onChoose = viewModel::useWebImage, onDismiss = viewModel::closeSearch)
+        CoverSearchSheet(search, onSearch = viewModel::search, onDismiss = viewModel::closeSearch, onAdd = viewModel::addWebPictures) {
+            if (search.isForPictures) viewModel.toggleResult(it) else viewModel.useWebImage(it)
+        }
+    }
+    state.lookup?.let { lookup ->
+        SongLookupSheet(lookup, onSearch = viewModel::lookUp, onChoose = viewModel::useMatch, onDismiss = viewModel::closeLookup)
     }
 }
 
@@ -267,6 +280,7 @@ private fun TextTools(suggests: Boolean, isCompleting: Boolean, canEdit: Boolean
             Icons.Outlined.AutoFixHigh, if (isCompleting) R.string.tags_completing else R.string.tags_complete,
             canEdit && !isCompleting, viewModel::complete
         )
+        CoverButton(Icons.Outlined.ManageSearch, R.string.tags_lookup, canEdit && !isCompleting, viewModel::openLookup)
         Box {
             CoverButton(Icons.Outlined.TextFields, R.string.tags_case, canEdit) { isMenuOpen = true }
             DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
@@ -355,6 +369,7 @@ private fun PictureList(pictures: List<SongPicture>, canEdit: Boolean, viewModel
         CoverButton(Icons.Outlined.AddPhotoAlternate, R.string.tags_image_add, canEdit) {
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
+        CoverButton(Icons.Outlined.ImageSearch, R.string.tags_images_web, canEdit) { viewModel.openSearch(isForPictures = true) }
     }
     removed?.let { picture ->
         AlertDialog(
@@ -372,9 +387,6 @@ private fun PictureList(pictures: List<SongPicture>, canEdit: Boolean, viewModel
     }
 }
 
-/** At once: each of them makes the file bigger. */
-private const val MAX_PICTURES = 5
-
 @Composable
 private fun CoverButton(icon: ImageVector, label: Int, isEnabled: Boolean, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, enabled = isEnabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -389,16 +401,18 @@ private fun CoverButton(icon: ImageVector, label: Int, isEnabled: Boolean, onCli
 private fun CoverSearchSheet(
     search: CoverSearch,
     onSearch: (artist: String, album: String) -> Unit,
-    onChoose: (CoverResult) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onAdd: () -> Unit,
+    onChoose: (CoverResult) -> Unit
 ) {
     var artist by remember { mutableStateOf(search.artist) }
     var album by remember { mutableStateOf(search.album) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
-            Text(stringResource(R.string.cover_search_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(if (search.isForPictures) R.string.tags_images_web_title else R.string.cover_search_title), style = MaterialTheme.typography.titleLarge)
             Text(
-                text = stringResource(R.string.cover_search_hint),
+                text = if (search.isForPictures) stringResource(R.string.tags_images_web_hint, MAX_PICTURES)
+                else stringResource(R.string.cover_search_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -430,28 +444,59 @@ private fun CoverSearchSheet(
                 columns = GridCells.Adaptive(140.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
             ) {
-                items(results.orEmpty(), key = { it.imageUrl }) { CoverOption(it) { onChoose(it) } }
+                items(results.orEmpty(), key = { it.imageUrl }) { result ->
+                    CoverOption(result, isSelected = if (search.isForPictures) result in search.selected else null) { onChoose(result) }
+                }
+            }
+            if (search.isForPictures) {
+                val count = search.selected.size
+                Button(
+                    onClick = onAdd,
+                    enabled = count > 0,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp)
+                ) {
+                    Text((if (count == 0) stringResource(R.string.tags_image_add) else pluralStringResource(R.plurals.tags_images_add, count, count)).uppercase())
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CoverOption(result: CoverResult, onClick: () -> Unit) {
+private fun CoverOption(
+    result: CoverResult,
+    /** Null if only one can be chosen. */
+    isSelected: Boolean?,
+    onClick: () -> Unit
+) {
     val shape = RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt)
-    Column(modifier = Modifier.clip(shape).clickable(onClick = onClick)) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(result.thumbnailUrl)
-                .addHeader("User-Agent", HttpHeaders.APP_USER_AGENT)
-                .crossfade(true)
-                .build(),
-            contentDescription = stringResource(R.string.cover_use, result.album),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
-        )
+    Column(
+        modifier = Modifier.clip(shape).clickable(onClick = onClick)
+            .then(if (isSelected == null) Modifier else Modifier.semantics { selected = isSelected })
+    ) {
+        Box {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(result.thumbnailUrl)
+                    .addHeader("User-Agent", HttpHeaders.APP_USER_AGENT)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = if (isSelected == null) stringResource(R.string.cover_use, result.album) else result.album,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+                    .then(if (isSelected == true) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+            )
+            if (isSelected == true) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(MaterialTheme.colorScheme.surface, CircleShape)
+                )
+            }
+        }
         Text(result.album, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(
             text = "${result.artist} · ${result.source}",

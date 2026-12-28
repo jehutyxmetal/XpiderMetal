@@ -1,5 +1,10 @@
 package com.jehutyx.apps.xpidermetal
 
+import com.jehutyx.apps.xpidermetal.widget.LyricsWidgets
+import com.jehutyx.apps.xpidermetal.widget.SurpriseWidgets
+import com.jehutyx.apps.xpidermetal.widget.VisWidgets
+import com.jehutyx.apps.xpidermetal.widget.SleepWidgets
+import com.jehutyx.apps.xpidermetal.widget.PlayerWidgets
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -25,6 +30,11 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
     @Inject lateinit var songAnalysis: Lazy<SongAnalysisRepository>
     @Inject lateinit var backgroundTasks: Lazy<BackgroundTasks>
     @Inject lateinit var sleepNotification: Lazy<SleepNotification>
+    @Inject lateinit var playerWidgets: Lazy<PlayerWidgets>
+    @Inject lateinit var sleepWidgets: Lazy<SleepWidgets>
+    @Inject lateinit var visWidgets: Lazy<VisWidgets>
+    @Inject lateinit var surpriseWidgets: Lazy<SurpriseWidgets>
+    @Inject lateinit var lyricsWidgets: Lazy<LyricsWidgets>
     @Inject lateinit var jellyfinHttp: Lazy<JellyfinHttp>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -39,6 +49,13 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
         appScope.launch { libraryWatcher.get().watch() }
         appScope.launch { backgroundTasks.get().watch() }
         appScope.launch { sleepNotification.get().watch() }
+        // They may still show what an app that Android ended was playing
+        appScope.launch { playerWidgets.get().redraw() }
+        appScope.launch { sleepWidgets.get().watch() }
+        appScope.launch { visWidgets.get().watch() }
+        appScope.launch { surpriseWidgets.get().watch() }
+        // A player that is already on draws them by itself
+        appScope.launch { if (playerWidgets.get().onAsked == null) lyricsWidgets.get().redraw() }
         appScope.launch { songAnalysis.get().analyzeLibraryWhenWanted() }
     }
 }

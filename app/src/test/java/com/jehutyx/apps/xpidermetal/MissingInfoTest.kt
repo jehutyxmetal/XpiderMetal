@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal
 
+import org.junit.Assert.assertFalse
 import com.jehutyx.apps.xpidermetal.core.util.MissingInfo
 import com.jehutyx.apps.xpidermetal.core.util.SongClue
 import com.jehutyx.apps.xpidermetal.core.util.SongMatch
@@ -122,5 +123,30 @@ class MissingInfoTest {
 
         assertEquals("Metal", SongInfoSource.parseGenre("""{"genres":{"data":[{"name":"Rock"},{"name":"Metal"}]}}"""))
         assertNull(SongInfoSource.parseGenre("{}"))
+    }
+
+    @Test
+    fun theSongThatWasAskedForGoesFirstInTheResults() {
+        fun match(title: String, artist: String, album: String, sec: Int) =
+            SongMatch(title = title, artist = artist, album = album, durationSec = sec, coverUrl = "", thumbnailUrl = "")
+        val asked = match("Left Hand Path", "Entombed", "Left Hand Path", 400)
+        val results = SongMatch.ranked(
+            listOf(
+                match("Left Hand Path", "Somebody", "Tribute", 400), match("Drowned", "Entombed", "Left Hand Path", 240),
+                match("Left Hand Path (Live)", "Entombed", "Monkey Puss", 430), asked, asked
+            ),
+            "entombed", "left hand path", 401
+        )
+        assertEquals(asked, results.first())
+        assertEquals(4, results.size)
+        assertEquals("Somebody", results.last().artist)
+    }
+
+    @Test
+    fun aGenreIsNotReplacedByAnotherThatSaysLess() {
+        assertTrue(SongMatch.isLessExact(SongField.GENRE, "Metal", "Atmospheric Black Metal"))
+        assertFalse(SongMatch.isLessExact(SongField.GENRE, "Metal", ""))
+        assertFalse(SongMatch.isLessExact(SongField.GENRE, "Death Metal", "Rock"))
+        assertFalse(SongMatch.isLessExact(SongField.ALBUM, "Hits", "Greatest Hits"))
     }
 }

@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal
 
+import com.jehutyx.apps.xpidermetal.core.model.SleepSettings
 import com.jehutyx.apps.xpidermetal.player.SleepVolume
 import com.jehutyx.apps.xpidermetal.player.SleepTimerManager
 import com.jehutyx.apps.xpidermetal.player.SleepTimerState
@@ -179,5 +180,21 @@ class SleepTimerManagerTest {
         assertEquals(0, pauses)
         assertTrue(timer.state.value.remainingMs > 0L)
         main.scheduler.advanceTimeBy(2_000)
+    }
+
+    @Test
+    fun theButtonsOfTheWidgetStayWithinWhatTheAppAllows() {
+        var time = SleepSettings(minutes = 30)
+        assertEquals(45, time.longer().minutes)
+        assertEquals(15, time.shorter().minutes)
+        // Something in between that was chosen in the app
+        assertEquals(45, SleepSettings(minutes = 35).longer().minutes)
+        assertEquals(30, SleepSettings(minutes = 35).shorter().minutes)
+        repeat(100) { val next = time.longer(); assertTrue(next.minutes >= time.minutes); time = next }
+        assertEquals(SleepSettings.MAX_MINUTES, time.minutes)
+        repeat(100) { val next = time.shorter(); assertTrue(next.minutes <= time.minutes); time = next }
+        assertEquals(SleepSettings.MINUTE_STEP, time.minutes)
+        assertEquals(1, SleepSettings(bySongs = true, songs = 1).shorter().songs)
+        assertEquals(SleepSettings.MAX_SONGS, SleepSettings(bySongs = true, songs = SleepSettings.MAX_SONGS).longer().songs)
     }
 }

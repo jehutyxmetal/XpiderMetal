@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/vis_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_vis_background"
+    android:gravity="center_vertical"
+    android:padding="10dp"
+    android:orientation="horizontal"
+    android:theme="@android:style/Theme.DeviceDefault">
+
+    <ProgressBar
+        android:id="@+id/vis_scene"
+        android:layout_width="116dp"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/vis_scene"
+        android:indeterminate="true"
+        android:indeterminateDrawable="@drawable/widget_vis_scene"
+        android:indeterminateOnly="true"
+        android:maxWidth="400dp"
+        android:maxHeight="400dp" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/vis_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textStyle="bold"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/vis_title"
+            android:textColor="#FFE0B04A"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/vis_count"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFF1F1F1"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/vis_music"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="#FFB4B4B4"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/vis_traits"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFB4B4B4"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/vis_play"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/widget_pill_gold"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="12dp"
+            android:text="@string/vis_widget_play"
+            android:textAllCaps="true"
+            android:textColor="#FF0B0B12"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

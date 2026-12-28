@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.lyrics
 
+import com.jehutyx.apps.xpidermetal.data.lyrics.OtherLyrics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jehutyx.apps.xpidermetal.R
@@ -72,6 +73,7 @@ data class AlbumDownloadUiState(
 class LyricsSearchViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     val downloads: LyricsDownloads,
+    val otherLyrics: OtherLyrics,
     private val libraryRepository: LibraryRepository,
     private val jellyfinLyricsRepository: JellyfinLyricsRepository,
     private val strings: AppStrings,
@@ -128,6 +130,8 @@ class LyricsSearchViewModel @Inject constructor(
     }
 
     fun startForTrack(track: Track) {
+        // Here they all are
+        otherLyrics.set(track.id, 0)
         _searchState.value = LyricsSearchUiState(
             track = track,
             titleQuery = track.title,

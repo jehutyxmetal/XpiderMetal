@@ -315,7 +315,7 @@ private fun BandcampContent(
             }
         }
     }
-    OpenBandcampButton(band.ref.pageUrl)
+    OpenBandcampButton(band.ref.pageUrl, band.ref.name)
 }
 
 @Composable
@@ -671,9 +671,9 @@ internal fun OpenPageButton(url: String, label: Int = R.string.band_open_page) {
 }
 
 @Composable
-internal fun OpenBandcampButton(url: String) {
+internal fun OpenBandcampButton(url: String, name: String, isAlbum: Boolean = false) {
     val context = LocalContext.current
-    OpenButton(R.string.band_open_bandcamp) { openInBandcamp(context, url) }
+    OpenButton(R.string.band_open_bandcamp) { openInBandcamp(context, url, name, isAlbum) }
 }
 
 @Composable

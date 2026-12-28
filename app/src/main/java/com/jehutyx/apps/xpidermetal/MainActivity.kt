@@ -1,5 +1,9 @@
 package com.jehutyx.apps.xpidermetal
 
+import com.jehutyx.apps.xpidermetal.widget.WidgetScreens
+import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
+import com.jehutyx.apps.xpidermetal.data.lyrics.OtherLyrics
+import com.jehutyx.apps.xpidermetal.ui.components.LocalOtherLyrics
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +73,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var songDownloads: SongDownloadManager
     @Inject lateinit var backgroundTasks: BackgroundTasks
     @Inject lateinit var sleepNotification: SleepNotification
+    @Inject lateinit var widgetScreens: WidgetScreens
+    @Inject lateinit var otherLyrics: OtherLyrics
 
     private val pip by lazy { PipController(this) }
     private var hasAudioPermissionState by mutableStateOf(false)
@@ -145,7 +151,8 @@ class MainActivity : ComponentActivity() {
                 val appMode by settingsRepository.appMode.collectAsStateWithLifecycle(initialValue = AppMode.ADVANCED)
                 // Null until it is read, so that neither of them shows up for a moment
                 val wasWelcomeSeen by settingsRepository.wasWelcomeSeen.collectAsStateWithLifecycle<Boolean?>(initialValue = null)
-                CompositionLocalProvider(LocalAppMode provides appMode) {
+                val others by otherLyrics.counts.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalAppMode provides appMode, LocalOtherLyrics provides others) {
                     when (wasWelcomeSeen) {
                         null -> Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {}
                         false -> Welcome()
@@ -218,8 +225,9 @@ class MainActivity : ComponentActivity() {
         showWhatWasTouched(intent)
     }
 
-    /** One of the notifications. */
+    /** One of the notifications, or a widget. */
     private fun showWhatWasTouched(intent: Intent) {
+        WidgetScreen.of(intent)?.let(widgetScreens::ask)
         when (intent.action) {
             SongUploadService.ACTION_SHOW -> songUploads.show()
             SongDownloadService.ACTION_SHOW -> songDownloads.show()

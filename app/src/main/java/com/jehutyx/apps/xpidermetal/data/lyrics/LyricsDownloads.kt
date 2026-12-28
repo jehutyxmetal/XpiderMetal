@@ -1,8 +1,6 @@
 package com.jehutyx.apps.xpidermetal.data.lyrics
 
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Track
@@ -31,9 +29,6 @@ data class LyricsDownload(
     val missing: List<AlbumTrackDownloadStatus> get() = statuses.filter { it.isMissing }
 }
 
-/** The lyrics of a song were saved, but there were others that the user may prefer. */
-data class LyricsChoice(val track: Track, val matches: Int)
-
 /** What is still to be found. */
 private val AlbumTrackDownloadStatus.isMissing: Boolean
     get() = state != AlbumTrackOutcome.SAVED_SYNCED && state != AlbumTrackOutcome.SAVED_PLAIN &&
@@ -45,17 +40,11 @@ class LyricsDownloads @Inject constructor(
     private val repository: LyricsRepository,
     private val queue: TaskQueue,
     private val settingsRepository: AppSettingsRepository,
+    private val otherLyrics: OtherLyrics,
     private val strings: AppStrings
 ) {
     private val downloads = MutableStateFlow<List<LyricsDownload>>(emptyList())
     private val shownId = MutableStateFlow<Long?>(null)
-
-    private val _choices = MutableStateFlow<List<LyricsChoice>>(emptyList())
-
-    /** What the user has not been asked about yet, one song after the other. */
-    val choices: StateFlow<List<LyricsChoice>> = _choices.asStateFlow()
-
-    fun onChoiceAnswered(choice: LyricsChoice) = _choices.update { it - choice }
 
     /** The one whose songs the user wants to see, one by one. */
     val shown: Flow<LyricsDownload?> = combine(downloads, shownId) { all, id -> all.find { it.id == id } }
@@ -121,9 +110,10 @@ class LyricsDownloads @Inject constructor(
             )
             val result = repository.downloadFor(status.track, download.upgradePlainOnly) { set(id, index, it) }
             set(id, index, result)
-            // For a whole album it would be too many questions
-            if (total == 1 && result.matches > 1 && settingsRepository.lyricsSettings.first().letsChoose) {
-                _choices.update { all -> all.filterNot { it.track.id == result.track.id } + LyricsChoice(result.track, result.matches) }
+            // The best ones are saved already. It is only told that there are more, without asking
+            if (result.state == AlbumTrackOutcome.SAVED_SYNCED || result.state == AlbumTrackOutcome.SAVED_PLAIN) {
+                val tells = settingsRepository.lyricsSettings.first().letsChoose
+                otherLyrics.set(result.track.id, if (tells) result.matches - 1 else 0)
             }
             // The others would need the same permission
             if (result.state == AlbumTrackOutcome.NEEDS_SAF) throw TaskFailure(result.detail, canRetry = false)

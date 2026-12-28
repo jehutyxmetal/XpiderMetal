@@ -53,7 +53,7 @@ fun BandcampAlbumScreen(viewModel: BandcampAlbumViewModel, onBack: () -> Unit, o
             LongText(R.string.bandcamp_credits, album.credits)
         }
         // Also when it could not be read
-        OpenBandcampButton(viewModel.pageUrl)
+        OpenBandcampButton(viewModel.pageUrl, viewModel.title, isAlbum = true)
     }
 }
 

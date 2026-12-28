@@ -13,7 +13,8 @@ enum class ComponentLicense(val displayName: String, val asset: String?, val url
     OFL_1_1("SIL Open Font License 1.1", "licenses/ofl-1.1.txt", "https://openfontlicense.org"),
     JSCH("BSD + ISC", "licenses/jsch.txt", "https://github.com/mwiede/jsch"),
     ML_KIT("ML Kit Terms of Service", null, "https://developers.google.com/ml-kit/terms"),
-    ANDROID_SDK("Android SDK License", null, "https://developer.android.com/studio/terms")
+    ANDROID_SDK("Android SDK License", null, "https://developer.android.com/studio/terms"),
+    GLYPH_SDK("Glyph SDK End User License Agreement", null, "https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit/blob/main/LICENSE.md")
 }
 
 enum class ComponentKind { LIBRARY, FONT, AI_MODEL }
@@ -62,6 +63,7 @@ val AppComponents: List<AppComponent> = listOf(
     AppComponent("ONNX Runtime", "Copyright (c) Microsoft Corporation", "https://onnxruntime.ai", ComponentLicense.MIT, BuildConfig.VERSION_ONNXRUNTIME),
     AppComponent("Google ML Kit", "Google LLC", "https://developers.google.com/ml-kit", ComponentLicense.ML_KIT),
     AppComponent("Google Play services", "Google LLC", "https://developers.google.com/android", ComponentLicense.ANDROID_SDK),
+    AppComponent("Glyph Matrix SDK", "Nothing Technology Limited", "https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit", ComponentLicense.GLYPH_SDK, "2.0"),
     AppComponent("Doto", "Copyright 2024-2024 The Doto Project Authors", "https://github.com/oliverlalan/Doto", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
     AppComponent("Space Grotesk", "Copyright 2020 The Space Grotesk Project Authors", "https://github.com/floriankarsten/space-grotesk", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
     AppComponent("Space Mono", "Copyright 2016 The Space Mono Project Authors", "https://github.com/googlefonts/spacemono", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),

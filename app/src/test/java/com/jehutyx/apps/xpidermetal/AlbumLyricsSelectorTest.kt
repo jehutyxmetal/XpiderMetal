@@ -86,4 +86,14 @@ class AlbumLyricsSelectorTest {
         assertTrue(HeadlessWebScraperProvider.isDarkLyricsPageOfArtist(url, "Entombed"))
         assertFalse(HeadlessWebScraperProvider.isDarkLyricsPageOfArtist(url, "Dismember"))
     }
+
+    @Test
+    fun prefersCompleteLyricsThatLastTheSameAmongThoseOfTheSong() {
+        val whole = (1..6).joinToString("\n") { "[00:0$it.00]line $it" }
+        val note = candidate(durationSec = 400, synced = "[00:01.00]instrumental")
+        assertEquals(whole, select(note, candidate(durationSec = 404, synced = whole))?.content)
+        assertEquals(400, select(candidate(durationSec = 404, synced = whole), candidate(durationSec = 400, synced = whole))?.candidate?.durationSec)
+        // One without length goes after one that fits
+        assertEquals(401, select(candidate(durationSec = null, synced = whole), candidate(durationSec = 401, synced = whole))?.candidate?.durationSec)
+    }
 }

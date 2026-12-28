@@ -1,5 +1,7 @@
 package com.jehutyx.apps.xpidermetal.ui.lyrics
 
+import com.jehutyx.apps.xpidermetal.ui.components.LocalOtherLyrics
+import com.jehutyx.apps.xpidermetal.ui.components.OtherLyricsBadge
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,11 +103,12 @@ fun AlbumLyricsDownloadDialog(
                                 AlbumTrackOutcome.ERROR -> MaterialTheme.colorScheme.error
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
+                            val hasOthers = item.track.id in LocalOtherLyrics.current
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        if (!state.isRunning && item.state == AlbumTrackOutcome.NOT_FOUND) {
+                                        if (hasOthers || !state.isRunning && item.state == AlbumTrackOutcome.NOT_FOUND) {
                                             onOpenManualSearch(item.track.id)
                                         }
                                     }
@@ -125,6 +128,7 @@ fun AlbumLyricsDownloadDialog(
                                         color = statusColor
                                     )
                                 }
+                                OtherLyricsBadge(item.track.id)
                                 if (!state.isRunning && item.state == AlbumTrackOutcome.NOT_FOUND) {
                                     Text(
                                         text = stringResource(R.string.album_manual),

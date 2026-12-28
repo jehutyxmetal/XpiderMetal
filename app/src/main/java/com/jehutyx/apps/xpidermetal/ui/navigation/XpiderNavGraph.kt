@@ -1,5 +1,8 @@
 package com.jehutyx.apps.xpidermetal.ui.navigation
 
+import kotlinx.coroutines.flow.filterNotNull
+import com.jehutyx.apps.xpidermetal.widget.WidgetScreensViewModel
+import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.jehutyx.apps.xpidermetal.ui.sleep.SleepReminder
 import com.jehutyx.apps.xpidermetal.ui.sleep.SleepReminderViewModel
@@ -14,8 +17,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import com.jehutyx.apps.xpidermetal.ui.components.MiniPlayerCover
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import com.jehutyx.apps.xpidermetal.ui.vis.VisScreen
 import java.time.YearMonth
 import com.jehutyx.apps.xpidermetal.ui.web.GeminiWebScreen
@@ -306,6 +307,18 @@ fun XpiderNavGraph(
     val leaveForNowPlaying = {
         while (navController.currentDestination?.route !in TOP_LEVEL_ROUTES && navController.popBackStack()) Unit
         if (navController.currentDestination?.route != Routes.NOW_PLAYING) openNowPlaying()
+    }
+    val widgetsVm: WidgetScreensViewModel = hiltViewModel()
+    LaunchedEffect(widgetsVm) {
+        widgetsVm.screens.wanted.filterNotNull().collect { screen ->
+            widgetsVm.screens.onOpened()
+            when (screen.kind) {
+                WidgetScreen.Kind.NOW_PLAYING -> leaveForNowPlaying()
+                WidgetScreen.Kind.VIS -> navController.navigate(Routes.VIS) { launchSingleTop = true }
+                WidgetScreen.Kind.LYRICS_SEARCH -> navController.navigate(Routes.lyricsSearch(screen.trackId)) { launchSingleTop = true }
+                WidgetScreen.Kind.LYRICS_EDITOR -> navController.navigate(Routes.lyricsEditor(screen.trackId)) { launchSingleTop = true }
+            }
+        }
     }
     val openEqualizer = { navController.navigate(Routes.EQUALIZER) { launchSingleTop = true } }
     val openSleepHistory = { navController.navigate(Routes.SLEEP_HISTORY) { launchSingleTop = true } }
@@ -723,25 +736,6 @@ fun XpiderNavGraph(
     val mustChooseQuality by playerController.mustChooseQuality.collectAsStateWithLifecycle()
     if (mustChooseQuality) {
         StreamingQualityDialog(onChoose = playerController::chooseQuality, onDismiss = playerController::dismissQuality)
-    }
-
-    val lyricsChoices by lyricsVm.downloads.choices.collectAsStateWithLifecycle()
-    // Not over another screen that is already about it
-    lyricsChoices.firstOrNull()?.takeIf { currentRoute !in LYRICS_ROUTES }?.let { choice ->
-        AlertDialog(
-            onDismissRequest = { lyricsVm.downloads.onChoiceAnswered(choice) },
-            title = { Text(stringResource(R.string.lyrics_choose_title)) },
-            text = { Text(stringResource(R.string.lyrics_choose_desc, choice.matches, choice.track.title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    lyricsVm.downloads.onChoiceAnswered(choice)
-                    navController.navigate(Routes.lyricsSearch(choice.track.id)) { launchSingleTop = true }
-                }) { Text(stringResource(R.string.lyrics_choose_see)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { lyricsVm.downloads.onChoiceAnswered(choice) }) { Text(stringResource(R.string.lyrics_choose_keep)) }
-            }
-        )
     }
 
     songUploadState?.takeIf { !it.isHidden }?.let { SongUploadDialog(it, songUploads) }

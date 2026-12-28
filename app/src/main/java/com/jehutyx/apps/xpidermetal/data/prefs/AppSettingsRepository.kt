@@ -1,5 +1,8 @@
 package com.jehutyx.apps.xpidermetal.data.prefs
 
+import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
+import com.jehutyx.apps.xpidermetal.core.model.CoverMotion
+import com.jehutyx.apps.xpidermetal.core.model.CoverLook
 import com.jehutyx.apps.xpidermetal.core.util.SongSkip
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -96,6 +99,8 @@ class AppSettingsRepository @Inject constructor(
         /** Before there were styles. */
         val COVER_FRAME_ALIVE = booleanPreferencesKey("cover_frame_alive")
         val COVER_FRAME = stringPreferencesKey("cover_frame_style")
+        val COVER_EFFECT = stringPreferencesKey("cover_effect")
+        val COVER_MOTION = stringPreferencesKey("cover_motion")
         val VISUALIZER_STYLE = stringPreferencesKey("visualizer_style")
         val VISUALIZER_OPACITY = floatPreferencesKey("visualizer_opacity")
         val VISUALIZER_SIZE = floatPreferencesKey("visualizer_size")
@@ -283,6 +288,22 @@ class AppSettingsRepository @Inject constructor(
             )
         }
         .distinctUntilChanged()
+
+    val coverLook: Flow<CoverLook> = context.settingsDataStore.data
+        .map { prefs ->
+            CoverLook(
+                effect = CoverEffect.entries.find { it.name == prefs[Keys.COVER_EFFECT] },
+                motion = CoverMotion.entries.find { it.name == prefs[Keys.COVER_MOTION] } ?: CoverMotion.NONE
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setCoverLook(look: CoverLook) {
+        context.settingsDataStore.edit {
+            it[Keys.COVER_EFFECT] = look.effect?.name.orEmpty()
+            it[Keys.COVER_MOTION] = look.motion.name
+        }
+    }
 
     /** Behind Now Playing. */
     val playerBackground: Flow<BackgroundSettings> = context.settingsDataStore.data

@@ -31,6 +31,7 @@ import com.jehutyx.apps.xpidermetal.core.util.ListeningDays
 import com.jehutyx.apps.xpidermetal.core.util.ListeningStats
 import com.jehutyx.apps.xpidermetal.core.util.UnifiedLibrary
 import com.jehutyx.apps.xpidermetal.data.scanner.ScanResult
+import com.jehutyx.apps.xpidermetal.data.tags.CoverVersions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,8 +73,10 @@ class LibraryRepository @Inject constructor(
     private fun readKnownTracks(): Flow<List<Track>> = combine(
         trackDao.observeAllTracks(),
         jellyfinCatalog.links,
-        jellyfinCatalog.canPlay
-    ) { rows, links, canPlayRemote ->
+        jellyfinCatalog.canPlay,
+        // The address of each cover tells its version
+        CoverVersions.versions
+    ) { rows, links, canPlayRemote, _ ->
         val tracks = rows.mapNotNull { row ->
             if (row.id < 0 && !canPlayRemote) null else row.toDomain().withMatch(links)
         }

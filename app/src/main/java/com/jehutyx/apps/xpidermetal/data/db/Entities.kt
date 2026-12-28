@@ -6,6 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.jehutyx.apps.xpidermetal.core.model.AudioFormat
+import com.jehutyx.apps.xpidermetal.data.tags.CoverVersions
 import com.jehutyx.apps.xpidermetal.core.model.LyricsKind
 import com.jehutyx.apps.xpidermetal.core.model.LyricsStatus
 import com.jehutyx.apps.xpidermetal.core.model.SafFolder
@@ -95,7 +96,7 @@ data class TrackEntity(
         artist = artist,
         album = album,
         albumId = albumId,
-        albumArtUri = albumArtUri,
+        albumArtUri = CoverVersions.addressOf(albumArtUri, albumId),
         genre = genre,
         durationMs = durationMs,
         trackNumber = trackNumber,

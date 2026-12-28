@@ -6,6 +6,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.net.Uri
 import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
@@ -143,7 +144,6 @@ private fun PromptDialog(
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(onImage) }
     val clipboard = LocalClipboardManager.current
-    var isCopied by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Brush, contentDescription = null) },
@@ -164,16 +164,20 @@ private fun PromptDialog(
                 Button(
                     onClick = {
                         clipboard.setText(AnnotatedString(prompt))
-                        isCopied = true
+                        // Android 13 and later already say it themselves
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            Toast.makeText(context, R.string.song_image_prompt_copied, Toast.LENGTH_SHORT).show()
+                        }
+                        onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
-                        imageVector = if (isCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        imageVector = Icons.Outlined.ContentCopy,
                         contentDescription = null,
                         modifier = Modifier.padding(end = 8.dp).size(18.dp)
                     )
-                    Text(stringResource(if (isCopied) R.string.song_image_prompt_copied else R.string.song_image_prompt_copy))
+                    Text(stringResource(R.string.song_image_prompt_copy))
                 }
                 if (maker != null) {
                     OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {

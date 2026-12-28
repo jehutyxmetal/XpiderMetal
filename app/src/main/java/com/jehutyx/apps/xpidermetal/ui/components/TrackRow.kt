@@ -1,5 +1,8 @@
 package com.jehutyx.apps.xpidermetal.ui.components
 
+import androidx.compose.ui.platform.LocalContext
+import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
+import coil.request.ImageRequest
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -124,6 +127,7 @@ fun TrackRow(
             ) {
                 FormatBadge(format = track.format)
                 if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
+                OtherLyricsBadge(track.id, isShort = true)
                 Text(
                     text = DurationFormatter.formatMs(track.durationMs),
                     style = MaterialTheme.typography.labelSmall,
@@ -253,10 +257,16 @@ fun TrackArtwork(
     uri: String?,
     size: androidx.compose.ui.unit.Dp,
     cornerRadius: androidx.compose.ui.unit.Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    effect: CoverEffect? = null
 ) {
+    val context = LocalContext.current
+    val model = remember(uri, effect) {
+        if (effect == null) uri
+        else ImageRequest.Builder(context).data(uri).transformations(CoverEffectTransformation(effect)).build()
+    }
     SubcomposeAsyncImage(
-        model = uri,
+        model = model,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier

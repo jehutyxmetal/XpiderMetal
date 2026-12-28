@@ -42,6 +42,13 @@ data class BackgroundTask(
     /** Shows more about it. */
     val open: (() -> Unit)? = null
 ) {
+    /**
+     * Whether its notification offers to try again. Of the lyrics, only the automatic sync does: lyrics that were not found
+     * would not be found a moment later either. In the list of the app they can all be tried again.
+     */
+    val isRetriedFromNotification: Boolean
+        get() = retry != null && kind != TaskKind.LYRICS && kind != TaskKind.LYRICS_UPLOAD
+
     val isActive: Boolean get() = status == TaskStatus.WAITING || status == TaskStatus.RUNNING
 }
 

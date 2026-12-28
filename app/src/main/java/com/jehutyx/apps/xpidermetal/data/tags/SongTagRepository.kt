@@ -216,12 +216,12 @@ class SongTagRepository @Inject constructor(
         }
         if (saved.isNotEmpty()) {
             mediaIndex.filesChanged(mediaIndex.paths(saved.map { it.id }).values.toList())
-            libraryRepository.scanLibrary()
-            // The address of a cover stays the same when the image changes
             if (isCoverChanged) {
                 context.imageLoader.memoryCache?.clear()
                 CarCovers.forgetDrawn(context)
+                CoverVersions.changed(saved.map { it.albumId })
             }
+            libraryRepository.scanLibrary()
         }
         TagSaveResult(saved.size, errors.distinct())
     }

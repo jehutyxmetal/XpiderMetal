@@ -111,7 +111,7 @@ private fun EraRow(era: SurpriseEra, count: Int, isYours: Boolean, onClick: () -
 }
 
 @get:StringRes
-private val SurpriseEra.label: Int
+internal val SurpriseEra.label: Int
     get() = when (this) {
         SurpriseEra.ANYTHING -> R.string.era_anything
         SurpriseEra.DINOSAUR -> R.string.era_dinosaur

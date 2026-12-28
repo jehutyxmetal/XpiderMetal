@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A die that rolls now and then -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="72dp"
+            android:height="72dp"
+            android:viewportWidth="72"
+            android:viewportHeight="72">
+            <group
+                android:pivotX="36"
+                android:pivotY="36"
+                android:scaleX="0.7"
+                android:scaleY="0.7">
+                <group
+                    android:name="die"
+                    android:pivotX="36"
+                    android:pivotY="36">
+                    <path
+                        android:fillColor="#FF111111"
+                        android:pathData="M16,4 H56 A12,12 0 0 1 68,16 V56 A12,12 0 0 1 56,68 H16 A12,12 0 0 1 4,56 V16 A12,12 0 0 1 16,4 Z"
+                        android:strokeColor="#FFFFFFFF"
+                        android:strokeWidth="2.5" />
+                    <path
+                        android:fillColor="#FFFFFFFF"
+                        android:pathData="M15,20 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z M47,20 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z M15,52 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z M47,52 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z" />
+                    <path
+                        android:name="eye"
+                        android:fillColor="#FFDC2626"
+                        android:pathData="M30,36 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="die">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:duration="4500"
+                    android:repeatCount="infinite">
+                    <propertyValuesHolder
+                        android:propertyName="rotation"
+                        android:valueType="floatType">
+                        <keyframe
+                            android:fraction="0"
+                            android:value="0" />
+                        <keyframe
+                            android:fraction="0.7"
+                            android:value="0" />
+                        <keyframe
+                            android:fraction="0.76"
+                            android:value="-18" />
+                        <keyframe
+                            android:fraction="0.95"
+                            android:value="372" />
+                        <keyframe
+                            android:fraction="1"
+                            android:value="360" />
+                    </propertyValuesHolder>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="eye">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:duration="1100"
+                    android:interpolator="@android:interpolator/fast_out_slow_in"
+                    android:propertyName="fillAlpha"
+                    android:repeatCount="infinite"
+                    android:repeatMode="reverse"
+                    android:startOffset="0"
+                    android:valueFrom="1"
+                    android:valueTo="0.35"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

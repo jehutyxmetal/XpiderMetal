@@ -22,3 +22,6 @@ Thumbs.db
 # Room schema temp / logs
 *.log
 .kotlin/
+
+# Nothing doesn't allow to redistribute it: Gradle downloads it
+app/libs/glyph-matrix-sdk-*.aar

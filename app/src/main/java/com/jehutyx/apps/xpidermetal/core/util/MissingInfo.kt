@@ -77,7 +77,11 @@ data class SongMatch(
     val genre: String = "",
     /** To ask the server for the rest. */
     val songId: String = "",
-    val albumId: String = ""
+    val albumId: String = "",
+    val albumArtist: String = "",
+    val disc: String = "",
+    val label: String = "",
+    val bpm: String = ""
 ) {
     enum class Certainty { NONE, MAYBE, SURE }
 
@@ -119,6 +123,13 @@ data class SongMatch(
         }.toMap()
     }
 
+    /** All that it says, for a song that the user chose. Without what it doesn't know. */
+    fun allFields(): Map<SongField, String> = mapOf(
+        SongField.TITLE to title, SongField.ARTIST to artist, SongField.ALBUM to album, SongField.ALBUM_ARTIST to albumArtist,
+        SongField.YEAR to year, SongField.TRACK to track, SongField.GENRE to genre, SongField.DISC to disc,
+        SongField.LABEL to label, SongField.BPM to bpm
+    ).filterValues { it.isNotBlank() }
+
     companion object {
         private const val SAME_LENGTH_SEC = 5
         private const val REMASTER = "remaster"
@@ -126,6 +137,24 @@ data class SongMatch(
         private val OTHER_TAKE = Regex("""\b(live|demo|acoustic|instrumental|re-?recorded|karaoke|cover)\b""", RegexOption.IGNORE_CASE)
 
         private fun original(name: String): String = REMASTER_NOTE.replace(name, "").trim().ifEmpty { name }
+
+        /** The sites say "Metal" of a song that already has "Atmospheric Black Metal". */
+        fun isLessExact(field: SongField, found: String, current: String?): Boolean =
+            field == SongField.GENRE && current != null && current.contains(found, ignoreCase = true)
+
+        /** For the user to choose from: those with that name and of that artist first, and then the ones that last the same. */
+        fun ranked(matches: List<SongMatch>, artist: String, title: String, durationSec: Int): List<SongMatch> {
+            val artists = MetalQueryNormalizer.artistKeys(artist)
+            val name = MetalQueryNormalizer.titleKey(title)
+            return matches
+                .distinctBy { listOf(MetalQueryNormalizer.titleKey(it.title), MetalQueryNormalizer.albumKey(it.album), it.artist.lowercase()) }
+                .sortedWith(
+                    compareByDescending<SongMatch> { match -> MetalQueryNormalizer.artistKeys(match.artist).any { it in artists } }
+                        .thenByDescending { MetalQueryNormalizer.titleKey(it.title) == name }
+                        .thenBy { OTHER_TAKE.containsMatchIn(it.title) != OTHER_TAKE.containsMatchIn(title) }
+                        .thenBy { if (durationSec <= 0 || it.durationSec <= 0) 0 else kotlin.math.abs(it.durationSec - durationSec) / SAME_LENGTH_SEC }
+                )
+        }
 
         /** The surest one, and among those the one of the same album. */
         fun best(matches: List<SongMatch>, clue: SongClue): Pair<SongMatch, Certainty>? =

@@ -33,7 +33,7 @@ class TaskNotifications @Inject constructor(@ApplicationContext private val cont
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openTasks(context))
             .setAutoCancel(true)
-            .apply { if (task.retry != null) addAction(0, strings.get(R.string.retry), retry(task)) }
+            .apply { if (task.isRetriedFromNotification) addAction(0, strings.get(R.string.retry), retry(task)) }
             .build()
         manager.notify(task.id, DONE_ID, notification)
     }

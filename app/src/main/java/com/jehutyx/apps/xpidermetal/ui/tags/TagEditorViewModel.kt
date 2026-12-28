@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.tags
 
+import com.jehutyx.apps.xpidermetal.core.util.SongMatch
 import com.jehutyx.apps.xpidermetal.core.util.MissingInfo
 import com.jehutyx.apps.xpidermetal.core.util.SongClue
 import com.jehutyx.apps.xpidermetal.core.util.TagCase
@@ -45,6 +46,20 @@ data class CoverSearch(
     val album: String,
     /** Null while it searches. */
     val results: List<CoverResult>? = null,
+    val hasFailed: Boolean = false,
+    /** For the other images of the song, of which several can be chosen. Otherwise one of them for the cover. */
+    val isForPictures: Boolean = false,
+    /** They stay when something else is looked for. */
+    val selected: List<CoverResult> = emptyList()
+)
+
+/** The rest of the tags of a song, from its artist and its title. */
+data class SongLookup(
+    val artist: String,
+    val title: String,
+    /** Null until it is looked for. */
+    val results: List<SongMatch>? = null,
+    val isWorking: Boolean = false,
     val hasFailed: Boolean = false
 )
 
@@ -63,6 +78,7 @@ data class TagEditorUiState(
     val albumTracks: List<Track> = emptyList(),
     val isCoverForAlbum: Boolean = true,
     val search: CoverSearch? = null,
+    val lookup: SongLookup? = null,
     /** While the internet is asked for the tags that are blank. */
     val isCompleting: Boolean = false,
     /** What is happening, which can't be interrupted. */
@@ -90,6 +106,7 @@ class TagEditorViewModel @Inject constructor(
 ) : ViewModel() {
     private val trackId: Long = savedStateHandle["trackId"] ?: 0L
     private var searchJob: Job? = null
+    private var lookupJob: Job? = null
     private var library = TagSuggestions(emptyList())
 
     private val _uiState = MutableStateFlow(TagEditorUiState())
@@ -162,6 +179,55 @@ class TagEditorViewModel @Inject constructor(
         }
     }
 
+    fun openLookup() {
+        val fields = _uiState.value.fields
+        val artist = MissingInfo.valueOf(fields, SongField.ARTIST).orEmpty()
+        val title = MissingInfo.valueOf(fields, SongField.TITLE).orEmpty()
+        _uiState.update { it.copy(lookup = SongLookup(artist, title)) }
+        lookUp(artist, title)
+    }
+
+    /** Both are needed: with only one of them it could be any song. */
+    fun lookUp(artist: String, title: String) {
+        if (artist.isBlank() || title.isBlank()) return
+        lookupJob?.cancel()
+        _uiState.update { it.copy(lookup = SongLookup(artist.trim(), title.trim(), isWorking = true)) }
+        lookupJob = viewModelScope.launch {
+            val durationSec = ((_uiState.value.track?.durationMs ?: 0L) / 1000).toInt()
+            val results = infoSource.search(artist, title, durationSec)
+            _uiState.update {
+                it.copy(lookup = it.lookup?.copy(results = results.orEmpty(), isWorking = false, hasFailed = results == null))
+            }
+        }
+    }
+
+    /** Fills in the rest with what that song has. The artist and the title stay as the user wrote them. */
+    fun useMatch(match: SongMatch) {
+        val lookup = _uiState.value.lookup ?: return
+        lookupJob?.cancel()
+        _uiState.update { it.copy(lookup = lookup.copy(isWorking = true)) }
+        lookupJob = viewModelScope.launch {
+            val found = infoSource.details(match).allFields() +
+                mapOf(SongField.ARTIST to lookup.artist, SongField.TITLE to lookup.title)
+            _uiState.update { state ->
+                state.copy(
+                    lookup = null,
+                    // Nothing changes without being seen
+                    fields = state.fields + found.filter { (field, value) ->
+                        (state.isAdvanced || !field.isAdvanced) && !SongMatch.isLessExact(field, value, state.fields[field])
+                    },
+                    isError = false,
+                    message = strings.get(R.string.tags_complete_done, "${match.title} · ${match.artist}")
+                )
+            }
+        }
+    }
+
+    fun closeLookup() {
+        lookupJob?.cancel()
+        _uiState.update { it.copy(lookup = null) }
+    }
+
     /** Keeps what was written and not saved yet. */
     private suspend fun load() {
         val local = libraryRepository.getLocalTracksOnce()
@@ -218,11 +284,11 @@ class TagEditorViewModel @Inject constructor(
 
     fun useAsCover(picture: SongPicture) = editPictures { tagRepository.setFrontCover(listOf(it), picture) {} }
 
-    private fun editPictures(edit: suspend (Track) -> TagSaveResult) {
+    private fun editPictures(working: String = strings.get(R.string.tags_images_saving), edit: suspend (Track) -> TagSaveResult) {
         val state = _uiState.value
         val track = state.track ?: return
         if (state.working != null) return
-        _uiState.update { it.copy(working = strings.get(R.string.tags_images_saving), message = null) }
+        _uiState.update { it.copy(working = working, message = null) }
         viewModelScope.launch { finish(edit(track).errors, strings.get(R.string.tags_images_saved)) }
     }
 
@@ -231,10 +297,24 @@ class TagEditorViewModel @Inject constructor(
     /** Downloads it and puts it in the files, all at once. */
     fun useWebImage(result: CoverResult) {
         closeSearch()
-        attach(strings.get(R.string.cover_downloading)) {
-            // The big one doesn't always exist
-            val bytes = coverSource.download(result.imageUrl) ?: coverSource.download(result.thumbnailUrl)
-            bytes?.let { withContext(Dispatchers.Default) { CoverImages.prepare(it) } }
+        attach(strings.get(R.string.cover_downloading)) { download(result) }
+    }
+
+    private suspend fun download(result: CoverResult): CoverImage? {
+        // The big one doesn't always exist
+        val bytes = coverSource.download(result.imageUrl) ?: coverSource.download(result.thumbnailUrl)
+        return bytes?.let { withContext(Dispatchers.Default) { CoverImages.prepare(it) } }
+    }
+
+    /** Those that were chosen, next to the images that the song has. */
+    fun addWebPictures() {
+        val chosen = _uiState.value.search?.selected.orEmpty()
+        closeSearch()
+        if (chosen.isEmpty()) return
+        editPictures(strings.get(R.string.tags_images_downloading)) { track ->
+            val images = chosen.map { download(it) }
+            val result = tagRepository.addPictures(track, images.filterNotNull())
+            if (null in images) result.copy(errors = result.errors + strings.get(R.string.cover_failed)) else result
         }
     }
 
@@ -264,19 +344,33 @@ class TagEditorViewModel @Inject constructor(
         }
     }
 
-    fun openSearch() {
+    /** @param isForPictures for the other images, and not for the cover */
+    fun openSearch(isForPictures: Boolean = false) {
         val fields = _uiState.value.fields
         val artist = fields[SongField.ALBUM_ARTIST].orEmpty().ifBlank { fields[SongField.ARTIST].orEmpty() }
-        search(artist, fields[SongField.ALBUM].orEmpty())
+        val album = fields[SongField.ALBUM].orEmpty()
+        _uiState.update { it.copy(search = CoverSearch(artist, album, isForPictures = isForPictures)) }
+        search(artist, album)
     }
 
     fun search(artist: String, album: String) {
         searchJob?.cancel()
-        _uiState.update { it.copy(search = CoverSearch(artist, album)) }
+        _uiState.update { it.copy(search = it.search?.copy(artist = artist, album = album, results = null, hasFailed = false)) }
         searchJob = viewModelScope.launch {
             val results = coverSource.search(artist, album)
             _uiState.update { it.copy(search = it.search?.copy(results = results.orEmpty(), hasFailed = results == null)) }
         }
+    }
+
+    /** No more than [MAX_PICTURES]: each of them makes the file bigger. */
+    fun toggleResult(result: CoverResult) = _uiState.update { state ->
+        val search = state.search ?: return@update state
+        val selected = when {
+            result in search.selected -> search.selected - result
+            search.selected.size < MAX_PICTURES -> search.selected + result
+            else -> return@update state
+        }
+        state.copy(search = search.copy(selected = selected))
     }
 
     fun closeSearch() {
@@ -286,5 +380,10 @@ class TagEditorViewModel @Inject constructor(
 
     fun rename() {
         _uiState.value.track?.let { organizer.openRename(listOf(it)) }
+    }
+
+    companion object {
+        /** Images that are added at once. */
+        const val MAX_PICTURES = 5
     }
 }

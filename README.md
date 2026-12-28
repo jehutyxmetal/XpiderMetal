@@ -63,6 +63,10 @@ Cada push a `main` ejecuta las pruebas unitarias y compila el APK automáticamen
 
 El APK generado se encuentra en `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Glyph Toys (Nothing Phone (3))
+
+La app incluye tres Glyph Toys: **Surprise me!**, **Portada** y **VIS**. Se activan en **Ajustes → Glyph Toys**, que solo aparece en ese teléfono. Gradle descarga el [Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit) la primera vez que se compila.
+
 ## Licencias de terceros
 
-Las descargas de YouTube usan [youtubedl-android](https://github.com/yausername/youtubedl-android), con licencia **GPL-3.0**: tenlo en cuenta si distribuyes la app. Las demás están en **Ajustes → Acerca de**.
+Las descargas de YouTube usan [youtubedl-android](https://github.com/yausername/youtubedl-android), con licencia **GPL-3.0**: tenlo en cuenta si distribuyes la app. El Glyph Matrix SDK de Nothing es de código cerrado y **no permite el uso comercial** sin su permiso. Las demás están en **Ajustes → Acerca de**.

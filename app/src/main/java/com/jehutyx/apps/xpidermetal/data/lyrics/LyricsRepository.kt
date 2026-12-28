@@ -56,6 +56,11 @@ class LyricsRepository @Inject constructor(
     /** The id of each song whose lyrics have just been saved, wherever that was asked for. */
     val saved: SharedFlow<Long> = _saved.asSharedFlow()
 
+    private val _changed = MutableSharedFlow<Long>(extraBufferCapacity = 64)
+
+    /** Like [saved], and also when they are deleted. */
+    val changed: SharedFlow<Long> = _changed.asSharedFlow()
+
     /**
      * Runs the full multi-source lyrics cascade concurrently across:
      * 1. LRCLIB (primary synced)
@@ -103,7 +108,8 @@ class LyricsRepository @Inject constructor(
     suspend fun loadLyricsForTrack(track: Track): ParsedLyrics? =
         storage.loadLyricsForTrack(track)
 
-    suspend fun deleteLyrics(track: Track): LyricsSaveResult = storage.deleteLyrics(track)
+    suspend fun deleteLyrics(track: Track): LyricsSaveResult =
+        storage.deleteLyrics(track).also { if (it is LyricsSaveResult.Success) _changed.tryEmit(track.id) }
 
     suspend fun saveLyrics(
         track: Track,
@@ -115,7 +121,12 @@ class LyricsRepository @Inject constructor(
             lyricsContent = content,
             target = settings.saveTarget,
             writeId3Sylt = settings.writeId3SyltFrame
-        ).also { if (it is LyricsSaveResult.Success) _saved.tryEmit(track.id) }
+        ).also {
+            if (it is LyricsSaveResult.Success) {
+                _saved.tryEmit(track.id)
+                _changed.tryEmit(track.id)
+            }
+        }
     }
 
     /**

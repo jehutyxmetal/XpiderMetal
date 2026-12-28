@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal
 
+import org.junit.Assert.assertFalse
 import com.jehutyx.apps.xpidermetal.data.tasks.BackgroundTask
 import com.jehutyx.apps.xpidermetal.data.tasks.TaskFailure
 import com.jehutyx.apps.xpidermetal.data.tasks.TaskHistory
@@ -158,5 +159,15 @@ class BackgroundTasksTest {
         val later = history.next(listOf(first, second))
         assertEquals(listOf("b"), later.tasks.map { it.id })
         assertTrue(later.ended.isEmpty())
+    }
+
+    @Test
+    fun ofTheLyricsOnlyTheAutomaticSyncIsRetriedFromItsNotification() {
+        fun offers(kind: TaskKind, retry: (() -> Unit)? = {}) =
+            BackgroundTask(id = "1", kind = kind, title = "", status = TaskStatus.FAILED, retry = retry).isRetriedFromNotification
+        assertTrue(offers(TaskKind.AI_SYNC))
+        assertFalse(offers(TaskKind.AI_SYNC, retry = null))
+        assertFalse(offers(TaskKind.LYRICS))
+        assertFalse(offers(TaskKind.LYRICS_UPLOAD))
     }
 }

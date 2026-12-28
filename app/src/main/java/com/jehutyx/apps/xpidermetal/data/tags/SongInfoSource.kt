@@ -7,6 +7,9 @@ import com.jehutyx.apps.xpidermetal.data.band.lenientJson
 import com.jehutyx.apps.xpidermetal.data.band.textOrNull
 import com.jehutyx.apps.xpidermetal.data.lyrics.HttpHeaders
 import com.jehutyx.apps.xpidermetal.data.lyrics.getString
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -42,6 +45,20 @@ class SongInfoSource @Inject constructor(private val client: OkHttpClient) {
         return best?.let { answer(it, clue) } ?: Answer(null, SongMatch.Certainty.NONE, hasFailed = !hasAnswered)
     }
 
+    /** The songs with that name, for the user to choose. Null if nobody answered. */
+    suspend fun search(artist: String, title: String, durationSec: Int): List<SongMatch>? = coroutineScope {
+        val words = "${MetalQueryNormalizer.cleanArtistName(artist)} ${MetalQueryNormalizer.cleanTrackTitle(title)}".trim()
+        val answers = listOf(async { deezer(words) }, async { iTunes(words) }).awaitAll()
+        if (answers.all { it == null }) null
+        else SongMatch.ranked(answers.filterNotNull().flatten(), artist, title, durationSec).take(MAX_RESULTS)
+    }
+
+    /** One of those of [search], with all that is known of it. */
+    suspend fun details(match: SongMatch): SongMatch {
+        val clue = SongClue(match.title, listOf(match.artist), match.album, match.durationSec, isArtistKnown = true)
+        return answer(match to SongMatch.Certainty.SURE, clue).match ?: match
+    }
+
     private suspend fun answer(found: Pair<SongMatch, SongMatch.Certainty>, clue: SongClue): Answer {
         val match = complete(found.first)
         return Answer((if (match.isRemaster) match.copy(year = firstYear(match, clue)) else match).withoutRemaster(), found.second, hasFailed = false)
@@ -70,11 +87,16 @@ class SongInfoSource @Inject constructor(private val client: OkHttpClient) {
     private suspend fun complete(match: SongMatch): SongMatch {
         if (match.songId.isEmpty()) return match
         val song = get("https://api.deezer.com/track/${match.songId}".toHttpUrl().newBuilder()) { lenientJson.parseToJsonElement(it).jsonObject }
-        val genre = get("https://api.deezer.com/album/${match.albumId}".toHttpUrl().newBuilder(), ::parseGenre)
+        val album = get("https://api.deezer.com/album/${match.albumId}".toHttpUrl().newBuilder()) { it }
         return match.copy(
             year = song?.textOrNull("release_date")?.take(4)?.takeIf { it != "0000" }.orEmpty(),
             track = song?.textOrNull("track_position").orEmpty(),
-            genre = genre.orEmpty()
+            genre = album?.let { runCatching { parseGenre(it) }.getOrNull() }.orEmpty(),
+            disc = song?.textOrNull("disk_number").orEmpty(),
+            // It says 0 when it doesn't know
+            bpm = song?.textOrNull("bpm")?.toFloatOrNull()?.takeIf { it > 0f }?.toInt()?.toString().orEmpty(),
+            albumArtist = album?.let { runCatching { parseAlbumArtist(it) }.getOrNull() }.orEmpty(),
+            label = album?.let { runCatching { lenientJson.parseToJsonElement(it).jsonObject.textOrNull("label") }.getOrNull() }.orEmpty()
         )
     }
 
@@ -85,6 +107,7 @@ class SongInfoSource @Inject constructor(private val client: OkHttpClient) {
     internal companion object {
         /** The rest are names of folders, which seldom are of the artist. */
         private const val MAX_ARTISTS = 3
+        private const val MAX_RESULTS = 25
 
         /** Fails if it answered with an error, such as too many questions. */
         fun parseDeezer(body: String): List<SongMatch> =
@@ -114,9 +137,15 @@ class SongInfoSource @Inject constructor(private val client: OkHttpClient) {
                     thumbnailUrl = cover.replace("100x100bb", "300x300bb"),
                     year = item.textOrNull("releaseDate")?.take(4).orEmpty(),
                     track = item.textOrNull("trackNumber").orEmpty(),
-                    genre = item.textOrNull("primaryGenreName").orEmpty()
+                    genre = item.textOrNull("primaryGenreName").orEmpty(),
+                    disc = item.textOrNull("discNumber").orEmpty(),
+                    // It only says it when it is another one
+                    albumArtist = item.textOrNull("collectionArtistName") ?: item.textOrNull("artistName").orEmpty()
                 )
             }
+
+        fun parseAlbumArtist(body: String): String? =
+            (lenientJson.parseToJsonElement(body).jsonObject["artist"] as? JsonObject)?.textOrNull("name")
 
         /** An album of Deezer can be "Rock" and "Metal", and the first one says little here. */
         fun parseGenre(body: String): String? {

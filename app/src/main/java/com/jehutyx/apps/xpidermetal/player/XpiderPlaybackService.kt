@@ -1,5 +1,13 @@
 package com.jehutyx.apps.xpidermetal.player
 
+import com.jehutyx.apps.xpidermetal.core.model.Track
+import com.jehutyx.apps.xpidermetal.data.lyrics.LyricsRepository
+import com.jehutyx.apps.xpidermetal.widget.SurpriseWidgets
+import com.jehutyx.apps.xpidermetal.widget.LyricsWidgets
+import com.jehutyx.apps.xpidermetal.widget.WidgetSong
+import com.jehutyx.apps.xpidermetal.widget.WidgetCommand
+import com.jehutyx.apps.xpidermetal.widget.PlayerWidgets
+import com.jehutyx.apps.xpidermetal.data.tags.CoverVersions
 import com.jehutyx.apps.xpidermetal.core.util.SongSkip
 import com.jehutyx.apps.xpidermetal.data.audio.PlayingSongs
 import com.jehutyx.apps.xpidermetal.data.repository.SkipRepository
@@ -97,10 +105,15 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var visRepository: VisRepository
     @Inject lateinit var skipRepository: SkipRepository
     @Inject lateinit var mixMode: MixMode
-    @Inject lateinit var queueShuffler: QueueShuffler
     @Inject lateinit var songAnalysis: SongAnalysisRepository
     @Inject lateinit var playingSongs: PlayingSongs
     @Inject lateinit var strings: AppStrings
+    @Inject lateinit var playerWidgets: PlayerWidgets
+    @Inject lateinit var sleepStarter: SleepStarter
+    @Inject lateinit var lyricsWidgets: LyricsWidgets
+    @Inject lateinit var surpriseWidgets: SurpriseWidgets
+    @Inject lateinit var lyricsRepository: LyricsRepository
+    @Inject lateinit var queueShuffler: QueueShuffler
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val replayGainProcessor = ReplayGainAudioProcessor()
@@ -118,6 +131,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     /** Running while the player is paused between two tracks because gapless playback is off. */
     private var trackGapJob: Job? = null
     private var shuffleJob: Job? = null
+    private var widgetJob: Job? = null
+    private var lyricsJob: Job? = null
 
     /** Running while there is sound. */
     private var listeningJob: Job? = null
@@ -224,6 +239,10 @@ class XpiderPlaybackService : MediaLibraryService() {
         sleepVolume.restoreIfForgotten()
 
         exoPlayer.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(*WIDGET_EVENTS)) refreshWidgets()
+            }
+
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 equalizerController.attachToAudioSession(audioSessionId)
             }
@@ -352,6 +371,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             val isVis = combine(currentTrackId, visRepository.ids) { trackId, ids -> trackId in ids }
             combine(isVis, isFavorite, isShuffled, ::Triple).distinctUntilChanged().collect { (isVis, isFavorite, isShuffled) ->
                 isCurrentVis = isVis
+                refreshWidgets()
                 mediaLibrarySession?.setCustomLayout(PlayerButtons.of(isVis, isFavorite, isShuffled, strings))
                 // Media3 only looks after its own notification
                 if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.mediaItemCount > 0) updateNotification()
@@ -372,6 +392,16 @@ class XpiderPlaybackService : MediaLibraryService() {
             if (!lastQueueStore.isClosed) showLastQueue(exoPlayer)
             lastQueueStore.requests.collect { showLastQueue(exoPlayer) }
         }
+        serviceScope.launch {
+            CoverVersions.versions.drop(1).collectLatest { refreshCovers(exoPlayer) }
+        }
+        serviceScope.launch {
+            lyricsRepository.changed.collect {
+                lyricsWidgets.forget()
+                refreshWidgets()
+            }
+        }
+        playerWidgets.onAsked = { serviceScope.launch { refreshWidgets() } }
         headsetMonitor = HeadsetMonitor(audioManager) { kind ->
             headsetConnectedAt = SystemClock.elapsedRealtime()
             resumeOnConnect(kind)
@@ -409,6 +439,10 @@ class XpiderPlaybackService : MediaLibraryService() {
         }
         if (intent?.action == ACTION_VIS) {
             player?.let { serviceScope.launch { toggleVis(it) } }
+            return START_NOT_STICKY
+        }
+        WidgetCommand.of(intent)?.let { command ->
+            onWidgetCommand(command)
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_RESUME) return super.onStartCommand(intent, flags, startId)
@@ -472,9 +506,133 @@ class XpiderPlaybackService : MediaLibraryService() {
         }
     }
 
+    /** The player may be closed, or not even running: then it goes on with the last queue. */
+    @OptIn(UnstableApi::class)
+    private fun onWidgetCommand(command: WidgetCommand) {
+        // Android demands it soon, unless it already is
+        if (foregroundServiceType == ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE) {
+            ServiceCompat.startForeground(
+                this, DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, resumingNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        }
+        mediaLibrarySession?.let(::addSession)
+        serviceScope.launch {
+            val player = player ?: return@launch
+            val songs = when (command) {
+                WidgetCommand.SURPRISE -> libraryRepository.allTracks.first().filter(surpriseWidgets.era::matches)
+                WidgetCommand.PLAY_VIS -> visRepository.songs.first()
+                else -> emptyList()
+            }
+            if (songs.isNotEmpty()) return@launch playShuffled(songs, player)
+            val canPlay = restoreQueue(player, evenIfClosed = true)
+            if (player.mediaItemCount == 0) {
+                ServiceCompat.stopForeground(this@XpiderPlaybackService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return@launch
+            }
+            when (command) {
+                WidgetCommand.PLAY_PAUSE -> if (canPlay || player.playWhenReady) Util.handlePlayPauseButtonAction(player)
+                WidgetCommand.NEXT -> player.seekToNextMediaItem()
+                WidgetCommand.PREVIOUS -> player.seekToPrevious()
+                WidgetCommand.SHUFFLE -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+                WidgetCommand.FAVORITE -> toggleFavorite(player)
+                WidgetCommand.VIS -> toggleVis(player)
+                // There are no such songs
+                WidgetCommand.SURPRISE, WidgetCommand.PLAY_VIS -> Unit
+                WidgetCommand.SLEEP -> if (canPlay) {
+                    // Without music there would be nothing to fall asleep to
+                    sleepStarter.start(settingsRepository.sleepSettings.first())
+                    if (!player.isPlaying) Util.handlePlayButtonAction(player)
+                }
+            }
+            updateNotification()
+        }
+    }
+
+    /** Like the app does it, but without anybody to ask: what the server would have to send waits for the app if it can't be had. */
+    private suspend fun playShuffled(songs: List<Track>, player: Player) {
+        val streamed = songs.any { it.isStreamed }
+        val canStream = streamed && !jellyfinStreaming.mustAsk(songs) && try {
+            jellyfinStreaming.connect()
+            true
+        } catch (_: JellyfinException) {
+            false
+        }
+        val playable = if (streamed && !canStream) songs.filterNot { it.isStreamed } else songs
+        if (playable.isEmpty()) {
+            if (player.mediaItemCount == 0) {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            return
+        }
+        val current = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
+        val start = queueShuffler.firstIndex(playable, avoid = current).coerceIn(playable.indices)
+        player.shuffleModeEnabled = true
+        player.setMediaItems(playable.map(AutoMediaTree::trackToMediaItem), start, 0L)
+        player.prepare()
+        player.play()
+    }
+
+    /** The songs of the queue whose cover has just changed get its new address, which also reaches the notification. */
+    private suspend fun refreshCovers(player: ExoPlayer) {
+        fun idAt(index: Int) = AutoMediaTree.extractTrackId(player.getMediaItemAt(index).mediaId)
+        val ids = (0 until player.mediaItemCount).mapNotNull(::idAt).distinct()
+        val covers = libraryRepository.getTracksByIds(ids).associate { it.id to CarCovers.uriOf(it.albumArtUri) }
+        // It is the same queue: there is nothing to save
+        isRestoring = true
+        try {
+            for (index in 0 until player.mediaItemCount) {
+                val item = player.getMediaItemAt(index)
+                val cover = covers[idAt(index)] ?: continue
+                if (item.mediaMetadata.artworkUri == cover) continue
+                val metadata = item.mediaMetadata.buildUpon().setArtworkUri(cover).build()
+                player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+            }
+        } finally {
+            isRestoring = false
+        }
+        // Media3 only looks after its own
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) updateNotification()
+        refreshWidgets()
+    }
+
+    /** Several things change at once, and it is drawn only once. */
+    private fun refreshWidgets() {
+        widgetJob?.cancel()
+        widgetJob = serviceScope.launch {
+            delay(WIDGET_SETTLE_MS)
+            val player = player ?: return@launch
+            val track = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)?.let { libraryRepository.getTrackById(it) }
+            lyricsJob?.cancel()
+            // Once closed, the last song stays: the widget can go on with it
+            if (track == null) {
+                playerWidgets.showStopped()
+                lyricsWidgets.redraw()
+                return@launch
+            }
+            val isPlaying = player.isPlaying
+            lyricsJob = serviceScope.launch { lyricsWidgets.follow(track.id, isPlaying) { player.currentPosition } }
+            playerWidgets.show(
+                WidgetSong(
+                    title = track.title,
+                    artist = track.artist,
+                    coverUri = track.albumArtUri,
+                    durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: track.durationMs,
+                    positionMs = player.currentPosition,
+                    isPlaying = player.isPlaying,
+                    isShuffled = player.shuffleModeEnabled,
+                    isFavorite = track.isFavorite,
+                    isVis = isCurrentVis
+                )
+            )
+        }
+    }
+
     /** False if there is nothing to play. */
-    private suspend fun restoreQueue(player: ExoPlayer): Boolean {
-        if (player.mediaItemCount == 0 && !lastQueueStore.isClosed) showLastQueue(player)
+    private suspend fun restoreQueue(player: ExoPlayer, evenIfClosed: Boolean = false): Boolean {
+        if (player.mediaItemCount == 0 && (evenIfClosed || !lastQueueStore.isClosed)) showLastQueue(player)
         val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return false
         if (libraryRepository.getTrackById(trackId)?.isStreamed != true) return true
         return try {
@@ -614,6 +772,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             // Android can end the app without notice
             if (now - savedAt >= SAVE_PLACE_MS) {
                 savePlace(player)
+                playerWidgets.showProgress(player.currentPosition, player.duration)
                 savedAt = now
             }
         }
@@ -739,12 +898,21 @@ class XpiderPlaybackService : MediaLibraryService() {
         player?.release()
         player = null
         serviceScope.cancel()
+        playerWidgets.onAsked = null
+        playerWidgets.showStoppedNow()
         super.onDestroy()
     }
 
     companion object {
         private const val SAVE_PLACE_MS = 5_000L
         private const val COVER_SIZE = 384
+        private const val WIDGET_SETTLE_MS = 80L
+
+        /** What the widgets show. */
+        private val WIDGET_EVENTS = intArrayOf(
+            Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY,
+            Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_TIMELINE_CHANGED
+        )
 
         /** What Android takes to close the screen of the app. */
         private const val CLOSING_MS = 1_000L

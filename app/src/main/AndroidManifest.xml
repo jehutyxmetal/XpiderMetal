@@ -32,12 +32,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Google Drive keeps the backups, LLM Hub makes the images of the songs, and Bandcamp opens the pages of the bands -->
+    <!-- The lights of the Phone (3). Their library asks for Android 13, and GlyphScreen doesn't touch it before that -->
+    <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
+    <uses-sdk tools:overrideLibrary="com.nothing.thirdparty" />
+
+    <!-- Google Drive keeps the backups, LLM Hub makes the images of the songs, Bandcamp opens the pages of the bands,
+         and the last one draws on the lights of the phones of Nothing -->
     <queries>
         <package android:name="com.google.android.apps.docs" />
         <package android:name="app.llmhub" />
         <package android:name="com.llmhub.llmhub" />
         <package android:name="com.bandcamp.android" />
+        <package android:name="com.nothing.thirdparty" />
     </queries>
 
     <application
@@ -81,6 +87,67 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- Glyph Toys: the system of the Phone (3) finds them by their action -->
+        <service
+            android:name=".glyph.SurpriseGlyphToy"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data
+                android:name="com.nothing.glyph.toy.name"
+                android:resource="@string/surprise_me" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.image"
+                android:resource="@drawable/glyph_surprise" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.summary"
+                android:resource="@string/glyph_surprise_desc" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.longpress"
+                android:value="1" />
+        </service>
+        <service
+            android:name=".glyph.CoverGlyphToy"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data
+                android:name="com.nothing.glyph.toy.name"
+                android:resource="@string/glyph_cover" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.image"
+                android:resource="@drawable/glyph_cover" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.summary"
+                android:resource="@string/glyph_cover_desc" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.longpress"
+                android:value="1" />
+        </service>
+        <service
+            android:name=".glyph.VisGlyphToy"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data
+                android:name="com.nothing.glyph.toy.name"
+                android:resource="@string/glyph_vis" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.image"
+                android:resource="@drawable/glyph_vis" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.summary"
+                android:resource="@string/glyph_vis_desc" />
+            <meta-data
+                android:name="com.nothing.glyph.toy.longpress"
+                android:value="1" />
+        </service>
         <!-- Only the system can send it -->
         <receiver
             android:name=".player.BluetoothConnectReceiver"
@@ -92,6 +159,72 @@
         <receiver
             android:name=".player.SleepNotificationReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".widget.SimplePlayerWidget"
+            android:exported="false"
+            android:label="@string/widget_simple">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_simple" />
+        </receiver>
+        <receiver
+            android:name=".widget.AdvancedPlayerWidget"
+            android:exported="false"
+            android:label="@string/widget_advanced">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player_advanced" />
+        </receiver>
+        <receiver
+            android:name=".widget.SleepWidget"
+            android:exported="false"
+            android:label="@string/widget_sleep">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sleep" />
+        </receiver>
+        <receiver
+            android:name=".widget.VisWidget"
+            android:exported="false"
+            android:label="@string/vis_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_vis" />
+        </receiver>
+        <receiver
+            android:name=".widget.SurpriseWidget"
+            android:exported="false"
+            android:label="@string/surprise_me">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_surprise" />
+        </receiver>
+        <receiver
+            android:name=".widget.LyricsWidget"
+            android:exported="false"
+            android:label="@string/widget_lyrics">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lyrics" />
+        </receiver>
         <receiver
             android:name=".data.tasks.TaskRetryReceiver"
             android:exported="false" />

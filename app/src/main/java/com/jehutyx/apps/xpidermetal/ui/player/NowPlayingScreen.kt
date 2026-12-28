@@ -1,5 +1,8 @@
 package com.jehutyx.apps.xpidermetal.ui.player
 
+import com.jehutyx.apps.xpidermetal.player.AudioSpectrum
+import com.jehutyx.apps.xpidermetal.core.model.CoverLook
+import com.jehutyx.apps.xpidermetal.ui.components.OtherLyricsBadge
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.runtime.CompositionLocalProvider
@@ -172,6 +175,7 @@ fun NowPlayingScreen(
     var songToComment by remember { mutableStateOf<Track?>(null) }
 
     val background by viewModel.background.collectAsStateWithLifecycle()
+    val coverLook by viewModel.coverLook.collectAsStateWithLifecycle()
     val visualizer by viewModel.visualizer.collectAsStateWithLifecycle()
     val progressEffect by viewModel.progressEffect.collectAsStateWithLifecycle()
 
@@ -351,6 +355,9 @@ fun NowPlayingScreen(
                     front = {
                         CoverArt(
                             albumArtUri = track.albumArtUri,
+                            look = coverLook ?: CoverLook(),
+                            isMoving = playback.isPlaying && !showLyricsPane,
+                            spectrum = viewModel.spectrum,
                             frame = frame,
                             frameStyle = frameStyle,
                             onClick = { showLyricsPane = true }
@@ -468,6 +475,7 @@ fun NowPlayingScreen(
                                     }
                                 )
                             }
+                            OtherLyricsBadge(track.id, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { onOpenLyricsSearch(track.id) }
                             translationStatus(translation)?.let { status ->
                                 Text(
                                     text = status,
@@ -512,9 +520,10 @@ fun NowPlayingScreen(
                     ) {
                         FormatBadge(format = track.format)
                         if (!track.isRemote) LyricsStatusBadge(status = track.lyricsStatus)
+                        OtherLyricsBadge(track.id) { onOpenLyricsSearch(track.id) }
                         JellyfinBadge(track)
                         bandcampPage?.let { page ->
-                            IconButton(onClick = { openInBandcamp(context, page) }, modifier = Modifier.size(32.dp)) {
+                            IconButton(onClick = { openInBandcamp(context, page, track.artist) }, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_bandcamp),
                                     contentDescription = stringResource(R.string.band_open_bandcamp),
@@ -622,6 +631,8 @@ fun NowPlayingScreen(
             visualizer = visualizer ?: VisualizerSettings(),
             onChangeVisualizer = viewModel::setVisualizer,
             albumArtUri = track?.albumArtUri,
+            look = coverLook ?: CoverLook(),
+            onChangeLook = viewModel::setCoverLook,
             background = background ?: BackgroundSettings(),
             onChangeBackground = viewModel::setBackground,
             onDismiss = { showOptions = false }
@@ -871,6 +882,9 @@ private fun CoverButtons(
 @Composable
 private fun CoverArt(
     albumArtUri: String?,
+    look: CoverLook,
+    isMoving: Boolean,
+    spectrum: AudioSpectrum,
     frame: CoverFrame,
     frameStyle: FrameStyle,
     onClick: () -> Unit,
@@ -885,15 +899,18 @@ private fun CoverArt(
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClickLabel = stringResource(R.string.show_lyrics), onClick = onClick)
         ) {
-            TrackArtwork(
-                uri = albumArtUri,
-                size = 300.dp,
-                cornerRadius = 0.dp,
-                // Scanned covers often have a thin dark edge, which looked like a gap next to the frame
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scale(1.03f)
-            )
+            MovingCover(look.motion, isMoving, Modifier.fillMaxSize(), spectrum) {
+                TrackArtwork(
+                    uri = albumArtUri,
+                    size = 300.dp,
+                    cornerRadius = 0.dp,
+                    // Scanned covers often have a thin dark edge, which looked like a gap next to the frame
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scale(1.03f),
+                    effect = look.effect
+                )
+            }
             overlay()
         }
     }
