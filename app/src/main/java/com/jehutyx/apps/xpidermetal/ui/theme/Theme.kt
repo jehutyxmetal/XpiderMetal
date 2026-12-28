@@ -109,7 +109,7 @@ private val XpiderShapes = Shapes(
     extraLarge = RoundedCornerShape(16.dp)
 )
 
-private val MetalFixedDarkScheme = darkColorScheme(
+internal val MetalFixedDarkScheme = darkColorScheme(
     primary = Color(0xFFDC2626),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFF450A0A),
@@ -183,6 +183,8 @@ fun buildCustomColorScheme(palette: CustomThemePalette): ColorScheme {
 fun XpiderMetalTheme(
     themeConfig: ThemeConfig,
     dynamicArtColors: DynamicArtColors? = null,
+    /** Not for a sample of a theme inside of another one. */
+    ownsSystemBars: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -243,7 +245,7 @@ fun XpiderMetalTheme(
     // The app picks its own mode, so the system bar icons can't follow the system's
     val view = LocalView.current
     val lightBars = colorScheme.background.luminance() > 0.5f
-    SideEffect {
+    if (ownsSystemBars) SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = lightBars

@@ -105,6 +105,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var visRepository: VisRepository
     @Inject lateinit var skipRepository: SkipRepository
     @Inject lateinit var mixMode: MixMode
+    @Inject lateinit var gamePlayer: GamePlayer
     @Inject lateinit var songAnalysis: SongAnalysisRepository
     @Inject lateinit var playingSongs: PlayingSongs
     @Inject lateinit var strings: AppStrings
@@ -204,6 +205,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
 
         player = exoPlayer
+        gamePlayer.attach(exoPlayer)
         equalizerController.attachToAudioSession(exoPlayer.audioSessionId)
 
         val mixer = SongMixer(
@@ -222,7 +224,9 @@ class XpiderPlaybackService : MediaLibraryService() {
         )
         songMixer = mixer
         serviceScope.launch {
-            combine(mixMode.isOn, settingsRepository.mixSettings) { isOn, settings -> settings.takeIf { isOn } }
+            combine(mixMode.isOn, settingsRepository.mixSettings, gamePlayer.isActive) { isOn, settings, isGame ->
+                settings.takeIf { isOn && !isGame }
+            }
                 .distinctUntilChanged()
                 .collect {
                     mixer.setSettings(it)
@@ -254,6 +258,8 @@ class XpiderPlaybackService : MediaLibraryService() {
                 trackGapJob = null
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                     if (sleepTimerManager.onStoppedAtTrackEnd()) return
+                    // The result of the game is on the screen
+                    if (gamePlayer.isActive.value) return
                     trackGapJob = serviceScope.launch {
                         delay(TRACK_GAP_MS)
                         exoPlayer.play()
@@ -412,6 +418,8 @@ class XpiderPlaybackService : MediaLibraryService() {
                 updatePauseAtTrackEnd(exoPlayer)
             }
         }
+
+        serviceScope.launch { gamePlayer.isActive.collect { updatePauseAtTrackEnd(exoPlayer) } }
 
         serviceScope.launch { autoEqualizer.follow(currentTrackId) }
         serviceScope.launch { autoEqualizer.curve.collect { equalizerController.setAutoLevels(it?.levelsMb) } }
@@ -782,7 +790,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     private fun updatePauseAtTrackEnd(player: ExoPlayer) {
         player.pauseAtEndOfMediaItems =
-            (!latestAudioSettings.gaplessEnabled && !mixMode.isOn.value) || sleepTimerManager.state.value.stopsAfterThisTrack
+            (!latestAudioSettings.gaplessEnabled && !mixMode.isOn.value) ||
+                sleepTimerManager.state.value.stopsAfterThisTrack || gamePlayer.isActive.value
     }
 
     /** Choosing any other one from the queue says nothing about the song that was playing. */
@@ -890,6 +899,7 @@ class XpiderPlaybackService : MediaLibraryService() {
         player?.let(::savePlace)
         headsetMonitor?.stop()
         songMixer?.release()
+        gamePlayer.detach()
         sleepTimerManager.removeEndListener(onSleepEnded)
         sleepTimerManager.cancel()
         equalizerController.release()

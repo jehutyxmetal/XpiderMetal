@@ -1,8 +1,10 @@
 package com.jehutyx.apps.xpidermetal.data.repository
 
 import com.jehutyx.apps.xpidermetal.core.model.Track
+import com.jehutyx.apps.xpidermetal.core.util.VisPlay
 import com.jehutyx.apps.xpidermetal.core.util.VisProfile
 import com.jehutyx.apps.xpidermetal.data.audio.SongAnalysisRepository
+import com.jehutyx.apps.xpidermetal.data.db.GameRecordDao
 import com.jehutyx.apps.xpidermetal.data.db.VisCommentEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisDao
 import com.jehutyx.apps.xpidermetal.data.db.VisSongEntity
@@ -21,6 +23,7 @@ import javax.inject.Singleton
 @Singleton
 class VisRepository @Inject constructor(
     private val visDao: VisDao,
+    gameRecordDao: GameRecordDao,
     libraryRepository: LibraryRepository,
     songAnalysis: SongAnalysisRepository,
     settingsRepository: AppSettingsRepository
@@ -42,6 +45,11 @@ class VisRepository @Inject constructor(
         combine(songs, songAnalysis.features, settingsRepository.birthday, comments) { songs, features, birthday, comments ->
             VisProfile.of(songs, features, birthday?.year, LocalDate.now().year, comments)
         }.flowOn(Dispatchers.Default)
+
+    /** What the games add to the profile. Null before anything is played. */
+    val play: Flow<VisPlay?> =
+        combine(gameRecordDao.observeGames(), gameRecordDao.observePuzzles(), settingsRepository.puzzleAutoSolves, VisPlay::of)
+            .distinctUntilChanged()
 
     suspend fun set(trackId: Long, isVis: Boolean) {
         if (isVis) visDao.add(listOf(VisSongEntity(trackId))) else visDao.remove(listOf(trackId))

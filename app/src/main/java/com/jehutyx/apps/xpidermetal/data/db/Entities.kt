@@ -287,3 +287,41 @@ data class SafFolderEntity(
         addedAtMs = addedAtMs
     )
 }
+
+/** The best of a song in each level of the game. Each number can be of another time that it was played. */
+@Entity(tableName = "game_records", primaryKeys = ["trackId", "level"])
+data class GameRecordEntity(
+    val trackId: Long,
+    /** The name of its GameLevel. */
+    val level: String,
+    val score: Long,
+    /** From 0 to 1. */
+    val accuracy: Float,
+    val bestCombo: Int,
+    val playedAtMs: Long
+) {
+    fun bestWith(other: GameRecordEntity?): GameRecordEntity = if (other == null) this else copy(
+        score = maxOf(score, other.score),
+        accuracy = maxOf(accuracy, other.accuracy),
+        bestCombo = maxOf(bestCombo, other.bestCombo),
+        playedAtMs = maxOf(playedAtMs, other.playedAtMs)
+    )
+}
+
+/** The best of a cover in each size of the puzzle. The names tell which album it was, because its id is another one in another phone. */
+@Entity(tableName = "puzzle_records", primaryKeys = ["albumId", "size"])
+data class PuzzleRecordEntity(
+    val albumId: Long,
+    val size: Int,
+    val album: String,
+    val artist: String,
+    val timeMs: Long,
+    val moves: Int,
+    val playedAtMs: Long
+) {
+    fun bestWith(other: PuzzleRecordEntity?): PuzzleRecordEntity = if (other == null) this else copy(
+        timeMs = minOf(timeMs, other.timeMs),
+        moves = minOf(moves, other.moves),
+        playedAtMs = maxOf(playedAtMs, other.playedAtMs)
+    )
+}

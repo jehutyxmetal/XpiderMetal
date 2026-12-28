@@ -470,3 +470,40 @@ interface SafFolderDao {
     @Query("DELETE FROM saf_folders WHERE treeUri = :treeUri")
     suspend fun deleteFolder(treeUri: String)
 }
+
+@Dao
+interface GameRecordDao {
+    @Query("SELECT * FROM game_records ORDER BY playedAtMs DESC")
+    fun observeGames(): Flow<List<GameRecordEntity>>
+
+    @Query("SELECT * FROM game_records WHERE trackId = :trackId AND level = :level")
+    suspend fun getGame(trackId: Long, level: String): GameRecordEntity?
+
+    @Upsert
+    suspend fun putGame(record: GameRecordEntity)
+
+    @Query("SELECT * FROM puzzle_records ORDER BY playedAtMs DESC")
+    fun observePuzzles(): Flow<List<PuzzleRecordEntity>>
+
+    @Query("SELECT * FROM puzzle_records WHERE albumId = :albumId AND size = :size")
+    suspend fun getPuzzle(albumId: Long, size: Int): PuzzleRecordEntity?
+
+    @Upsert
+    suspend fun putPuzzle(record: PuzzleRecordEntity)
+
+    /** Keeps the best of [record] and of what was there, which is returned. */
+    @Transaction
+    suspend fun saveGame(record: GameRecordEntity): GameRecordEntity? {
+        val before = getGame(record.trackId, record.level)
+        putGame(record.bestWith(before))
+        return before
+    }
+
+    /** As [saveGame]. */
+    @Transaction
+    suspend fun savePuzzle(record: PuzzleRecordEntity): PuzzleRecordEntity? {
+        val before = getPuzzle(record.albumId, record.size)
+        putPuzzle(record.bestWith(before))
+        return before
+    }
+}

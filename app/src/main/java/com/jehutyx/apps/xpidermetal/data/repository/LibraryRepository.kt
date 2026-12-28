@@ -64,6 +64,8 @@ class LibraryRepository @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val newMusicFolder: Flow<String?> get() = settingsRepository.newMusicPlace.map { it?.path }
+
     /** Also what the library doesn't show, which can still play from a playlist or the queue. */
     val knownTracks: Flow<List<Track>> = readKnownTracks().shared()
 
@@ -87,8 +89,9 @@ class LibraryRepository @Inject constructor(
     private fun inLibrary(known: Flow<List<Track>>): Flow<List<Track>> = combine(
         known,
         jellyfinCatalog.links,
-        settingsRepository.removedFolders
-    ) { tracks, links, removed -> UnifiedLibrary.merge(tracks, links.copies, removed) }
+        settingsRepository.removedFolders,
+        newMusicFolder
+    ) { tracks, links, removed, newMusic -> UnifiedLibrary.merge(tracks, links.copies, removed, newMusic) }
         .flowOn(Dispatchers.Default)
 
     /**
@@ -215,8 +218,9 @@ class LibraryRepository @Inject constructor(
         }.flowOn(Dispatchers.Default)
 
     private fun Flow<List<Track>>.withoutRemovedFolders(): Flow<List<Track>> =
-        combine(settingsRepository.removedFolders) { tracks, removed ->
-            if (removed.isEmpty()) tracks else tracks.filterNot { !it.isRemote && it.folderPath in removed }
+        combine(this, settingsRepository.removedFolders, newMusicFolder) { tracks, removed, newMusic ->
+            if (removed.isEmpty() && newMusic == null) tracks
+            else tracks.filterNot { !it.isRemote && FolderVisibility.isHidden(it.folderPath, removed, newMusic) }
         }.flowOn(Dispatchers.Default)
 
     fun observeTracksByAlbum(albumId: Long): Flow<List<Track>> = allTracks.map { tracks ->
@@ -252,7 +256,8 @@ class LibraryRepository @Inject constructor(
     /** The files of the phone that the library shows. */
     suspend fun getLibraryFilesOnce(): List<Track> {
         val removed = settingsRepository.removedFolders.first()
-        return getLocalTracksOnce().filter { it.folderPath !in removed }
+        val newMusic = newMusicFolder.first()
+        return getLocalTracksOnce().filterNot { FolderVisibility.isHidden(it.folderPath, removed, newMusic) }
     }
 
     suspend fun getTrackById(trackId: Long): Track? = getTracksByIds(listOf(trackId)).firstOrNull()

@@ -34,21 +34,21 @@ class HeadsetMonitor(
     }
 
     fun stop() = audioManager.unregisterAudioDeviceCallback(callback)
-
-    private val AudioDeviceInfo.headsetKind: HeadsetKind?
-        get() = when (type) {
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_HEARING_AID,
-            AudioDeviceInfo.TYPE_BLE_HEADSET,
-            AudioDeviceInfo.TYPE_BLE_SPEAKER -> HeadsetKind.BLUETOOTH
-            AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_USB_HEADSET,
-            AudioDeviceInfo.TYPE_USB_DEVICE,
-            AudioDeviceInfo.TYPE_LINE_ANALOG -> HeadsetKind.WIRED
-            else -> null
-        }
 }
+
+internal val AudioDeviceInfo.headsetKind: HeadsetKind?
+    get() = when (type) {
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        AudioDeviceInfo.TYPE_HEARING_AID,
+        AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_SPEAKER -> HeadsetKind.BLUETOOTH
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_USB_HEADSET,
+        AudioDeviceInfo.TYPE_USB_DEVICE,
+        AudioDeviceInfo.TYPE_LINE_ANALOG -> HeadsetKind.WIRED
+        else -> null
+    }
 
 /** Neither over the music of another app nor in the middle of a call. */
 internal fun AudioManager.isFree(): Boolean = !isMusicActive && mode == AudioManager.MODE_NORMAL

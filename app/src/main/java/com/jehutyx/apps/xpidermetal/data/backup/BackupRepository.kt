@@ -5,6 +5,8 @@ import com.jehutyx.apps.xpidermetal.data.db.FavoriteArtistEntity
 import com.jehutyx.apps.xpidermetal.data.db.FavoriteAlbumEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisCommentEntity
 import com.jehutyx.apps.xpidermetal.data.db.YouTubeDownloadEntity
+import com.jehutyx.apps.xpidermetal.data.db.GameRecordEntity
+import com.jehutyx.apps.xpidermetal.data.db.PuzzleRecordEntity
 import com.jehutyx.apps.xpidermetal.data.db.SongSkipEntity
 import android.content.Context
 import android.net.Uri
@@ -26,6 +28,8 @@ import com.jehutyx.apps.xpidermetal.data.db.SleepSongEntity
 import com.jehutyx.apps.xpidermetal.data.db.TrackEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisSongEntity
 import com.jehutyx.apps.xpidermetal.data.db.XpiderDatabase
+import com.jehutyx.apps.xpidermetal.core.model.OwnBuild
+import com.jehutyx.apps.xpidermetal.data.prefs.OWN_BUILDS_KEY
 import com.jehutyx.apps.xpidermetal.data.prefs.Secret
 import com.jehutyx.apps.xpidermetal.data.prefs.SecretStore
 import com.jehutyx.apps.xpidermetal.data.prefs.settingsDataStore
@@ -76,6 +80,7 @@ class BackupRepository @Inject constructor(
             history = if (parts.history) readHistory() else null,
             lists = if (parts.lists) readLists() else null,
             removedSongs = if (parts.settings) RemovedFolders.songsToSave(removedFolders(), localSongs()) else emptyList(),
+            games = if (parts.settings) readGames() else null,
             keys = if (parts.keys) readKeys() else null
         )
         BackupFile.seal(content, password, System.currentTimeMillis())
@@ -107,7 +112,7 @@ class BackupRepository @Inject constructor(
         withContext(Dispatchers.Default) { backup.open(password) }
 
     /**
-     * The settings become those of [backup]. The history, the favorites and the playlists are put together with those that
+     * The settings become those of [backup]. The history, the favorites, the playlists and the best of the games are put together with those that
      * are here, and doing it twice changes nothing.
      */
     suspend fun restore(backup: BackupContent, parts: BackupParts): RestoreResult {
@@ -117,6 +122,11 @@ class BackupRepository @Inject constructor(
         if (parts.lists) backup.lists?.let { missing += addLists(it) }
         if (parts.keys) {
             AI_KEYS.forEach { secret -> backup.keys?.get(secret.name)?.let { secretStore.set(secret, it) } }
+        }
+        if (parts.settings) backup.games?.let { missing += addGames(it) }
+        if (parts.settings) backup.games?.autoSolves?.let { saved ->
+            val key = intPreferencesKey(PUZZLE_AUTO_SOLVES)
+            context.settingsDataStore.edit { it[key] = maxOf(it[key] ?: 0, saved) }
         }
         // The last one: another language opens the screen again
         if (parts.settings) backup.settings?.let { replaceSettings(adaptFolders(it, backup.removedSongs)) }
@@ -148,6 +158,8 @@ class BackupRepository @Inject constructor(
     private suspend fun replaceSettings(settings: Map<String, BackupValue>) {
         context.settingsDataStore.edit { prefs ->
             val current = prefs.asMap()
+            val ownBuilds = stringPreferencesKey(OWN_BUILDS_KEY)
+            val buildsHere = OwnBuild.decode(prefs[ownBuilds])
             val saved = settings.filterKeys(::belongsInBackup).mapNotNull { (name, saved) -> saved.value()?.let { name to it } }.toMap()
             // One of another type can't be read, and the app would not open again
             val readable = saved.filter { (name, value) ->
@@ -157,6 +169,8 @@ class BackupRepository @Inject constructor(
             // What the backup doesn't have was then as it comes
             current.keys.filter { belongsInBackup(it.name) && it.name !in saved }.forEach { prefs.remove(it) }
             readable.forEach { (name, value) -> prefs += pairOf(name, value) ?: return@forEach }
+            // Unlike the rest, these took work to make
+            if (buildsHere.isNotEmpty()) prefs[ownBuilds] = OwnBuild.encode(OwnBuild.merge(buildsHere, OwnBuild.decode(prefs[ownBuilds])))
         }
     }
 
@@ -255,17 +269,61 @@ class BackupRepository @Inject constructor(
     /** Android gives the albums other ids in another phone, where the saved one can be that of another album. */
     private suspend fun addAlbums(albums: List<BackupAlbum>) {
         if (albums.isEmpty()) return
-        fun key(name: String, artist: String) = "${name.lowercase()}\n${artist.lowercase()}"
         val dao = db.collectionFavoritesDao()
-        val marked = dao.observeAlbums().first().mapTo(HashSet()) { key(it.name, it.artist) }
-        // With the artist of each song: that of a compilation is the one of its first song, which can be another one here
-        val inLibrary = db.trackDao().getLocalTracksOnce().associate { key(it.album, it.artist) to it.albumId }
-        albums.filter { marked.add(key(it.name, it.artist)) }.forEach { album ->
-            val key = key(album.name, album.artist)
-            // Those of Jellyfin are always the same. One that is not here is known by its name if it comes later
-            val id = album.id.takeIf { it < 0L } ?: inLibrary[key] ?: ("backup/$key".hashCode().toLong() or Long.MIN_VALUE)
-            dao.addAlbum(FavoriteAlbumEntity(id, album.name, album.artist, album.addedAtMs))
+        val marked = dao.observeAlbums().first().mapTo(HashSet()) { albumKey(it.name, it.artist) }
+        val finder = albumFinder()
+        albums.filter { marked.add(albumKey(it.name, it.artist)) }.forEach { album ->
+            dao.addAlbum(FavoriteAlbumEntity(finder.idOf(album.id, album.name, album.artist), album.name, album.artist, album.addedAtMs))
         }
+    }
+
+    private fun albumKey(name: String, artist: String) = "${name.lowercase()}\n${artist.lowercase()}"
+
+    private suspend fun albumFinder() = AlbumFinder(
+        // With the artist of each song: that of a compilation is the one of its first song, which can be another one here
+        db.trackDao().getLocalTracksOnce().associate { albumKey(it.album, it.artist) to it.albumId }
+    )
+
+    private inner class AlbumFinder(private val inLibrary: Map<String, Long>) {
+        /** Those of Jellyfin are always the same. One that is not here is known by its name if it comes later. */
+        fun idOf(savedId: Long, name: String, artist: String): Long {
+            val key = albumKey(name, artist)
+            return savedId.takeIf { it < 0L } ?: inLibrary[key] ?: ("backup/$key".hashCode().toLong() or Long.MIN_VALUE)
+        }
+    }
+
+    private suspend fun readGames(): BackupGames = db.withTransaction {
+        val scores = db.gameRecordDao().observeGames().first()
+        val known = scores.map { it.trackId }.distinct().chunked(900).flatMap { db.trackDao().getTracksByIds(it) }
+        val indexOf = known.withIndex().associate { (index, song) -> song.id to index }
+        BackupGames(
+            songs = known.map { it.toBackup() },
+            scores = scores.mapNotNull { row ->
+                indexOf[row.trackId]?.let { BackupScore(it, row.level, row.score, row.accuracy, row.bestCombo, row.playedAtMs) }
+            },
+            puzzles = db.gameRecordDao().observePuzzles().first().map {
+                BackupPuzzle(it.albumId, it.album, it.artist, it.size, it.timeMs, it.moves, it.playedAtMs)
+            },
+            autoSolves = context.settingsDataStore.data.first()[intPreferencesKey(PUZZLE_AUTO_SOLVES)] ?: 0
+        )
+    }
+
+    /** The best of both stays. Returns the songs that are not in this phone. */
+    private suspend fun addGames(games: BackupGames): List<BackupSong> = db.withTransaction {
+        val dao = db.gameRecordDao()
+        val finder = SongFinder(localSongs())
+        val ids = games.songs.map(finder::find)
+        games.scores.forEach { row ->
+            ids.getOrNull(row.song)?.let { dao.saveGame(GameRecordEntity(it, row.level, row.score, row.accuracy, row.combo, row.atMs)) }
+        }
+        if (games.puzzles.isNotEmpty()) {
+            val albums = albumFinder()
+            games.puzzles.forEach { row ->
+                val id = albums.idOf(row.albumId, row.album, row.artist)
+                dao.savePuzzle(PuzzleRecordEntity(id, row.size, row.album, row.artist, row.timeMs, row.moves, row.atMs))
+            }
+        }
+        games.songs.filterIndexed { index, _ -> ids[index] == null }
     }
 
     /** Returns the songs that are not in this phone. */
@@ -346,7 +404,10 @@ class BackupRepository @Inject constructor(
 
     private companion object {
         val AI_KEYS = listOf(Secret.GEMINI_API_KEY, Secret.OPENAI_API_KEY, Secret.WHISPERX_AUTH_TOKEN, Secret.LOCAL_AI_KEY, Secret.LOCAL_IMAGE_KEY)
-        val ONLY_HERE = setOf("file_access_asked", "welcome_seen", "drive_backup_file", "drive_backup_ms", "shuffle_round_start_ms", "youtube_folder", "ytdlp_checked_ms")
+        val ONLY_HERE = setOf("file_access_asked", "welcome_seen", "drive_backup_file", "drive_backup_ms", "shuffle_round_start_ms", "youtube_folder", "ytdlp_checked_ms", "puzzle_saved", PUZZLE_AUTO_SOLVES,
+            "new_music_place", "new_music_destination")
+        /** It goes with the games, so that a lower one never takes its place. */
+        const val PUZZLE_AUTO_SOLVES = "puzzle_auto_solves"
         const val REMOVED_FOLDERS = "removed_folders"
         const val MAX_BYTES = 64 * 1024 * 1024
     }

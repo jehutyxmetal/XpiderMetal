@@ -3,6 +3,7 @@ package com.jehutyx.apps.xpidermetal.ui.settings
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +67,7 @@ import com.jehutyx.apps.xpidermetal.core.model.LyricsSaveTarget
 import com.jehutyx.apps.xpidermetal.core.model.AppLanguage
 import com.jehutyx.apps.xpidermetal.core.model.CustomThemePalette
 import com.jehutyx.apps.xpidermetal.core.model.DarkModePreference
+import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
 
 private val AccentSwatches: List<Long> = listOf(
@@ -85,48 +87,60 @@ private val AccentSwatches: List<Long> = listOf(
 @Composable
 internal fun AppearanceSettings(viewModel: SettingsViewModel) {
     val theme by viewModel.themeConfig.collectAsStateWithLifecycle()
+    ThemePicker(theme, viewModel::setThemeMode, viewModel::setDarkMode, viewModel::setCustomPalette)
+}
 
+@get:StringRes
+internal val ThemeMode.label: Int
+    get() = when (this) {
+        ThemeMode.NOTHING -> R.string.theme_nothing
+        ThemeMode.AMOLED_DYNAMIC -> R.string.theme_amoled_dynamic
+        ThemeMode.MATERIAL_YOU -> R.string.theme_material_you
+        ThemeMode.METAL_DARK -> R.string.theme_metal_dark
+        ThemeMode.CUSTOM -> R.string.theme_custom
+    }
+
+@get:StringRes
+internal val DarkModePreference.label: Int
+    get() = when (this) {
+        DarkModePreference.DARK -> R.string.dark_mode_dark
+        DarkModePreference.LIGHT -> R.string.dark_mode_light
+        DarkModePreference.SYSTEM -> R.string.follow_system
+    }
+
+/** Those that can be light too. */
+internal val ThemeMode.hasDarkMode: Boolean get() = this != ThemeMode.METAL_DARK && this != ThemeMode.CUSTOM
+
+@Composable
+internal fun ThemePicker(
+    theme: ThemeConfig, onMode: (ThemeMode) -> Unit, onDarkMode: (DarkModePreference) -> Unit, onPalette: (CustomThemePalette) -> Unit
+) {
     Column {
-        val modes = listOf(
-            ThemeMode.NOTHING to stringResource(R.string.theme_nothing),
-            ThemeMode.AMOLED_DYNAMIC to stringResource(R.string.theme_amoled_dynamic),
-            ThemeMode.MATERIAL_YOU to stringResource(R.string.theme_material_you),
-            ThemeMode.METAL_DARK to stringResource(R.string.theme_metal_dark),
-            ThemeMode.CUSTOM to stringResource(R.string.theme_custom)
-        )
-        modes.forEach { (mode, label) ->
+        ThemeMode.entries.forEach { mode ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { viewModel.setThemeMode(mode) }
+                    .clickable { onMode(mode) }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RadioButton(
                     selected = theme.mode == mode,
-                    onClick = { viewModel.setThemeMode(mode) }
+                    onClick = { onMode(mode) }
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(label, style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(mode.label), style = MaterialTheme.typography.bodyLarge)
             }
         }
 
-        if (theme.mode in setOf(ThemeMode.NOTHING, ThemeMode.AMOLED_DYNAMIC, ThemeMode.MATERIAL_YOU)) {
+        if (theme.mode.hasDarkMode) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DarkModePreference.entries.forEach { pref ->
                     FilterChip(
                         selected = theme.darkMode == pref,
-                        onClick = { viewModel.setDarkMode(pref) },
-                        label = {
-                            Text(
-                                when (pref) {
-                                    DarkModePreference.DARK -> stringResource(R.string.dark_mode_dark)
-                                    DarkModePreference.LIGHT -> stringResource(R.string.dark_mode_light)
-                                    DarkModePreference.SYSTEM -> stringResource(R.string.follow_system)
-                                }
-                            )
-                        }
+                        onClick = { onDarkMode(pref) },
+                        label = { Text(stringResource(pref.label)) }
                     )
                 }
             }
@@ -145,7 +159,7 @@ internal fun AppearanceSettings(viewModel: SettingsViewModel) {
                 CustomThemePalette.Presets.forEach { preset ->
                     FilterChip(
                         selected = theme.customPalette.name == preset.name,
-                        onClick = { viewModel.setCustomPalette(preset) },
+                        onClick = { onPalette(preset) },
                         label = { Text(preset.name) }
                     )
                 }
@@ -172,7 +186,7 @@ internal fun AppearanceSettings(viewModel: SettingsViewModel) {
                                 shape = CircleShape
                             )
                             .clickable {
-                                viewModel.setCustomPalette(
+                                onPalette(
                                     theme.customPalette.copy(
                                         name = "Personalizado",
                                         primaryArgb = argb
@@ -192,7 +206,7 @@ internal fun AppearanceSettings(viewModel: SettingsViewModel) {
                 Switch(
                     checked = theme.customPalette.isDark,
                     onCheckedChange = { dark ->
-                        viewModel.setCustomPalette(
+                        onPalette(
                             theme.customPalette.copy(
                                 name = "Personalizado",
                                 isDark = dark,
@@ -210,12 +224,16 @@ internal fun AppearanceSettings(viewModel: SettingsViewModel) {
 @Composable
 internal fun LanguageSettings(viewModel: SettingsViewModel) {
     val theme by viewModel.themeConfig.collectAsStateWithLifecycle()
+    LanguagePicker(theme.language, viewModel::setLanguage)
+}
 
+@Composable
+internal fun LanguagePicker(selected: AppLanguage, onSelect: (AppLanguage) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppLanguage.entries.forEach { lang ->
             FilterChip(
-                selected = theme.language == lang,
-                onClick = { viewModel.setLanguage(lang) },
+                selected = selected == lang,
+                onClick = { onSelect(lang) },
                 label = {
                     Text(
                         when (lang) {

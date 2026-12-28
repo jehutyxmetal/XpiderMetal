@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.core.model.Album
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.ui.library.SelectableChip
 
@@ -106,6 +108,49 @@ fun SongPickerSheet(choices: SongChoices, chosen: List<Track>, onDone: (List<Tra
             }
             Button(onClick = { onDone(picked.values.toList()) }, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(stringResource(R.string.picker_done, picked.size))
+            }
+        }
+    }
+}
+
+/** Only one song, chosen by touching it. */
+@Composable
+fun OneSongPickerSheet(tracks: List<Track>, onPick: (Track) -> Unit, onDismiss: () -> Unit) = OnePickerSheet(
+    all = tracks,
+    keyOf = { it.id },
+    isFound = { track, words -> track.title.contains(words, true) || track.artist.contains(words, true) || track.album.contains(words, true) },
+    onDismiss = onDismiss
+) { track, modifier -> SongLabel(track.title, "${track.artist} · ${track.album}", track.albumArtUri, modifier.clickable { onPick(track) }.padding(horizontal = 16.dp, vertical = 8.dp)) }
+
+/** Only one album, chosen by touching it. */
+@Composable
+fun OneAlbumPickerSheet(albums: List<Album>, onPick: (Album) -> Unit, onDismiss: () -> Unit) = OnePickerSheet(
+    all = albums,
+    keyOf = { it.id },
+    isFound = { album, words -> album.name.contains(words, true) || album.artist.contains(words, true) },
+    onDismiss = onDismiss
+) { album, modifier -> SongLabel(album.name, album.artist, album.albumArtUri, modifier.clickable { onPick(album) }.padding(horizontal = 16.dp, vertical = 8.dp)) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> OnePickerSheet(
+    all: List<T>, keyOf: (T) -> Any, isFound: (T, String) -> Boolean, onDismiss: () -> Unit, row: @Composable (T, Modifier) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(modifier = Modifier.fillMaxHeight().imePadding().navigationBarsPadding()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.home_search_hint)) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            )
+            val words = query.trim()
+            val shown = remember(all, words) { if (words.isEmpty()) all else all.filter { isFound(it, words) } }
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
+                items(shown, key = keyOf) { row(it, Modifier.fillMaxWidth()) }
             }
         }
     }

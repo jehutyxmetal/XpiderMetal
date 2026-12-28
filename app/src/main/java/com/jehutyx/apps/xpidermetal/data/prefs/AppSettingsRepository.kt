@@ -1,9 +1,5 @@
 package com.jehutyx.apps.xpidermetal.data.prefs
 
-import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
-import com.jehutyx.apps.xpidermetal.core.model.CoverMotion
-import com.jehutyx.apps.xpidermetal.core.model.CoverLook
-import com.jehutyx.apps.xpidermetal.core.util.SongSkip
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -15,16 +11,23 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.jehutyx.apps.xpidermetal.core.game.SavedPuzzle
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncEngine
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncSettings
-import com.jehutyx.apps.xpidermetal.core.model.GeminiUsage
-import com.jehutyx.apps.xpidermetal.core.model.GeminiUsageTotals
 import com.jehutyx.apps.xpidermetal.core.model.AppLanguage
 import com.jehutyx.apps.xpidermetal.core.model.AppMode
 import com.jehutyx.apps.xpidermetal.core.model.AudioSettings
+import com.jehutyx.apps.xpidermetal.core.model.BackgroundEffect
+import com.jehutyx.apps.xpidermetal.core.model.BackgroundSettings
+import com.jehutyx.apps.xpidermetal.core.model.CoverLook
+import com.jehutyx.apps.xpidermetal.core.model.CoverMotion
 import com.jehutyx.apps.xpidermetal.core.model.CustomThemePalette
 import com.jehutyx.apps.xpidermetal.core.model.DarkModePreference
 import com.jehutyx.apps.xpidermetal.core.model.EqPreset
+import com.jehutyx.apps.xpidermetal.core.model.FolderPlace
+import com.jehutyx.apps.xpidermetal.core.model.FrameStyle
+import com.jehutyx.apps.xpidermetal.core.model.GeminiUsage
+import com.jehutyx.apps.xpidermetal.core.model.GeminiUsageTotals
 import com.jehutyx.apps.xpidermetal.core.model.HeadsetAction
 import com.jehutyx.apps.xpidermetal.core.model.HeadsetSettings
 import com.jehutyx.apps.xpidermetal.core.model.HomeLayout
@@ -32,12 +35,15 @@ import com.jehutyx.apps.xpidermetal.core.model.LibrarySource
 import com.jehutyx.apps.xpidermetal.core.model.LibraryTab
 import com.jehutyx.apps.xpidermetal.core.model.LibraryTabs
 import com.jehutyx.apps.xpidermetal.core.model.LocalAiApp
+import com.jehutyx.apps.xpidermetal.core.model.Look
+import com.jehutyx.apps.xpidermetal.core.model.LookFile
 import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
+import com.jehutyx.apps.xpidermetal.core.model.LyricsIcons
 import com.jehutyx.apps.xpidermetal.core.model.LyricsSaveTarget
 import com.jehutyx.apps.xpidermetal.core.model.LyricsSettings
 import com.jehutyx.apps.xpidermetal.core.model.MixSettings
 import com.jehutyx.apps.xpidermetal.core.model.MoodSource
-import com.jehutyx.apps.xpidermetal.core.model.moodSource
+import com.jehutyx.apps.xpidermetal.core.model.OwnBuild
 import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.ReplayGainMode
 import com.jehutyx.apps.xpidermetal.core.model.ScraperSiteConfig
@@ -46,13 +52,14 @@ import com.jehutyx.apps.xpidermetal.core.model.SleepSettings
 import com.jehutyx.apps.xpidermetal.core.model.StreamQuality
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
-import com.jehutyx.apps.xpidermetal.core.model.BackgroundEffect
-import com.jehutyx.apps.xpidermetal.core.model.BackgroundSettings
-import com.jehutyx.apps.xpidermetal.core.model.FrameStyle
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerStyle
+import com.jehutyx.apps.xpidermetal.core.model.moodSource
+import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
 import com.jehutyx.apps.xpidermetal.core.util.FileNamePattern
 import com.jehutyx.apps.xpidermetal.core.util.Mood
+import com.jehutyx.apps.xpidermetal.core.util.MoveLayout
+import com.jehutyx.apps.xpidermetal.core.util.SongSkip
 import com.jehutyx.apps.xpidermetal.data.youtube.YouTubeAudioQuality
 import com.jehutyx.apps.xpidermetal.data.youtube.YouTubeQuality
 import com.jehutyx.apps.xpidermetal.data.youtube.YouTubeVideoQuality
@@ -71,6 +78,9 @@ import kotlinx.serialization.json.Json
 internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "xpidermetal_settings"
 )
+
+/** The backup puts those of both phones together. */
+internal const val OWN_BUILDS_KEY = "own_builds"
 
 /** Whichever one it is. */
 private const val MOOD_WITH_AI = "AI"
@@ -109,6 +119,16 @@ class AppSettingsRepository @Inject constructor(
         val PIP = booleanPreferencesKey("picture_in_picture")
         val AUTO_TRANSLATE = booleanPreferencesKey("lyrics_auto_translate")
         val LYRICS_FONT = stringPreferencesKey("lyrics_font")
+        val LYRICS_ICONS = stringPreferencesKey("lyrics_icons")
+        val OWN_BUILDS = stringPreferencesKey(OWN_BUILDS_KEY)
+        val NEW_MUSIC_PLACE = stringPreferencesKey("new_music_place")
+        val NEW_MUSIC_DESTINATION = stringPreferencesKey("new_music_destination")
+        val NEW_MUSIC_LAYOUT = stringPreferencesKey("new_music_layout")
+        val PUZZLE_SAVED = stringPreferencesKey("puzzle_saved")
+        val PUZZLE_AUTO_SOLVES = intPreferencesKey("puzzle_auto_solves")
+        val PUZZLE_NUMBERS = booleanPreferencesKey("puzzle_numbers")
+        val GAME_DELAY = intPreferencesKey("game_delay_ms")
+        val GAME_DELAY_BLUETOOTH = intPreferencesKey("game_delay_bluetooth_ms")
         val TAG_SUGGESTIONS = booleanPreferencesKey("tag_suggestions")
         val TAG_ADVANCED = booleanPreferencesKey("tag_editor_advanced")
 
@@ -373,6 +393,123 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setLyricsFont(font: LyricsFont) {
         context.settingsDataStore.edit { it[Keys.LYRICS_FONT] = font.name }
+    }
+
+    val lyricsIcons: Flow<LyricsIcons> = context.settingsDataStore.data
+        .map { prefs -> prefs[Keys.LYRICS_ICONS]?.let { runCatching { json.decodeFromString<LyricsIcons>(it) }.getOrNull() }?.normalized() ?: LyricsIcons() }
+        .distinctUntilChanged()
+
+    suspend fun setLyricsIcons(icons: LyricsIcons) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_ICONS] = json.encodeToString(icons.normalized()) }
+    }
+
+    /** How everything looks now. */
+    val look: Flow<Look> = combine(
+        combine(themeConfig, visualizer, ::Pair), coverLook, playerBackground, progressEffect, combine(lyricsFont, lyricsIcons, ::Pair)
+    ) { (theme, visualizer), cover, background, progress, (font, icons) ->
+        Look(
+            theme = theme.mode, darkMode = theme.darkMode, palette = theme.customPalette, frame = visualizer.frame, effect = cover.effect,
+            motion = cover.motion, hasVisualizer = visualizer.isEnabled, visualizer = visualizer.style, visualizerOpacity = visualizer.opacity,
+            visualizerSize = visualizer.size, background = background.effect, backgroundVisibility = background.visibility,
+            progress = progress, lyricsFont = font, lyricsIcons = icons
+        ).normalized()
+    }.distinctUntilChanged()
+
+    /** All at once, so that nothing is seen half changed. */
+    suspend fun setLook(look: Look) {
+        val shown = look.normalized()
+        context.settingsDataStore.edit {
+            it[Keys.THEME_MODE] = shown.theme.name
+            it[Keys.DARK_MODE] = shown.darkMode.name
+            shown.palette?.let { palette -> it[Keys.CUSTOM_PALETTE] = json.encodeToString(palette) }
+            it[Keys.COVER_FRAME] = shown.frame.name
+            it[Keys.COVER_EFFECT] = shown.effect?.name.orEmpty()
+            it[Keys.COVER_MOTION] = shown.motion.name
+            it[Keys.VISUALIZER_ENABLED] = shown.hasVisualizer
+            it[Keys.VISUALIZER_STYLE] = shown.visualizer.name
+            it[Keys.VISUALIZER_OPACITY] = shown.visualizerOpacity
+            it[Keys.VISUALIZER_SIZE] = shown.visualizerSize
+            it[Keys.BACKGROUND_EFFECT] = shown.background.name
+            it[Keys.BACKGROUND_VISIBILITY] = shown.backgroundVisibility
+            it[Keys.PROGRESS_EFFECT] = shown.progress.name
+            it[Keys.LYRICS_FONT] = shown.lyricsFont.name
+            it[Keys.LYRICS_ICONS] = json.encodeToString(shown.lyricsIcons)
+        }
+    }
+
+    val ownBuilds: Flow<List<OwnBuild>> = context.settingsDataStore.data.map { OwnBuild.decode(it[Keys.OWN_BUILDS]) }.distinctUntilChanged()
+
+    /** A new one, or another version of one that is there. */
+    suspend fun saveBuild(build: OwnBuild) = updateBuilds { OwnBuild.merge(it, listOf(build)) }
+
+    /** How many of the [files] were new. */
+    suspend fun addBuilds(files: List<LookFile>, unnamed: String): Int {
+        var added = 0
+        updateBuilds { here ->
+            val builds = LookFile.newBuilds(files, here, unnamed)
+            added = builds.size
+            here + builds
+        }
+        return added
+    }
+
+    suspend fun deleteBuild(id: String) = updateBuilds { builds -> builds.filter { it.id != id } }
+
+    private suspend fun updateBuilds(change: (List<OwnBuild>) -> List<OwnBuild>) {
+        context.settingsDataStore.edit { it[Keys.OWN_BUILDS] = OwnBuild.encode(change(OwnBuild.decode(it[Keys.OWN_BUILDS]))) }
+    }
+
+    /** Where the new music is until it is organized. Null while the user has not chosen it. */
+    val newMusicPlace: Flow<FolderPlace?> = context.settingsDataStore.data.map { FolderPlace.decode(it[Keys.NEW_MUSIC_PLACE]) }.distinctUntilChanged()
+
+    /** The last one to which it was moved. */
+    val newMusicDestination: Flow<FolderPlace?> =
+        context.settingsDataStore.data.map { FolderPlace.decode(it[Keys.NEW_MUSIC_DESTINATION]) }.distinctUntilChanged()
+
+    val newMusicLayout: Flow<MoveLayout> =
+        context.settingsDataStore.data.map { prefs -> MoveLayout.entries.find { it.name == prefs[Keys.NEW_MUSIC_LAYOUT] } ?: MoveLayout.ARTIST_ALBUM }.distinctUntilChanged()
+
+    suspend fun setNewMusicPlace(place: FolderPlace?) {
+        context.settingsDataStore.edit { if (place == null) it -= Keys.NEW_MUSIC_PLACE else it[Keys.NEW_MUSIC_PLACE] = place.encode() }
+    }
+
+    suspend fun setNewMusicMove(destination: FolderPlace, layout: MoveLayout) {
+        context.settingsDataStore.edit {
+            it[Keys.NEW_MUSIC_DESTINATION] = destination.encode()
+            it[Keys.NEW_MUSIC_LAYOUT] = layout.name
+        }
+    }
+
+    /** How much later than the player says the song is heard in the game. Bluetooth has its own. */
+    fun gameDelayMs(isBluetooth: Boolean): Flow<Int> = context.settingsDataStore.data
+        .map { prefs -> prefs[if (isBluetooth) Keys.GAME_DELAY_BLUETOOTH else Keys.GAME_DELAY] ?: 0 }
+        .distinctUntilChanged()
+
+    suspend fun setGameDelayMs(isBluetooth: Boolean, delayMs: Int) {
+        context.settingsDataStore.edit { it[if (isBluetooth) Keys.GAME_DELAY_BLUETOOTH else Keys.GAME_DELAY] = delayMs }
+    }
+
+    /** The puzzle that was left before its end. */
+    val savedPuzzle: Flow<SavedPuzzle?> = context.settingsDataStore.data
+        .map { prefs -> prefs[Keys.PUZZLE_SAVED]?.let(SavedPuzzle::decode) }
+        .distinctUntilChanged()
+
+    suspend fun setSavedPuzzle(saved: SavedPuzzle?) {
+        context.settingsDataStore.edit { if (saved == null) it -= Keys.PUZZLE_SAVED else it[Keys.PUZZLE_SAVED] = saved.encode() }
+    }
+
+    /** How many puzzles the app was asked to solve. */
+    val puzzleAutoSolves: Flow<Int> = context.settingsDataStore.data.map { it[Keys.PUZZLE_AUTO_SOLVES] ?: 0 }.distinctUntilChanged()
+
+    suspend fun countPuzzleAutoSolve() {
+        context.settingsDataStore.edit { it[Keys.PUZZLE_AUTO_SOLVES] = (it[Keys.PUZZLE_AUTO_SOLVES] ?: 0) + 1 }
+    }
+
+    /** Whether the pieces of the puzzle have their number. */
+    val puzzleNumbers: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.PUZZLE_NUMBERS] ?: false }.distinctUntilChanged()
+
+    suspend fun setPuzzleNumbers(isOn: Boolean) {
+        context.settingsDataStore.edit { it[Keys.PUZZLE_NUMBERS] = isOn }
     }
 
     val headsetSettings: Flow<HeadsetSettings> = context.settingsDataStore.data

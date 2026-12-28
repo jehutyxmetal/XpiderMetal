@@ -11,9 +11,11 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 object UnifiedLibrary {
 
     /** [copies] has, for each song on the phone, the same ones in Jellyfin. A song in both appears once. */
-    fun merge(tracks: List<Track>, copies: Map<Long, List<Long>>, removedFolders: Set<String>): List<Track> {
+    fun merge(tracks: List<Track>, copies: Map<Long, List<Long>>, removedFolders: Set<String>, newMusic: String? = null): List<Track> {
         val (remote, onPhone) = tracks.partition { it.isRemote }
-        val local = if (removedFolders.isEmpty()) onPhone else onPhone.filterNot { it.folderPath in removedFolders }
+        val local = if (removedFolders.isEmpty() && newMusic == null) onPhone else {
+            onPhone.filterNot { FolderVisibility.isHidden(it.folderPath, removedFolders, newMusic) }
+        }
         if (remote.isEmpty()) return local
 
         val remoteById = remote.associateBy { it.id }

@@ -308,6 +308,21 @@ class PlayerController @Inject constructor(
         syncStateFromController()
     }
 
+    /** Goes to [track], in silence. The queue stays: the song is put after the current one if it was not there. */
+    fun prepare(track: Track) {
+        val mc = controller ?: return
+        if (state.value.currentTrack?.id == track.id) return
+        // Paused before, because it is not a song that the user skips
+        mc.pause()
+        val known = state.value.queue.indexOfFirst { it.id == track.id }.takeIf { it >= 0 }?.let(::playerIndexOf)
+        val index = known ?: (mc.currentMediaItemIndex + 1).coerceIn(0, mc.mediaItemCount).also {
+            mc.addMediaItem(it, AutoMediaTree.trackToMediaItem(track))
+        }
+        mc.seekTo(index, 0L)
+        if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
+        syncStateFromController()
+    }
+
     fun playPause() {
         val mc = controller ?: return
         if (mc.isPlaying) return mc.pause()

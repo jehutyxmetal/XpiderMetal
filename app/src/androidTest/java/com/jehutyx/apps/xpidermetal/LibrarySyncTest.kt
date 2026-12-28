@@ -227,6 +227,8 @@ class LibrarySyncTest {
             )
             assertEquals(listOf(MonthlyPlaysEntity.monthOf(10)), stats.observeMonths().first())
             assertTrue(migrated.youTubeDownloadDao().observeAll().first().isEmpty())
+            assertTrue(migrated.gameRecordDao().observeGames().first().isEmpty())
+            assertTrue(migrated.gameRecordDao().observePuzzles().first().isEmpty())
             val skips = migrated.songSkipDao()
             skips.count(1, 40)
             skips.count(1, 50)

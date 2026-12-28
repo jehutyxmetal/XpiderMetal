@@ -121,7 +121,7 @@ import com.jehutyx.apps.xpidermetal.ui.components.SongTitle
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
 import com.jehutyx.apps.xpidermetal.ui.components.sleepTimerLabel
 import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsCorner
-import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsFontSheet
+import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsStyleSheet
 import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSavingDialogs
 import com.jehutyx.apps.xpidermetal.ui.lyrics.SyncedLyricsViewer
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
@@ -166,6 +166,7 @@ fun NowPlayingScreen(
     var showOptions by remember { mutableStateOf(false) }
     var showLyricsFont by remember { mutableStateOf(false) }
     val lyricsFont by viewModel.lyricsFont.collectAsStateWithLifecycle()
+    val lyricsIcons by viewModel.lyricsIcons.collectAsStateWithLifecycle()
     var showLyricsPane by rememberSaveable { mutableStateOf(false) }
     var isLyricsMaximized by rememberSaveable { mutableStateOf(false) }
 
@@ -399,6 +400,7 @@ fun NowPlayingScreen(
                             canUpload = canUploadLyrics,
                             isLarge = isLyricsMaximized,
                             font = lyricsFont,
+                            icons = lyricsIcons,
                             translation = readyTranslation?.lines,
                             translatedTitle = readyTranslation?.title,
                             modifier = Modifier
@@ -642,10 +644,12 @@ fun NowPlayingScreen(
     if (showLyricsFont) {
         // In the song's own words, where there are any
         val sample = activeLyrics?.lines?.firstOrNull { LyricsCues.of(it.text) == LyricsCue.VOICE }?.text
-        LyricsFontSheet(
-            selected = lyricsFont,
+        LyricsStyleSheet(
+            font = lyricsFont,
+            icons = lyricsIcons,
             sample = sample ?: stringResource(R.string.lyrics_font_sample),
-            onSelect = viewModel::setLyricsFont,
+            onFont = viewModel::setLyricsFont,
+            onIcons = viewModel::setLyricsIcons,
             onDismiss = { showLyricsFont = false }
         )
     }
@@ -745,7 +749,7 @@ private fun LyricsMenu(
                 R.string.lyrics_adjust_timing to onAdjustTiming,
                 R.string.lyrics_edit_or_sync to onEdit,
                 R.string.lyrics_search_other to onSearch,
-                R.string.lyrics_font to onChooseFont,
+                R.string.lyrics_style to onChooseFont,
                 R.string.lyrics_share to onShare,
                 R.string.lyrics_share_lrc to onShareFile,
                 R.string.lyrics_load_lrc to onLoadFile,

@@ -1,36 +1,39 @@
 package com.jehutyx.apps.xpidermetal.ui.settings
 
-import com.jehutyx.apps.xpidermetal.core.util.SongSkip
-import com.jehutyx.apps.xpidermetal.core.model.HomeLayout
-import java.time.LocalDate
-import com.jehutyx.apps.xpidermetal.data.ai.LocalAiException
-import com.jehutyx.apps.xpidermetal.data.ai.LocalAiClient
-import com.jehutyx.apps.xpidermetal.core.util.AppStrings
-import com.jehutyx.apps.xpidermetal.core.model.LocalAiApp
-import com.jehutyx.apps.xpidermetal.core.model.AppMode
-import com.jehutyx.apps.xpidermetal.R
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncEngine
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncSettings
-import com.jehutyx.apps.xpidermetal.core.model.GeminiUsageTotals
 import com.jehutyx.apps.xpidermetal.core.model.AppLanguage
+import com.jehutyx.apps.xpidermetal.core.model.AppMode
 import com.jehutyx.apps.xpidermetal.core.model.CustomThemePalette
 import com.jehutyx.apps.xpidermetal.core.model.DarkModePreference
+import com.jehutyx.apps.xpidermetal.core.model.FrameStyle
+import com.jehutyx.apps.xpidermetal.core.model.GeminiUsageTotals
 import com.jehutyx.apps.xpidermetal.core.model.HeadsetSettings
+import com.jehutyx.apps.xpidermetal.core.model.HomeLayout
 import com.jehutyx.apps.xpidermetal.core.model.JellyfinAccount
 import com.jehutyx.apps.xpidermetal.core.model.LibraryTabs
+import com.jehutyx.apps.xpidermetal.core.model.LocalAiApp
+import com.jehutyx.apps.xpidermetal.core.model.Look
+import com.jehutyx.apps.xpidermetal.core.model.LookFile
 import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
+import com.jehutyx.apps.xpidermetal.core.model.LyricsIcons
 import com.jehutyx.apps.xpidermetal.core.model.LyricsSaveTarget
 import com.jehutyx.apps.xpidermetal.core.model.LyricsSettings
-import com.jehutyx.apps.xpidermetal.core.model.FrameStyle
+import com.jehutyx.apps.xpidermetal.core.model.OwnBuild
 import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
-import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.model.SafFolder
 import com.jehutyx.apps.xpidermetal.core.model.ScraperSiteConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
+import com.jehutyx.apps.xpidermetal.core.util.AppStrings
+import com.jehutyx.apps.xpidermetal.core.util.SongSkip
+import com.jehutyx.apps.xpidermetal.data.ai.LocalAiClient
+import com.jehutyx.apps.xpidermetal.data.ai.LocalAiException
 import com.jehutyx.apps.xpidermetal.data.ai.LocalModelManager
 import com.jehutyx.apps.xpidermetal.data.ai.LocalModelStatus
 import com.jehutyx.apps.xpidermetal.data.ai.OllamaClient
@@ -39,17 +42,19 @@ import com.jehutyx.apps.xpidermetal.data.ai.OllamaModel
 import com.jehutyx.apps.xpidermetal.data.jellyfin.JellyfinRepository
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
+import com.jehutyx.apps.xpidermetal.data.scanner.ManualScan
+import com.jehutyx.apps.xpidermetal.player.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import com.jehutyx.apps.xpidermetal.data.scanner.ManualScan
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -76,7 +81,8 @@ class SettingsViewModel @Inject constructor(
     private val localAiClient: LocalAiClient,
     private val strings: AppStrings,
     jellyfinRepository: JellyfinRepository,
-    private val manualScan: ManualScan
+    private val manualScan: ManualScan,
+    private val playerController: PlayerController
 ) : ViewModel() {
 
     val themeConfig: StateFlow<ThemeConfig> = settingsRepository.themeConfig.stateIn(
@@ -104,6 +110,33 @@ class SettingsViewModel @Inject constructor(
     /** Null until it is read. */
     val visualizer: StateFlow<VisualizerSettings?> = settingsRepository.visualizer
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** How everything looks now. Null until it is read. */
+    val look: StateFlow<Look?> = settingsRepository.look.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val ownBuilds: StateFlow<List<OwnBuild>> =
+        settingsRepository.ownBuilds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Null if nothing plays. The samples of a build are drawn on it. */
+    val currentCover: String? get() = playerController.state.value.currentTrack?.albumArtUri
+
+    fun applyLook(look: Look) {
+        viewModelScope.launch { settingsRepository.setLook(look) }
+    }
+
+    /** It is also used from now on. */
+    fun saveBuild(build: OwnBuild) {
+        viewModelScope.launch {
+            settingsRepository.saveBuild(build)
+            settingsRepository.setLook(build.look)
+        }
+    }
+
+    /** They are only added to those of the user: the look of now stays. Gives how many were new. */
+    suspend fun addBuilds(files: List<LookFile>, unnamed: String): Int = settingsRepository.addBuilds(files, unnamed)
+
+    fun deleteBuild(build: OwnBuild) {
+        viewModelScope.launch { settingsRepository.deleteBuild(build.id) }
+    }
 
     val skipLimit: StateFlow<Int> = settingsRepository.skipLimit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SongSkip.DEFAULT_TIMES)
@@ -175,6 +208,13 @@ class SettingsViewModel @Inject constructor(
 
     fun updateHeadsetSettings(transform: (HeadsetSettings) -> HeadsetSettings) {
         viewModelScope.launch { settingsRepository.updateHeadsetSettings(transform) }
+    }
+
+    val lyricsIcons: StateFlow<LyricsIcons> =
+        settingsRepository.lyricsIcons.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsIcons())
+
+    fun setLyricsIcons(icons: LyricsIcons) {
+        viewModelScope.launch { settingsRepository.setLyricsIcons(icons) }
     }
 
     fun setLyricsFont(font: LyricsFont) {

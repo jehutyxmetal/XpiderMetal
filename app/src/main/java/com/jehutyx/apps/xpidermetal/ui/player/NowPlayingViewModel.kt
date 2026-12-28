@@ -1,21 +1,21 @@
 package com.jehutyx.apps.xpidermetal.ui.player
 
-import com.jehutyx.apps.xpidermetal.core.model.CoverLook
-import com.jehutyx.apps.xpidermetal.core.model.LrcLine
-import com.jehutyx.apps.xpidermetal.core.util.LrcParser
-import com.jehutyx.apps.xpidermetal.data.repository.VisRepository
-import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
-import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSaver
-import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSavingState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.core.audio.AutoEqCurve
+import com.jehutyx.apps.xpidermetal.core.model.BackgroundSettings
+import com.jehutyx.apps.xpidermetal.core.model.CoverLook
+import com.jehutyx.apps.xpidermetal.core.model.LrcLine
+import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
+import com.jehutyx.apps.xpidermetal.core.model.LyricsIcons
 import com.jehutyx.apps.xpidermetal.core.model.ParsedLyrics
 import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.Track
-import com.jehutyx.apps.xpidermetal.core.model.BackgroundSettings
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.util.AppStrings
+import com.jehutyx.apps.xpidermetal.core.util.LrcParser
+import com.jehutyx.apps.xpidermetal.core.util.TranslationText
 import com.jehutyx.apps.xpidermetal.data.band.BandSource
 import com.jehutyx.apps.xpidermetal.data.band.BandcampLinks
 import com.jehutyx.apps.xpidermetal.data.jellyfin.JellyfinCatalogRepository
@@ -26,16 +26,17 @@ import com.jehutyx.apps.xpidermetal.data.lyrics.LyricsRepository
 import com.jehutyx.apps.xpidermetal.data.lyrics.LyricsSaveResult
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
-import com.jehutyx.apps.xpidermetal.core.util.TranslationText
+import com.jehutyx.apps.xpidermetal.data.repository.VisRepository
 import com.jehutyx.apps.xpidermetal.data.translate.MeteredDownloadException
 import com.jehutyx.apps.xpidermetal.data.translate.TextTranslator
 import com.jehutyx.apps.xpidermetal.data.translate.TranslationException
 import com.jehutyx.apps.xpidermetal.player.AudioSpectrum
-import com.jehutyx.apps.xpidermetal.player.MixMode
-import com.jehutyx.apps.xpidermetal.core.audio.AutoEqCurve
 import com.jehutyx.apps.xpidermetal.player.AutoEqualizerMode
+import com.jehutyx.apps.xpidermetal.player.MixMode
 import com.jehutyx.apps.xpidermetal.player.PlayerController
 import com.jehutyx.apps.xpidermetal.player.SleepTimerManager
+import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSaver
+import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSavingState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -120,6 +121,13 @@ class NowPlayingViewModel @Inject constructor(
 
     val lyricsFont: StateFlow<LyricsFont> = settingsRepository.lyricsFont
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsFont.GROTESK)
+
+    val lyricsIcons: StateFlow<LyricsIcons> = settingsRepository.lyricsIcons
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsIcons())
+
+    fun setLyricsIcons(icons: LyricsIcons) {
+        viewModelScope.launch { settingsRepository.setLyricsIcons(icons) }
+    }
 
     fun setLyricsFont(font: LyricsFont) {
         viewModelScope.launch { settingsRepository.setLyricsFont(font) }

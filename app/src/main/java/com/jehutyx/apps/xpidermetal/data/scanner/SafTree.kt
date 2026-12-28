@@ -2,19 +2,22 @@ package com.jehutyx.apps.xpidermetal.data.scanner
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import com.jehutyx.apps.xpidermetal.core.model.SafFolder
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 /** What is inside an authorized folder, for moving files around in it. Paths are like those of the library. */
 abstract class SafTree internal constructor(rootHint: String) {
     class Entry(val id: String, val name: String, val isDirectory: Boolean)
 
     private val rootPath = SafFolderManager.normalizePath(rootHint)
-    protected abstract val rootId: String
+    abstract val rootId: String
 
     abstract fun uriOf(id: String): Uri
     abstract fun list(folderId: String): List<Entry>
@@ -24,7 +27,15 @@ abstract class SafTree internal constructor(rootHint: String) {
      * so it is not to be compared with those of [list].
      */
     abstract fun lookUp(folderId: String, name: String): Uri?
-    abstract fun createFile(folderId: String, name: String): Uri?
+    fun createFile(folderId: String, name: String): Uri? = createFileId(folderId, name)?.let(::uriOf)
+
+    /** Null if it could not be created, or if it was already there. */
+    abstract fun createFileId(folderId: String, name: String): String?
+    abstract fun openInput(id: String): InputStream
+    abstract fun openOutput(id: String): OutputStream
+
+    /** The file itself, which the app may still not be allowed to read. Null if it isn't in the storage of the phone. */
+    abstract fun fileOf(id: String): File?
 
     /** @return its id, or null if it could not be created. */
     protected abstract fun createFolder(parentId: String, name: String): String?
@@ -32,14 +43,21 @@ abstract class SafTree internal constructor(rootHint: String) {
     /** @return its new id, as it depends on the name. */
     abstract fun rename(id: String, name: String): String
     abstract fun move(id: String, fromFolderId: String, toFolderId: String): String
-    protected abstract fun deleteFolder(id: String)
+    abstract fun deleteFolder(id: String)
+
+    /** For good, and with all that a folder has inside. */
+    abstract fun deleteForever(id: String): Boolean
 
     /** Null if it doesn't exist. Shared storage ignores case. */
-    fun findFolder(path: String): String? = segmentsOf(path).fold(rootId as String?) { parent, name ->
+    fun findFolder(path: String): String? = findFolder(rootId, segmentsOf(path))
+
+    fun findFolder(parentId: String, segments: List<String>): String? = segments.fold(parentId as String?) { parent, name ->
         parent?.let { id -> list(id).find { it.isDirectory && it.name.equals(name, ignoreCase = true) }?.id }
     }
 
-    fun findOrCreateFolder(path: String): String = segmentsOf(path).fold(rootId) { parent, name ->
+    fun findOrCreateFolder(path: String): String = findOrCreateFolder(rootId, segmentsOf(path))
+
+    fun findOrCreateFolder(parentId: String, segments: List<String>): String = segments.fold(parentId) { parent, name ->
         val existing = list(parent).find { it.name.equals(name, ignoreCase = true) }
         when {
             existing == null -> createFolder(parent, name) ?: throw IOException("Could not create $name")
@@ -104,8 +122,22 @@ private class DocumentTree(private val resolver: ContentResolver, folder: SafFol
         resolver.query(uriOf(id), arrayOf(Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() }
     }.getOrNull() == true
 
-    override fun createFile(folderId: String, name: String): Uri? =
-        DocumentsContract.createDocument(resolver, uriOf(folderId), "application/octet-stream", name)
+    override fun createFileId(folderId: String, name: String): String? =
+        DocumentsContract.createDocument(resolver, uriOf(folderId), "application/octet-stream", name)?.let(DocumentsContract::getDocumentId)
+
+    override fun openInput(id: String): InputStream = resolver.openInputStream(uriOf(id)) ?: throw IOException("Could not read the file")
+
+    override fun openOutput(id: String): OutputStream =
+        resolver.openOutputStream(uriOf(id), "wt") ?: throw IOException("Could not write the file")
+
+    override fun fileOf(id: String): File? {
+        if (treeUri.authority != EXTERNAL_STORAGE) return null
+        val volume = id.substringBefore(':')
+        val storage = if (volume == "primary") Environment.getExternalStorageDirectory() else File("/storage", volume)
+        return File(storage, id.substringAfter(':', ""))
+    }
+
+    override fun deleteForever(id: String): Boolean = DocumentsContract.deleteDocument(resolver, uriOf(id))
 
     override fun createFolder(parentId: String, name: String): String? =
         DocumentsContract.createDocument(resolver, uriOf(parentId), Document.MIME_TYPE_DIR, name)?.let(DocumentsContract::getDocumentId)
@@ -151,8 +183,15 @@ internal class FileTree(root: File, rootHint: String) : SafTree(rootHint) {
 
     override fun lookUp(folderId: String, name: String): Uri? = File(folderId, name).takeIf { it.isFile }?.let { uriOf(it.path) }
 
-    override fun createFile(folderId: String, name: String): Uri? =
-        File(folderId, name).takeIf { it.createNewFile() }?.let { uriOf(it.path) }
+    override fun createFileId(folderId: String, name: String): String? = File(folderId, name).takeIf { it.createNewFile() }?.path
+
+    override fun openInput(id: String): InputStream = File(id).inputStream()
+
+    override fun openOutput(id: String): OutputStream = File(id).outputStream()
+
+    override fun fileOf(id: String): File = File(id)
+
+    override fun deleteForever(id: String): Boolean = File(id).deleteRecursively()
 
     override fun createFolder(parentId: String, name: String): String? = File(parentId, name).takeIf { it.mkdir() }?.path
 

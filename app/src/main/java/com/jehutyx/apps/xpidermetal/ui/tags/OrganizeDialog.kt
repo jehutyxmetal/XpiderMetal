@@ -144,7 +144,7 @@ private fun Options(state: OrganizeState, organizer: FileOrganizer) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PatternField(pattern: String, onChange: (String) -> Unit) {
+internal fun PatternField(pattern: String, onChange: (String) -> Unit) {
     var field by remember { mutableStateOf(TextFieldValue(pattern, TextRange(pattern.length))) }
     fun set(value: TextFieldValue) {
         field = value

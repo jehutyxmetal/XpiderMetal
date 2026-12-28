@@ -51,6 +51,7 @@ import com.jehutyx.apps.xpidermetal.data.tasks.BackgroundTasks
 import com.jehutyx.apps.xpidermetal.data.tasks.TaskNotifications
 import com.jehutyx.apps.xpidermetal.data.upload.SongUploadManager
 import com.jehutyx.apps.xpidermetal.data.upload.SongUploadService
+import com.jehutyx.apps.xpidermetal.player.GamePlayer
 import com.jehutyx.apps.xpidermetal.player.PlayerController
 import com.jehutyx.apps.xpidermetal.ui.navigation.XpiderNavGraph
 import com.jehutyx.apps.xpidermetal.ui.pip.PipController
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: AppSettingsRepository
     @Inject lateinit var libraryRepository: LibraryRepository
     @Inject lateinit var playerController: PlayerController
+    @Inject lateinit var gamePlayer: GamePlayer
     @Inject lateinit var jellyfinCatalog: JellyfinCatalogRepository
     @Inject lateinit var songUploads: SongUploadManager
     @Inject lateinit var songDownloads: SongDownloadManager
@@ -117,7 +119,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) showWhatWasTouched(intent)
 
         hasAudioPermissionState = hasAudioPermission()
-        pip.start(settingsRepository, playerController)
+        pip.start(settingsRepository, playerController, gamePlayer)
 
         lifecycleScope.launch {
             settingsRepository.themeConfig.map { it.language.tag }.distinctUntilChanged().collect { tag ->

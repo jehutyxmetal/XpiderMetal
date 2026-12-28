@@ -1,6 +1,5 @@
 package com.jehutyx.apps.xpidermetal.ui.info
 
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -8,10 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
-import android.net.Uri
 import android.text.TextPaint
 import android.text.TextUtils
-import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -20,11 +17,10 @@ import coil.request.ImageRequest
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
+import com.jehutyx.apps.xpidermetal.ui.components.PictureShare
 import com.jehutyx.apps.xpidermetal.ui.components.appLogoCover
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
 
 /**
  * What a song and its album are, for other apps. Never the file of the song. The picture carries the
@@ -35,24 +31,12 @@ object TrackShare {
     private const val HEIGHT = 1330
     private const val MARGIN = 80
     private const val COVER = WIDTH - 2 * MARGIN
-    private const val KEEP_MS = 24 * 60 * 60 * 1000L
 
     suspend fun chooser(context: Context, track: Track): Intent = withContext(Dispatchers.IO) {
-        val send = Intent(Intent.ACTION_SEND)
-            .putExtra(Intent.EXTRA_SUBJECT, "${track.title} · ${track.artist}")
-            .putExtra(Intent.EXTRA_TEXT, text(context, track))
-        try {
-            val picture = save(context, track, draw(context, track))
-            send.setType("image/png")
-                .putExtra(Intent.EXTRA_STREAM, picture)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // Also gives the preview of the system the right to read it
-            send.clipData = ClipData.newRawUri(null, picture)
-        } catch (_: IOException) {
-            // Without free space the text is still worth sending
-            send.setType("text/plain")
-        }
-        Intent.createChooser(send, context.getString(R.string.share_song))
+        PictureShare.chooser(
+            context, context.getString(R.string.share_song), subject = "${track.title} · ${track.artist}", text = text(context, track),
+            name = "song${track.id}", picture = draw(context, track)
+        )
     }
 
     private fun text(context: Context, track: Track): String = listOfNotNull(
@@ -69,16 +53,6 @@ object TrackShare {
         track.genre.ifBlank { null },
         DurationFormatter.formatMs(track.durationMs)
     ).joinToString(" · ")
-
-    private fun save(context: Context, track: Track, picture: Bitmap): Uri {
-        val folder = File(context.cacheDir, "shared")
-        folder.mkdirs()
-        // Another app may still be reading the last ones
-        folder.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > KEEP_MS }?.forEach { it.delete() }
-        val file = File(folder, "song${track.id}.png")
-        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        return FileProvider.getUriForFile(context, "${context.packageName}.share", file)
-    }
 
     private suspend fun coverOf(context: Context, track: Track): Bitmap {
         val request = ImageRequest.Builder(context).data(track.albumArtUri).allowHardware(false).size(COVER).build()

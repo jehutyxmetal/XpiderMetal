@@ -19,8 +19,8 @@ android {
         applicationId = "com.jehutyx.apps.xpidermetal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 106
-        versionName = "1.0.16"
+        versionCode = 144
+        versionName = "1.0.54"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -42,6 +42,7 @@ android {
             "JAUDIOTAGGER" to libs.versions.jaudiotagger,
             "ONNXRUNTIME" to libs.versions.onnxruntime,
             "JSCH" to libs.versions.jsch,
+            "LIBARCHIVE" to libs.versions.libarchive,
             "BOUNCYCASTLE" to libs.versions.bouncycastle,
             "YOUTUBEDL" to libs.versions.youtubedlAndroid
         ).forEach { (name, version) ->
@@ -181,6 +182,8 @@ dependencies {
     implementation(libs.bouncycastle)
     // yt-dlp with its Python. GPL 3.0
     implementation(libs.youtubedl.android)
+    // Reads ZIP, RAR and 7z without the code of unRAR, whose license doesn't go with the GPL
+    implementation(libs.libarchive)
     // On the phone, without sending the text anywhere
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.language.id)

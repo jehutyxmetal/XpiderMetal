@@ -1,0 +1,359 @@
+package com.jehutyx.apps.xpidermetal.ui.settings
+
+import android.content.ActivityNotFoundException
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.core.model.CoverMotion
+import com.jehutyx.apps.xpidermetal.core.model.Look
+import com.jehutyx.apps.xpidermetal.core.model.LookFile
+import com.jehutyx.apps.xpidermetal.core.model.OwnBuild
+import com.jehutyx.apps.xpidermetal.core.model.PresetBuild
+import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.ui.lyrics.family
+import com.jehutyx.apps.xpidermetal.ui.lyrics.label
+import com.jehutyx.apps.xpidermetal.ui.player.label
+import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
+import com.jehutyx.apps.xpidermetal.ui.theme.MetalFixedDarkScheme
+import com.jehutyx.apps.xpidermetal.ui.theme.NothingDarkScheme
+import java.util.UUID
+import kotlinx.coroutines.launch
+
+@get:StringRes
+internal val PresetBuild.label: Int
+    get() = when (this) {
+        PresetBuild.XPIDER -> R.string.build_xpider
+        PresetBuild.BLACK_FROST -> R.string.build_black_frost
+        PresetBuild.DOOM_RITUAL -> R.string.build_doom_ritual
+        PresetBuild.TOXIC_THRASH -> R.string.build_toxic_thrash
+        PresetBuild.BLOOD_STORM -> R.string.build_blood_storm
+        PresetBuild.DEMO_TAPE -> R.string.build_demo_tape
+        PresetBuild.NEON_NIGHT -> R.string.build_neon_night
+        PresetBuild.PARCHMENT -> R.string.build_parchment
+    }
+
+/** Null if it is none of them. */
+@Composable
+internal fun nameOf(look: Look, own: List<OwnBuild>): String? =
+    own.find { it.look.normalized() == look }?.name ?: PresetBuild.entries.find { it.look.normalized() == look }?.let { stringResource(it.label) }
+
+/** The looks of the app, those that come with it and those of the user. */
+@Composable
+internal fun BuildsSettings(viewModel: SettingsViewModel) {
+    val look by viewModel.look.collectAsStateWithLifecycle()
+    val own by viewModel.ownBuilds.collectAsStateWithLifecycle()
+    var edited by remember { mutableStateOf<OwnBuild?>(null) }
+    var deleted by remember { mutableStateOf<OwnBuild?>(null) }
+    val files = rememberBuildFiles(viewModel)
+    val now = look ?: return
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Text(stringResource(R.string.builds_desc), style = MaterialTheme.typography.bodyMedium, color = quiet)
+    Button(
+        onClick = { edited = OwnBuild(UUID.randomUUID().toString(), name = "", look = now) },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.build_create).uppercase(), modifier = Modifier.padding(start = 8.dp))
+    }
+    OutlinedButton(onClick = files.load, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.build_load).uppercase(), modifier = Modifier.padding(start = 8.dp))
+    }
+    Text(stringResource(R.string.build_files_desc), style = MaterialTheme.typography.bodySmall, color = quiet)
+    if (own.isNotEmpty()) {
+        Text(stringResource(R.string.builds_own).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
+        own.forEach { build ->
+            BuildCard(build.name, build.look, isSelected = build.look.normalized() == now, onSelect = { viewModel.applyLook(build.look) }) {
+                IconButton(onClick = { edited = build }) {
+                    Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.build_edit, build.name))
+                }
+                BuildMenu(build.name, build.look, files, onDelete = { deleted = build })
+            }
+        }
+    }
+    Text(stringResource(R.string.builds_preset).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
+    PresetBuild.entries.forEach { build ->
+        val name = stringResource(build.label)
+        BuildCard(name, build.look, build.look.normalized() == now, onSelect = { viewModel.applyLook(build.look) }) {
+            BuildMenu(name, build.look, files)
+        }
+    }
+
+    edited?.let { build ->
+        // The same one while it is open, even if the song changes
+        val cover = remember { viewModel.currentCover ?: SAMPLE_COVER }
+        BuildEditor(
+            build = build,
+            cover = cover,
+            onSave = {
+                edited = null
+                viewModel.saveBuild(it)
+            },
+            onDismiss = { edited = null }
+        )
+    }
+    deleted?.let { build ->
+        AlertDialog(
+            onDismissRequest = { deleted = null },
+            title = { Text(stringResource(R.string.build_delete, build.name)) },
+            text = { Text(stringResource(R.string.build_delete_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleted = null
+                        viewModel.deleteBuild(build)
+                    }
+                ) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton({ deleted = null }) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+}
+
+private class BuildFiles(val load: () -> Unit, val download: (String, Look) -> Unit, val share: (String, Look) -> Unit)
+
+@Composable
+private fun rememberBuildFiles(viewModel: SettingsViewModel): BuildFiles {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Android can close the app while the place is chosen
+    var written by rememberSaveable { mutableStateOf("") }
+    fun tell(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    val creator = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null && written.isNotEmpty()) scope.launch {
+            tell(context.getString(if (LookFiles.save(context, uri, written)) R.string.build_saved else R.string.build_not_saved))
+        }
+    }
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val read = uris.mapNotNull { LookFiles.read(context, it) }
+            val added = if (read.isEmpty()) 0 else viewModel.addBuilds(read, context.getString(R.string.build_unnamed))
+            val resources = context.resources
+            val invalid = uris.size - read.size
+            val repeated = read.size - added
+            tell(
+                listOfNotNull(
+                    if (added > 0) resources.getQuantityString(R.plurals.build_loaded, added, added) else null,
+                    if (repeated > 0) resources.getQuantityString(R.plurals.build_repeated, repeated, repeated) else null,
+                    if (invalid > 0) resources.getQuantityString(R.plurals.build_invalid, invalid, invalid) else null
+                ).joinToString("\n")
+            )
+        }
+    }
+    fun launch(action: () -> Unit) = try {
+        action()
+    } catch (_: ActivityNotFoundException) {
+        tell(context.getString(R.string.lyrics_file_no_picker))
+    }
+    return BuildFiles(
+        // Some apps don't know the type of the .json that they keep, and any other would hide them
+        load = { launch { opener.launch(arrayOf("*/*")) } },
+        download = { name, look ->
+            written = LookFile.write(name, look)
+            launch { creator.launch(LookFile.fileName(name)) }
+        },
+        share = { name, look ->
+            scope.launch {
+                val chooser = LookFiles.chooser(context, name, LookFile.write(name, look))
+                if (chooser == null) tell(context.getString(R.string.build_not_saved)) else context.startActivity(chooser)
+            }
+        }
+    )
+}
+
+@Composable
+private fun BuildMenu(name: String, look: Look, files: BuildFiles, onDelete: (() -> Unit)? = null) {
+    var isOpen by remember { mutableStateOf(false) }
+    @Composable
+    fun Option(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit) = DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        onClick = {
+            isOpen = false
+            onClick()
+        }
+    )
+    Box {
+        IconButton(onClick = { isOpen = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.build_options, name)) }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            Option(Icons.Outlined.Download, R.string.build_download) { files.download(name, look) }
+            Option(Icons.Outlined.Share, R.string.build_share) { files.share(name, look) }
+            if (onDelete != null) Option(Icons.Outlined.Delete, R.string.delete, onDelete)
+        }
+    }
+}
+
+@Composable
+private fun BuildCard(name: String, look: Look, isSelected: Boolean, onSelect: () -> Unit, actions: @Composable () -> Unit = {}) {
+    val shape = RoundedCornerShape(LocalXpiderTokens.current.radiusCard)
+    val line = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .border(if (isSelected) 2.dp else 1.dp, line, shape)
+            .selectable(isSelected, role = Role.RadioButton, onClick = onSelect)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Swatch(look)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium.copy(fontFamily = look.lyricsFont.family), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                summaryOf(look),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isSelected) Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        actions()
+    }
+}
+
+@Composable
+private fun summaryOf(look: Look): String = listOfNotNull(
+    look.palette?.takeIf { look.theme == ThemeMode.CUSTOM }?.name ?: stringResource(look.theme.label),
+    stringResource(look.frame.label),
+    look.effect?.let { stringResource(it.label) },
+    look.motion.takeIf { it != CoverMotion.NONE }?.let { stringResource(it.label) },
+    look.visualizer.takeIf { look.hasVisualizer }?.let { stringResource(it.label) },
+    stringResource(look.progress.label),
+    stringResource(look.lyricsFont.label)
+).joinToString(" · ")
+
+/** The colors of its theme. Those that follow the cover or the wallpaper show the ones of now. */
+@Composable
+private fun Swatch(look: Look) {
+    val scheme = when (look.theme) {
+        ThemeMode.NOTHING -> NothingDarkScheme
+        ThemeMode.METAL_DARK -> MetalFixedDarkScheme
+        else -> MaterialTheme.colorScheme
+    }
+    val palette = look.palette?.takeIf { look.theme == ThemeMode.CUSTOM }
+    val colors = when {
+        palette != null -> listOf(palette.backgroundArgb, palette.primaryArgb, palette.secondaryArgb).map { Color(it) }
+        look.theme == ThemeMode.NOTHING -> listOf(scheme.background, scheme.primary, NothingRed)
+        else -> listOf(scheme.background, scheme.primary, scheme.tertiary)
+    }
+    Box(
+        modifier = Modifier.size(48.dp).background(colors[0], CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(14.dp).background(colors[1], CircleShape))
+            Box(Modifier.size(14.dp).background(colors[2], CircleShape))
+        }
+    }
+}
+
+/** Everything that a build has. Nothing changes in the app until it is saved. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BuildEditor(build: OwnBuild, cover: String, onSave: (OwnBuild) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(build.name) }
+    var look by remember { mutableStateOf(build.look) }
+    var isPreviewed by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxHeight().imePadding().navigationBarsPadding()) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(LookFile.MAX_NAME) },
+                        label = { Text(stringResource(R.string.build_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                lookOptions(look, cover) { look = it }
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ isPreviewed = true }, Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.build_preview).uppercase(), modifier = Modifier.padding(start = 8.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onDismiss, Modifier.weight(1f)) { Text(stringResource(R.string.cancel).uppercase()) }
+                    Button(
+                        onClick = { onSave(build.copy(name = name.trim(), look = look.normalized())) },
+                        enabled = name.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text(stringResource(R.string.save).uppercase()) }
+                }
+            }
+        }
+    }
+    if (isPreviewed) LookPreview(look.normalized(), cover, name.trim()) { isPreviewed = false }
+}
+
+/** The other themes put their own color in its place. */
+private val NothingRed = Color(0xFFD71921)

@@ -24,9 +24,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VisSongEntity::class,
         VisCommentEntity::class,
         SongSkipEntity::class,
-        YouTubeDownloadEntity::class
+        YouTubeDownloadEntity::class,
+        GameRecordEntity::class,
+        PuzzleRecordEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -42,6 +44,7 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun visDao(): VisDao
     abstract fun songSkipDao(): SongSkipDao
     abstract fun youTubeDownloadDao(): YouTubeDownloadDao
+    abstract fun gameRecordDao(): GameRecordDao
 
     companion object {
         /** Every schema change needs a migration here: there is no destructive fallback on purpose. */
@@ -177,6 +180,20 @@ abstract class XpiderDatabase : RoomDatabase() {
                     db.execSQL(
                         "CREATE TABLE IF NOT EXISTS vis_comments (trackId INTEGER NOT NULL, text TEXT NOT NULL, " +
                             "updatedAtMs INTEGER NOT NULL, PRIMARY KEY(trackId))"
+                    )
+                }
+            },
+            object : Migration(12, 13) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS game_records (trackId INTEGER NOT NULL, level TEXT NOT NULL, " +
+                            "score INTEGER NOT NULL, accuracy REAL NOT NULL, bestCombo INTEGER NOT NULL, " +
+                            "playedAtMs INTEGER NOT NULL, PRIMARY KEY(trackId, level))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS puzzle_records (albumId INTEGER NOT NULL, size INTEGER NOT NULL, " +
+                            "album TEXT NOT NULL, artist TEXT NOT NULL, timeMs INTEGER NOT NULL, moves INTEGER NOT NULL, " +
+                            "playedAtMs INTEGER NOT NULL, PRIMARY KEY(albumId, size))"
                     )
                 }
             }

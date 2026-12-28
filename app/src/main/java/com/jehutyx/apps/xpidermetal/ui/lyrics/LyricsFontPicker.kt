@@ -9,10 +9,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Piano
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Speaker
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -21,6 +36,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -29,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
+import com.jehutyx.apps.xpidermetal.core.model.LyricsIcon
+import com.jehutyx.apps.xpidermetal.core.model.LyricsIcons
+import com.jehutyx.apps.xpidermetal.ui.player.NamedStylePicker
 import com.jehutyx.apps.xpidermetal.ui.theme.Doto
 import com.jehutyx.apps.xpidermetal.ui.theme.SpaceGrotesk
 import com.jehutyx.apps.xpidermetal.ui.theme.SpaceMono
@@ -105,19 +127,92 @@ internal fun LyricsFontPicker(selected: LyricsFont, sample: String, onSelect: (L
     }
 }
 
+/** Null for none. */
+@Composable
+internal fun LyricsIcon.painter(): Painter? = when (this) {
+    LyricsIcon.NONE -> null
+    LyricsIcon.SINGER -> painterResource(R.drawable.ic_singer)
+    LyricsIcon.MIC -> rememberVectorPainter(Icons.Outlined.Mic)
+    LyricsIcon.VOICE -> rememberVectorPainter(Icons.Outlined.RecordVoiceOver)
+    LyricsIcon.SKULL -> painterResource(R.drawable.ic_skull)
+    LyricsIcon.NOTE -> rememberVectorPainter(Icons.Outlined.MusicNote)
+    LyricsIcon.EQUALIZER -> rememberVectorPainter(Icons.Outlined.GraphicEq)
+    LyricsIcon.HEADPHONES -> rememberVectorPainter(Icons.Outlined.Headphones)
+    LyricsIcon.VINYL -> rememberVectorPainter(Icons.Outlined.Album)
+    LyricsIcon.SPEAKER -> rememberVectorPainter(Icons.Outlined.Speaker)
+    LyricsIcon.PIANO -> rememberVectorPainter(Icons.Outlined.Piano)
+    LyricsIcon.GUITAR -> painterResource(R.drawable.ic_guitar)
+    LyricsIcon.BOLT -> rememberVectorPainter(Icons.Outlined.Bolt)
+    LyricsIcon.FIRE -> rememberVectorPainter(Icons.Outlined.LocalFireDepartment)
+    LyricsIcon.STAR -> rememberVectorPainter(Icons.Outlined.Star)
+    LyricsIcon.MOON -> rememberVectorPainter(Icons.Outlined.NightsStay)
+}
+
+@get:StringRes
+private val LyricsIcon.label: Int
+    get() = when (this) {
+        LyricsIcon.NONE -> R.string.build_none
+        LyricsIcon.SINGER -> R.string.lyrics_icon_singer
+        LyricsIcon.MIC -> R.string.lyrics_icon_mic
+        LyricsIcon.VOICE -> R.string.lyrics_icon_voice
+        LyricsIcon.SKULL -> R.string.lyrics_icon_skull
+        LyricsIcon.NOTE -> R.string.lyrics_icon_note
+        LyricsIcon.EQUALIZER -> R.string.lyrics_icon_equalizer
+        LyricsIcon.HEADPHONES -> R.string.lyrics_icon_headphones
+        LyricsIcon.VINYL -> R.string.lyrics_icon_vinyl
+        LyricsIcon.SPEAKER -> R.string.lyrics_icon_speaker
+        LyricsIcon.PIANO -> R.string.lyrics_icon_piano
+        LyricsIcon.GUITAR -> R.string.lyrics_icon_guitar
+        LyricsIcon.BOLT -> R.string.lyrics_icon_bolt
+        LyricsIcon.FIRE -> R.string.lyrics_icon_fire
+        LyricsIcon.STAR -> R.string.lyrics_icon_star
+        LyricsIcon.MOON -> R.string.lyrics_icon_moon
+    }
+
+/** The icon of each moment of a song. */
+@Composable
+internal fun LyricsIconsPicker(icons: LyricsIcons, onChange: (LyricsIcons) -> Unit) {
+    val visible = LyricsIcon.entries - LyricsIcon.NONE
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        IconRow(R.string.lyrics_icon_when_voice, LyricsIcon.entries, icons.voice) { onChange(icons.copy(voice = it)) }
+        IconRow(R.string.lyrics_icon_when_music, visible, icons.music) { onChange(icons.copy(music = it)) }
+        IconRow(R.string.lyrics_icon_when_solo, visible, icons.solo) { onChange(icons.copy(solo = it)) }
+    }
+}
+
+@Composable
+private fun IconRow(@StringRes title: Int, all: List<LyricsIcon>, selected: LyricsIcon, onSelect: (LyricsIcon) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        NamedStylePicker(all, selected, { stringResource(it.label) }, onSelect) { icon ->
+            // On black in every theme
+            icon.painter()?.let { Icon(it, contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(34.dp)) }
+        }
+    }
+}
+
+@Composable
+internal fun LyricsStylePicker(font: LyricsFont, icons: LyricsIcons, sample: String, onFont: (LyricsFont) -> Unit, onIcons: (LyricsIcons) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LyricsIconsPicker(icons, onIcons)
+        Text(stringResource(R.string.lyrics_font), style = MaterialTheme.typography.titleMedium)
+        LyricsFontPicker(font, sample, onFont)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LyricsFontSheet(selected: LyricsFont, sample: String, onSelect: (LyricsFont) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(stringResource(R.string.lyrics_font), style = MaterialTheme.typography.titleLarge)
-            LyricsFontPicker(selected, sample, onSelect)
+internal fun LyricsStyleSheet(
+    font: LyricsFont, icons: LyricsIcons, sample: String, onFont: (LyricsFont) -> Unit, onIcons: (LyricsIcons) -> Unit, onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp)) {
+            Text(stringResource(R.string.lyrics_style), style = MaterialTheme.typography.titleLarge)
+            // It stays in sight while the options move
+            LyricsSample(font, icons, sample)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                LyricsStylePicker(font, icons, sample, onFont, onIcons)
+            }
         }
     }
 }

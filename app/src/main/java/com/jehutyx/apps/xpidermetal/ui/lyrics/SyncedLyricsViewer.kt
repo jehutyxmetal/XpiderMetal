@@ -1,15 +1,14 @@
 package com.jehutyx.apps.xpidermetal.ui.lyrics
 
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,35 +18,38 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,12 +57,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.LrcLine
 import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
+import com.jehutyx.apps.xpidermetal.core.model.LyricsIcons
 import com.jehutyx.apps.xpidermetal.core.model.LyricsSourceType
 import com.jehutyx.apps.xpidermetal.core.model.ParsedLyrics
 import com.jehutyx.apps.xpidermetal.core.model.Track
@@ -116,6 +121,7 @@ fun SyncedLyricsViewer(
     /** For reading them from farther away, when they have the whole screen. */
     isLarge: Boolean = false,
     font: LyricsFont = LyricsFont.GROTESK,
+    icons: LyricsIcons = LyricsIcons(),
     modifier: Modifier = Modifier,
     /** Always in sight above the lyrics, which move under it. */
     header: @Composable ColumnScope.() -> Unit = {}
@@ -128,11 +134,11 @@ fun SyncedLyricsViewer(
         Column {
             header()
             Box(modifier = Modifier.weight(1f)) {
-                LyricsContent(
+                CompositionLocalProvider(LocalLyricsIcons provides icons) { LyricsContent(
                     track, parsedLyrics, serverLyrics, onRetry, isDownloading, onDownload, positionMs, exactPositionMs, onSeekTo,
                     onOpenSearch, onOpenEditor, onLoadFile, isTimingShown, onCloseTiming, onSaveTiming, canUpload, translation, translatedTitle,
                     isLarge, font
-                )
+                ) }
             }
         }
     }
@@ -445,13 +451,59 @@ private fun InstrumentalLine(
 
 @Composable
 private fun CueIcon(cue: LyricsCue, tint: Color, size: Dp) {
+    val icons = LocalLyricsIcons.current
     val (icon, description) = when (cue) {
-        LyricsCue.VOICE -> painterResource(R.drawable.ic_singer) to R.string.cue_voice
-        LyricsCue.MUSIC -> rememberVectorPainter(Icons.Outlined.MusicNote) to R.string.cue_music
-        LyricsCue.GUITAR_SOLO -> painterResource(R.drawable.ic_guitar) to R.string.cue_guitar_solo
+        LyricsCue.VOICE -> icons.voice to R.string.cue_voice
+        LyricsCue.MUSIC -> icons.music to R.string.cue_music
+        LyricsCue.GUITAR_SOLO -> icons.solo to R.string.cue_guitar_solo
     }
-    Icon(icon, contentDescription = stringResource(description), tint = tint, modifier = Modifier.size(size))
+    val painter = icon.painter() ?: return
+    Icon(painter, contentDescription = stringResource(description), tint = tint, modifier = Modifier.size(size))
 }
+
+private val LocalLyricsIcons = staticCompositionLocalOf { LyricsIcons() }
+
+/** Lyrics that are not heard, which go from a line that is sung to the music and to a solo, as they would be seen in a song. */
+@Composable
+internal fun LyricsSample(font: LyricsFont, icons: LyricsIcons, text: String, modifier: Modifier = Modifier) {
+    var current by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(SAMPLE_MS)
+            current = (current + 1) % LyricsCue.entries.size
+        }
+    }
+    val position = remember { mutableLongStateOf(0L) }
+    CompositionLocalProvider(LocalLyricsIcons provides icons) {
+        ProvideTextStyle(TextStyle(fontFamily = font.family)) {
+            // As tall as with the biggest line, so that what is under it stays still
+            Column(modifier.fillMaxWidth().height(172.dp).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+                LyricsCue.entries.forEachIndexed { index, cue ->
+                    KaraokeLineItem(
+                        line = LrcLine(
+                            timestampMs = -1L,
+                            text = when (cue) {
+                                LyricsCue.VOICE -> text
+                                LyricsCue.MUSIC -> LyricsCues.MUSIC_TEXT
+                                LyricsCue.GUITAR_SOLO -> "[${stringResource(R.string.cue_guitar_solo)}]"
+                            }
+                        ),
+                        isSynced = true,
+                        isCurrent = index == current,
+                        isPast = index < current,
+                        cue = cue,
+                        position = position,
+                        scale = 1f,
+                        translation = null,
+                        onClick = {}
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val SAMPLE_MS = 1_800L
 
 /** Leaves the item in the middle of the list, as far as its ends allow. */
 private suspend fun LazyListState.animateScrollToCenter(index: Int) {

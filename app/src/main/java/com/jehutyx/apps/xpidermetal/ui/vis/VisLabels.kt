@@ -3,6 +3,7 @@ package com.jehutyx.apps.xpidermetal.ui.vis
 import androidx.annotation.StringRes
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.util.Mood
+import com.jehutyx.apps.xpidermetal.core.util.PlayTrait
 import com.jehutyx.apps.xpidermetal.core.util.VisTheme
 import com.jehutyx.apps.xpidermetal.core.util.VisTrait
 
@@ -40,6 +41,27 @@ internal val VisTrait.label: Int
         VisTrait.CURIOSITY -> R.string.vis_trait_curiosity
         VisTrait.LOYALTY -> R.string.vis_trait_loyalty
         VisTrait.NOSTALGIA -> R.string.vis_trait_nostalgia
+    }
+
+@get:StringRes
+internal val PlayTrait.label: Int
+    get() = when (this) {
+        PlayTrait.PRECISION -> R.string.vis_play_precision
+        PlayTrait.FOCUS -> R.string.vis_play_focus
+        PlayTrait.DARING -> R.string.vis_play_daring
+        PlayTrait.STRATEGY -> R.string.vis_play_strategy
+        PlayTrait.AUTONOMY -> R.string.vis_play_autonomy
+    }
+
+/** What is said of whoever stands out for it. */
+@get:StringRes
+internal val PlayTrait.description: Int
+    get() = when (this) {
+        PlayTrait.PRECISION -> R.string.vis_play_precision_desc
+        PlayTrait.FOCUS -> R.string.vis_play_focus_desc
+        PlayTrait.DARING -> R.string.vis_play_daring_desc
+        PlayTrait.STRATEGY -> R.string.vis_play_strategy_desc
+        PlayTrait.AUTONOMY -> R.string.vis_play_autonomy_desc
     }
 
 @get:StringRes

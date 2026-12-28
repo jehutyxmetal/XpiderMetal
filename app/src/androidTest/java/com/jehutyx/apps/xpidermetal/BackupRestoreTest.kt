@@ -9,6 +9,7 @@ import com.jehutyx.apps.xpidermetal.data.db.SongSkipEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisCommentEntity
 import com.jehutyx.apps.xpidermetal.data.db.VisSongEntity
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,11 +17,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.jehutyx.apps.xpidermetal.data.backup.BackupFile
 import com.jehutyx.apps.xpidermetal.data.backup.BackupParts
 import com.jehutyx.apps.xpidermetal.data.backup.BackupRepository
+import com.jehutyx.apps.xpidermetal.data.db.GameRecordEntity
 import com.jehutyx.apps.xpidermetal.data.db.HistoryEntity
+import com.jehutyx.apps.xpidermetal.data.db.PuzzleRecordEntity
 import com.jehutyx.apps.xpidermetal.data.db.SleepSessionEntity
 import com.jehutyx.apps.xpidermetal.data.db.SleepSongEntity
 import com.jehutyx.apps.xpidermetal.data.db.TrackEntity
 import com.jehutyx.apps.xpidermetal.data.db.XpiderDatabase
+import com.jehutyx.apps.xpidermetal.core.model.OwnBuild
+import com.jehutyx.apps.xpidermetal.core.model.PresetBuild
+import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.data.prefs.Secret
 import com.jehutyx.apps.xpidermetal.data.prefs.SecretStore
 import com.jehutyx.apps.xpidermetal.data.prefs.settingsDataStore
@@ -129,6 +135,76 @@ class BackupRestoreTest {
         assertEquals(RestoreResult(missingSongs = 1), repository.restore(backup, parts))
         assertEquals(setOf(71L, -9L), new.trackDao().observeFavorites().first().mapTo(HashSet()) { it.id })
         assertEquals(listOf(74L, 71L, 73L, -9L), target.getTracksInPlaylistOnce(all.single { it.name == "road" }.id).map { it.id })
+    }
+
+    @Test
+    fun theBestOfTheGamesGoesWithTheSettings() = runBlocking {
+        val before = context.settingsDataStore.data.first()
+        val autoSolves = intPreferencesKey("puzzle_auto_solves")
+        old.trackDao().upsertTracks(listOf(track(1, "One"), track(2, "Gone")))
+        old.gameRecordDao().saveGame(GameRecordEntity(1, "HARD", 900, 0.5f, 20, 10))
+        old.gameRecordDao().saveGame(GameRecordEntity(2, "EASY", 100, 0.5f, 5, 11))
+        old.gameRecordDao().savePuzzle(PuzzleRecordEntity(1, 3, "B", "A", 60_000, 80, 12))
+
+        val secrets = SecretStore(context)
+        val without = BackupRepository(context, old, secrets).create(BackupParts(settings = false, history = true), PASSWORD)
+        assertNull(without.open(PASSWORD)!!.games)
+        val parts = BackupParts(settings = true, history = false, lists = false)
+        context.settingsDataStore.edit { it[autoSolves] = 7 }
+        val backup = BackupFile.decode(BackupRepository(context, old, secrets).create(parts, PASSWORD).encode())!!.open(PASSWORD)!!
+
+        // The song and the album have other ids here, and there are already some records
+        new.trackDao().upsertTracks(listOf(track(70, "One").copy(folderPath = "Card", albumId = 80)))
+        new.gameRecordDao().saveGame(GameRecordEntity(70, "HARD", 400, 0.8f, 9, 20))
+        new.gameRecordDao().savePuzzle(PuzzleRecordEntity(80, 3, "B", "A", 90_000, 50, 5))
+        try {
+            val target = BackupRepository(context, new, secrets)
+            for ((here, after) in listOf(2 to 7, 9 to 9)) {
+                context.settingsDataStore.edit { it[autoSolves] = here }
+                assertEquals(1, target.restore(backup, parts).missingSongs)
+                assertEquals(after, context.settingsDataStore.data.first()[autoSolves])
+            }
+            assertEquals(listOf(GameRecordEntity(70, "HARD", 900, 0.8f, 20, 20)), new.gameRecordDao().observeGames().first())
+            assertEquals(listOf(PuzzleRecordEntity(80, 3, "B", "A", 60_000, 50, 12)), new.gameRecordDao().observePuzzles().first())
+        } finally {
+            context.settingsDataStore.edit {
+                it.clear()
+                it += before
+            }
+        }
+    }
+
+    @Test
+    fun theBuildsComeBackWithoutLosingThoseOfHere() = runBlocking {
+        val before = context.settingsDataStore.data.first()
+        val secrets = SecretStore(context)
+        val settings = AppSettingsRepository(context, secrets)
+        val repository = BackupRepository(context, new, secrets)
+        val parts = BackupParts(settings = true, history = false, lists = false)
+        val saved = OwnBuild("1", "Saved", PresetBuild.DEMO_TAPE.look)
+        val here = OwnBuild("2", "Here", PresetBuild.NEON_NIGHT.look)
+        try {
+            context.settingsDataStore.edit { it.clear() }
+            assertEquals(PresetBuild.XPIDER.look, settings.look.first())
+            settings.saveBuild(saved)
+            settings.setLook(saved.look)
+            val backup = repository.create(parts, PASSWORD).open(PASSWORD)!!
+
+            settings.deleteBuild(saved.id)
+            settings.saveBuild(here)
+            for (preset in PresetBuild.entries) {
+                settings.setLook(preset.look)
+                assertEquals(preset.look.normalized(), settings.look.first())
+            }
+            repeat(2) { repository.restore(backup, parts) }
+            assertEquals(listOf(here, saved), settings.ownBuilds.first())
+            assertEquals(saved.look.normalized(), settings.look.first())
+        } finally {
+            context.settingsDataStore.edit {
+                it.clear()
+                it += before
+            }
+        }
     }
 
     @Test

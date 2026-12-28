@@ -1,8 +1,19 @@
 package com.jehutyx.apps.xpidermetal.ui.vis
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Button
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +36,7 @@ import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.outlined.TheaterComedy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Track
+import com.jehutyx.apps.xpidermetal.core.util.VisPlay
 import com.jehutyx.apps.xpidermetal.core.util.VisProfile
 import com.jehutyx.apps.xpidermetal.core.util.VisTrait
 import com.jehutyx.apps.xpidermetal.ui.components.SongLabel
@@ -67,6 +80,15 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
     var showPicker by remember { mutableStateOf(false) }
     var commented by remember { mutableStateOf<Track?>(null) }
     val tokens = LocalXpiderTokens.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // The bar and the section below send the same one. Null until it is drawn, or if there is nothing to tell
+    val picture by produceState<Bitmap?>(null, current) { value = current?.takeIf { it.canShare }?.let { VisShare.draw(context, it) } }
+    val share: () -> Unit = {
+        val state = current
+        val ready = picture
+        if (state != null && ready != null) scope.launch { context.startActivity(VisShare.chooser(context, state, ready)) }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -77,6 +99,11 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
                 }
             },
             actions = {
+                if (current?.canShare == true) {
+                    IconButton(onClick = share, enabled = picture != null) {
+                        Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.vis_share_title))
+                    }
+                }
                 IconButton(onClick = { showPicker = true }) {
                     Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.vis_add))
                 }
@@ -104,6 +131,7 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
             item {
                 Column(modifier = Modifier.padding(tokens.spaceMd), verticalArrangement = Arrangement.spacedBy(tokens.spaceMd)) {
                     val profile = state.profile
+                    if (state.canShare) FunNote()
                     if (profile != null) {
                         Profile(profile)
                     } else {
@@ -119,6 +147,15 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedButton(onClick = { showPicker = true }) { Text(stringResource(R.string.vis_add).uppercase()) }
+                    }
+                    state.play?.let { Play(it) }
+                    if (state.canShare) {
+                        Text(
+                            stringResource(R.string.vis_disclaimer),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Share(picture, onShare = share)
                     }
                 }
             }
@@ -207,7 +244,7 @@ private fun Profile(profile: VisProfile) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.vis_traits).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
-        VisTrait.entries.forEach { TraitBar(it, profile.traits[it] ?: 0f) }
+        VisTrait.entries.forEach { TraitBar(stringResource(it.label), profile.traits[it] ?: 0f, it.ordinal) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)) {
         Text(stringResource(R.string.vis_notes).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
@@ -219,11 +256,76 @@ private fun Profile(profile: VisProfile) {
             color = quiet
         )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceXs)) {
-        if (profile.certainty < 1f) {
-            Text(stringResource(R.string.vis_certainty, profile.songs), style = MaterialTheme.typography.bodyMedium)
+    if (profile.certainty < 1f) {
+        Text(stringResource(R.string.vis_certainty, profile.songs), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Before anything else, so that nobody takes the profile seriously. */
+@Composable
+private fun FunNote() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, VisGold, RoundedCornerShape(LocalXpiderTokens.current.radiusCard))
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(Icons.Outlined.TheaterComedy, contentDescription = null, tint = VisGold)
+        Text(stringResource(R.string.vis_fun_note), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Whether there is a profile to tell about. */
+private val VisUiState.canShare: Boolean get() = profile != null || play != null
+
+/** Shows what is going to be sent, as it is going to be sent. */
+@Composable
+private fun Share(picture: Bitmap?, onShare: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(R.string.vis_share_title).uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(stringResource(R.string.vis_share_desc), style = MaterialTheme.typography.bodyMedium)
+        picture?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = stringResource(R.string.vis_share_preview),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(0.6f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+            )
         }
-        Text(stringResource(R.string.vis_disclaimer), style = MaterialTheme.typography.bodySmall, color = quiet)
+        Button(
+            onClick = onShare,
+            enabled = picture != null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.share_action).uppercase(), modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** What the games add to the profile. */
+@Composable
+private fun Play(play: VisPlay) {
+    val tokens = LocalXpiderTokens.current
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.vis_play).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
+        play.traits.forEach { (trait, value) -> TraitBar(stringResource(trait.label), value, trait.ordinal) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)) {
+        play.strongest?.let { Text(stringResource(it.description), style = MaterialTheme.typography.bodyLarge) }
+        if (play.autoSolves > 0) {
+            Text(pluralStringResource(R.plurals.vis_play_helped, play.autoSolves, play.autoSolves), style = MaterialTheme.typography.bodyLarge)
+        }
     }
 }
 
@@ -247,15 +349,15 @@ private fun notesOf(profile: VisProfile): List<String> {
 }
 
 @Composable
-private fun TraitBar(trait: VisTrait, value: Float) {
+private fun TraitBar(name: String, value: Float, order: Int) {
     // It fills up when the screen is opened
     var target by remember { mutableStateOf(0f) }
     LaunchedEffect(value) { target = value }
-    val shown by animateFloatAsState(target, tween(durationMillis = 900, delayMillis = trait.ordinal * 80), label = "trait")
+    val shown by animateFloatAsState(target, tween(durationMillis = 900, delayMillis = order * 80), label = "trait")
     val percent = (value * 100).roundToInt()
     Column(modifier = Modifier.semantics(mergeDescendants = true) {}) {
         Row {
-            Text(stringResource(trait.label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text("$percent%", style = MaterialTheme.typography.labelMedium)
         }
         Row(modifier = Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {

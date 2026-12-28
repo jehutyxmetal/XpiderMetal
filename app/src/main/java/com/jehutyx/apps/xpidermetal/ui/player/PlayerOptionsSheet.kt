@@ -9,7 +9,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +23,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -55,7 +57,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -224,10 +225,10 @@ private fun PercentSlider(label: Int, value: Float, range: ClosedFloatingPointRa
 }
 
 /** Always the same moment of a song, enough to tell the styles apart. */
-private val sampleLevels = FloatArray(16) { (0.85f - it * 0.035f) * (0.55f + 0.45f * sin(it * 1.7f)) }
+internal val sampleLevels = FloatArray(16) { (0.85f - it * 0.035f) * (0.55f + 0.45f * sin(it * 1.7f)) }
 
 @Composable
-private fun VisualizerPicker(settings: VisualizerSettings, onSelect: (VisualizerStyle) -> Unit) {
+internal fun VisualizerPicker(settings: VisualizerSettings, onSelect: (VisualizerStyle) -> Unit) {
     val signal = LocalXpiderTokens.current.signal
     StylePicker(VisualizerStyle.entries, settings.style, VisualizerStyle::label, onSelect) { style ->
         Canvas(Modifier.fillMaxSize()) {
@@ -263,14 +264,21 @@ private fun <T> StylePicker(
     label: (T) -> Int,
     onSelect: (T) -> Unit,
     preview: @Composable BoxScope.(T) -> Unit
+) = NamedStylePicker(options, selected, { stringResource(label(it)) }, onSelect, preview)
+
+/** The same for those whose name is not a text of the app. Nothing is chosen if [selected] is not one of them. */
+@Composable
+internal fun <T> NamedStylePicker(
+    options: List<T>,
+    selected: T?,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+    preview: @Composable BoxScope.(T) -> Unit
 ) {
-    // Begins with the chosen one in view
-    val start = with(LocalDensity.current) { (88.dp * (options.indexOf(selected) - 1)).roundToPx() }
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState(start.coerceAtLeast(0))),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        options.forEach { option ->
+    // Begins with the chosen one in view, and only draws those that are
+    val state = rememberLazyListState((options.indexOf(selected) - 1).coerceAtLeast(0))
+    LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(options) { option ->
             val isSelected = option == selected
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -291,7 +299,7 @@ private fun <T> StylePicker(
                         )
                 ) { preview(option) }
                 Text(
-                    text = stringResource(label(option)).uppercase(),
+                    text = label(option).uppercase(),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant

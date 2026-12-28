@@ -63,14 +63,22 @@ class AudioFileWriter @Inject constructor(
     suspend fun edit(track: Track, change: (File) -> Unit, isRight: (File) -> Boolean) = exclusively {
         val document = safFolderManager.resolveTrackDirectory(track)?.find(track.fileName)
             ?: throw AudioEditException(strings.get(R.string.save_error_audio_not_found, track.fileName))
+        change(document, track.fileName, track.contentUri, change, isRight)
+    }
+
+    /** One that doesn't have to be in the library. */
+    suspend fun edit(document: Uri, fileName: String, change: (File) -> Unit, isRight: (File) -> Boolean) =
+        exclusively { change(document, fileName, document.toString(), change, isRight) }
+
+    private suspend fun change(document: Uri, fileName: String, playedAs: String, change: (File) -> Unit, isRight: (File) -> Boolean) {
         val workDir = File(context.cacheDir, "tag_work").apply { mkdirs() }
-        val copy = File.createTempFile("edit", "." + track.fileName.substringAfterLast('.', "tmp"), workDir)
+        val copy = File.createTempFile("edit", "." + fileName.substringAfterLast('.', "tmp"), workDir)
         try {
             context.contentResolver.openInputStream(document)?.use { input ->
                 copy.outputStream().use { input.copyTo(it) }
             } ?: throw AudioEditException(strings.get(R.string.save_error_read_audio))
             if (copy.length() == 0L) throw AudioEditException(strings.get(R.string.save_error_empty_copy))
-            playingSongs.whileRewriting(track.contentUri, copy) {
+            playingSongs.whileRewriting(playedAs, copy) {
                 change(copy)
                 if (!isRight(copy)) throw AudioEditException(strings.get(R.string.save_error_verify))
                 replacer.replace(document.toString(), copy)

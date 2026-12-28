@@ -33,7 +33,7 @@ import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
 import com.jehutyx.apps.xpidermetal.ui.components.ModePicker
 import com.jehutyx.apps.xpidermetal.ui.components.OptionRow
 
-private const val REPOSITORY = "https://github.com/jehutyxmetal/XpiderMetal"
+internal const val REPOSITORY = "https://github.com/jehutyxmetal/XpiderMetal"
 private const val LATEST_RELEASE = "$REPOSITORY/releases/latest"
 
 @Composable
