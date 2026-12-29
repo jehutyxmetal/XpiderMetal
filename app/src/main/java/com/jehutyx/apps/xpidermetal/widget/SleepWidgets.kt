@@ -27,8 +27,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Draws the widget of the sleep timer. While it is off, it shows and changes the same options as the app. While it runs,
- * the night moves by itself: it is an animated drawable, which needs nothing from the app.
+ * Draws the widgets of the sleep timer. While it is off, it shows and changes the same options as the app. While it runs,
+ * the night moves by itself: it is an animated drawable, which needs nothing from the app. The small one only starts and stops it.
  */
 @Singleton
 class SleepWidgets @Inject constructor(
@@ -66,6 +66,7 @@ class SleepWidgets @Inject constructor(
 
     @Synchronized
     private fun draw(state: SleepTimerState, settings: SleepSettings) {
+        drawSmall(state, settings)
         val ids = manager?.getAppWidgetIds(ComponentName(context, SleepWidget::class.java)) ?: return
         if (ids.isEmpty()) return
         val views = RemoteViews(context.packageName, R.layout.widget_sleep)
@@ -76,6 +77,25 @@ class SleepWidgets @Inject constructor(
         if (isTurning) views.setDisplayedChild(R.id.sleep_pages, if (state.isActive) 1 else 0)
         isNightShown = state.isActive
         if (isTurning) manager.updateAppWidget(ids, views) else manager.partiallyUpdateAppWidget(ids, views)
+    }
+
+    private fun drawSmall(state: SleepTimerState, settings: SleepSettings) {
+        val ids = manager?.getAppWidgetIds(ComponentName(context, SmallSleepWidget::class.java)) ?: return
+        if (ids.isEmpty()) return
+        val byTime = state.isActive && state.remainingMs > 0L
+        val views = RemoteViews(context.packageName, R.layout.widget_sleep_small)
+        views.setViewVisibility(R.id.sleep_small_clock, if (byTime) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.sleep_small_amount, if (byTime) View.GONE else View.VISIBLE)
+        views.setChronometer(R.id.sleep_small_clock, SystemClock.elapsedRealtime() + state.remainingMs, null, byTime)
+        views.setTextViewText(R.id.sleep_small_amount, if (state.isActive) strings.plural(R.plurals.songs, state.remainingTracks.coerceAtLeast(1)) else amountOf(settings))
+        views.setTextViewText(R.id.sleep_small_start, strings.get(R.string.sleep_start))
+        views.setTextViewText(R.id.sleep_small_stop, strings.get(R.string.sleep_notice_stop))
+        views.setViewVisibility(R.id.sleep_small_start, if (state.isActive) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.sleep_small_stop, if (state.isActive) View.VISIBLE else View.GONE)
+        views.setOnClickPendingIntent(R.id.sleep_small_start, WidgetCommand.SLEEP.intent(context))
+        views.setOnClickPendingIntent(R.id.sleep_small_stop, toTimer(SleepNotification.ACTION_STOP))
+        views.setOnClickPendingIntent(R.id.sleep_small, openSleep())
+        manager.updateAppWidget(ids, views)
     }
 
     private fun drawOptions(views: RemoteViews, settings: SleepSettings) {
@@ -134,15 +154,14 @@ class SleepWidgets @Inject constructor(
         views.setContentDescription(R.id.sleep_scene, strings.get(R.string.widget_sleep_scene))
         views.setOnClickPendingIntent(R.id.sleep_stop, toTimer(SleepNotification.ACTION_STOP))
         views.setOnClickPendingIntent(R.id.sleep_restart, toTimer(SleepNotification.ACTION_RESTART))
-        views.setOnClickPendingIntent(
-            R.id.sleep_night,
-            PendingIntent.getActivity(
-                context, 22,
-                Intent(context, MainActivity::class.java).setAction(SleepNotification.ACTION_SHOW).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
-        )
+        views.setOnClickPendingIntent(R.id.sleep_night, openSleep())
     }
+
+    private fun openSleep(): PendingIntent = PendingIntent.getActivity(
+        context, 22,
+        Intent(context, MainActivity::class.java).setAction(SleepNotification.ACTION_SHOW).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
     private fun toTimer(action: String): PendingIntent = PendingIntent.getBroadcast(
         context, 23, Intent(context, SleepNotificationReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE
@@ -174,4 +193,12 @@ class SleepWidget : AppWidgetProvider() {
             context, 24, Intent(context, SleepWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE
         )
     }
+}
+
+/** Only starts and stops the sleep mode, with the options of the app. */
+@AndroidEntryPoint
+class SmallSleepWidget : AppWidgetProvider() {
+    @Inject lateinit var widgets: SleepWidgets
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = finishing { widgets.redraw() }
 }

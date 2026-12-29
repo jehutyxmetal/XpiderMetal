@@ -48,6 +48,11 @@ import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.ReplayGainMode
 import com.jehutyx.apps.xpidermetal.core.model.ScraperSiteConfig
 import com.jehutyx.apps.xpidermetal.core.model.ShuffleMethod
+import com.jehutyx.apps.xpidermetal.core.game.GameInstrument
+import com.jehutyx.apps.xpidermetal.core.game.GameOptions
+import com.jehutyx.apps.xpidermetal.core.game.TapArea
+import com.jehutyx.apps.xpidermetal.core.game.TapShape
+import com.jehutyx.apps.xpidermetal.core.game.TapSize
 import com.jehutyx.apps.xpidermetal.core.model.SleepSettings
 import com.jehutyx.apps.xpidermetal.core.model.StreamQuality
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
@@ -129,6 +134,12 @@ class AppSettingsRepository @Inject constructor(
         val PUZZLE_NUMBERS = booleanPreferencesKey("puzzle_numbers")
         val GAME_DELAY = intPreferencesKey("game_delay_ms")
         val GAME_DELAY_BLUETOOTH = intPreferencesKey("game_delay_bluetooth_ms")
+        val GAME_INSTRUMENT = stringPreferencesKey("game_instrument")
+        val GAME_TAP_SHAPE = stringPreferencesKey("game_tap_shape")
+        val GAME_TAP_SIZE = stringPreferencesKey("game_tap_size")
+        val GAME_TAP_AREA = stringPreferencesKey("game_tap_area")
+        val GAME_BREAKS_NOTES = booleanPreferencesKey("game_breaks_notes")
+        val GAME_RECENT = stringPreferencesKey("game_recent_songs")
         val TAG_SUGGESTIONS = booleanPreferencesKey("tag_suggestions")
         val TAG_ADVANCED = booleanPreferencesKey("tag_editor_advanced")
 
@@ -487,6 +498,36 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setGameDelayMs(isBluetooth: Boolean, delayMs: Int) {
         context.settingsDataStore.edit { it[if (isBluetooth) Keys.GAME_DELAY_BLUETOOTH else Keys.GAME_DELAY] = delayMs }
+    }
+
+    val gameOptions: Flow<GameOptions> = context.settingsDataStore.data.map { prefs ->
+        val usual = GameOptions()
+        GameOptions(
+            instrument = GameInstrument.entries.find { it.name == prefs[Keys.GAME_INSTRUMENT] } ?: usual.instrument,
+            shape = TapShape.entries.find { it.name == prefs[Keys.GAME_TAP_SHAPE] } ?: usual.shape,
+            size = TapSize.entries.find { it.name == prefs[Keys.GAME_TAP_SIZE] } ?: usual.size,
+            area = TapArea.entries.find { it.name == prefs[Keys.GAME_TAP_AREA] } ?: usual.area,
+            breaksNotes = prefs[Keys.GAME_BREAKS_NOTES] ?: usual.breaksNotes
+        )
+    }.distinctUntilChanged()
+
+    /** The ids of the last songs that were played in the game, the last one first. Also those that were left before their end. */
+    val gameRecent: Flow<List<Long>> = context.settingsDataStore.data.map { it.gameRecent() }.distinctUntilChanged()
+
+    suspend fun addGameRecent(trackId: Long) {
+        context.settingsDataStore.edit { it[Keys.GAME_RECENT] = (listOf(trackId) + it.gameRecent()).distinct().take(MAX_GAME_RECENT).joinToString(",") }
+    }
+
+    private fun Preferences.gameRecent(): List<Long> = this[Keys.GAME_RECENT]?.split(',')?.mapNotNull(String::toLongOrNull).orEmpty()
+
+    suspend fun setGameOptions(options: GameOptions) {
+        context.settingsDataStore.edit {
+            it[Keys.GAME_INSTRUMENT] = options.instrument.name
+            it[Keys.GAME_TAP_SHAPE] = options.shape.name
+            it[Keys.GAME_TAP_SIZE] = options.size.name
+            it[Keys.GAME_TAP_AREA] = options.area.name
+            it[Keys.GAME_BREAKS_NOTES] = options.breaksNotes
+        }
     }
 
     /** The puzzle that was left before its end. */
@@ -1047,3 +1088,6 @@ class AppSettingsRepository @Inject constructor(
         context.settingsDataStore.edit { it[Keys.FILE_ACCESS_ASKED] = true }
     }
 }
+
+/** More than are shown, since some may not be in the phone any more. */
+private const val MAX_GAME_RECENT = 20

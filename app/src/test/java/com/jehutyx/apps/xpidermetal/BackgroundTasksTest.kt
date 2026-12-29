@@ -170,4 +170,24 @@ class BackgroundTasksTest {
         assertFalse(offers(TaskKind.LYRICS))
         assertFalse(offers(TaskKind.LYRICS_UPLOAD))
     }
+
+    @Test
+    fun `lyrics that do not exist are not told`() {
+        val failed = BackgroundTask(id = "1", kind = TaskKind.LYRICS, title = "", status = TaskStatus.FAILED)
+        assertTrue(failed.isTold)
+        assertFalse(failed.copy(isQuiet = true).isTold)
+        assertFalse(failed.copy(isAutomatic = true).isTold)
+        assertFalse(failed.copy(kind = TaskKind.MOOD).isTold)
+        assertFalse(failed.copy(status = TaskStatus.DONE).isTold)
+    }
+
+    @Test
+    fun `a quiet failure stays in the list and can be tried again`() = runTest {
+        val queue = queue()
+        val quiet = queue.await(queue.start(TaskKind.LYRICS, "Song") { throw TaskFailure("Not found", isQuiet = true) })!!
+        assertEquals(TaskStatus.FAILED, quiet.status)
+        assertTrue(quiet.isQuiet && quiet.retry != null)
+        val loud = queue.await(queue.start(TaskKind.LYRICS, "Song") { throw TaskFailure("No permission") })!!
+        assertTrue(loud.isTold)
+    }
 }

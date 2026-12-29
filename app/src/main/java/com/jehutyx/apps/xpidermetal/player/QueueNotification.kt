@@ -31,8 +31,8 @@ import androidx.media3.session.R as Media3R
 @OptIn(UnstableApi::class)
 internal class QueueNotification(
     private val service: Service,
-    private val isVis: () -> Boolean,
-    private val visIntent: () -> Intent,
+    private val isFavorite: () -> Boolean,
+    private val favoriteIntent: () -> Intent,
     private val closeIntent: () -> Intent
 ) {
     private var cover: ListenableFuture<Bitmap>? = null
@@ -86,8 +86,8 @@ internal class QueueNotification(
             .addAction(Media3R.drawable.media3_icon_play, service.getString(R.string.play), press(KeyEvent.KEYCODE_MEDIA_PLAY))
             .addAction(Media3R.drawable.media3_icon_next, service.getString(R.string.next), press(KeyEvent.KEYCODE_MEDIA_NEXT))
             .addAction(
-                if (isVis()) R.drawable.ic_dots_vis else R.drawable.ic_dots_vis_border,
-                service.getString(if (isVis()) R.string.vis_unmark else R.string.vis_mark), start(visIntent())
+                if (isFavorite()) R.drawable.ic_dots_favorite else R.drawable.ic_dots_favorite_border,
+                service.getString(if (isFavorite()) R.string.favorite_remove else R.string.favorite), start(favoriteIntent())
             )
             .addAction(R.drawable.ic_dots_close, service.getString(R.string.close_player), start(closeIntent()))
             .setStyle(MediaStyleNotificationHelper.MediaStyle(session).setShowActionsInCompactView(0, 1, 2))

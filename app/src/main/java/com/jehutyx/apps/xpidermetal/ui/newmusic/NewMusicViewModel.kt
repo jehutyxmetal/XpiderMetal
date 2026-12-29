@@ -12,14 +12,17 @@ import com.jehutyx.apps.xpidermetal.core.util.AppStrings
 import com.jehutyx.apps.xpidermetal.core.util.FileMovePlanner
 import com.jehutyx.apps.xpidermetal.core.util.FileNamePattern
 import com.jehutyx.apps.xpidermetal.core.util.FileNameTags
+import com.jehutyx.apps.xpidermetal.core.util.FolderPattern
 import com.jehutyx.apps.xpidermetal.core.util.MissingInfo
 import com.jehutyx.apps.xpidermetal.core.util.MoveLayout
 import com.jehutyx.apps.xpidermetal.core.util.MovePlan
 import com.jehutyx.apps.xpidermetal.core.util.MoveProblem
+import com.jehutyx.apps.xpidermetal.core.util.NameToken
 import com.jehutyx.apps.xpidermetal.core.util.NewFile
 import com.jehutyx.apps.xpidermetal.core.util.NewFileKind
 import com.jehutyx.apps.xpidermetal.core.util.NewFolder
 import com.jehutyx.apps.xpidermetal.core.util.NewMusic
+import com.jehutyx.apps.xpidermetal.core.util.SongMatch
 import com.jehutyx.apps.xpidermetal.core.util.TakenChoice
 import com.jehutyx.apps.xpidermetal.core.util.UploadPaths
 import com.jehutyx.apps.xpidermetal.data.newmusic.ChangeResult
@@ -35,10 +38,12 @@ import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
 import com.jehutyx.apps.xpidermetal.data.tags.CoverImage
 import com.jehutyx.apps.xpidermetal.data.tags.CoverImages
+import com.jehutyx.apps.xpidermetal.data.tags.CoverResult
 import com.jehutyx.apps.xpidermetal.data.tags.CoverSource
 import com.jehutyx.apps.xpidermetal.data.tags.InfoSearch
 import com.jehutyx.apps.xpidermetal.data.tags.MissingInfoRepository
 import com.jehutyx.apps.xpidermetal.data.tags.SongField
+import com.jehutyx.apps.xpidermetal.data.tags.SongInfoSource
 import com.jehutyx.apps.xpidermetal.data.tags.SongTagRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -118,9 +123,29 @@ data class NewMusicUiState(
 
     fun isWithSong(file: NewFile) = file.kind == NewFileKind.LYRICS && (file.parentId to file.baseName.lowercase()) in songKeys
 
+    /** The images next to these songs, or in a folder inside of theirs, such as the one of the scans. The ones that look like a front go first. */
+    fun imagesOf(songs: List<NewFile>): List<NewFile> {
+        val folders = songs.mapTo(HashSet()) { it.folder }
+        return content.files.filter { file ->
+            // Next to the folders of the artists there can be the images of anything
+            file.kind == NewFileKind.IMAGE && folders.any { if (it.isEmpty()) file.folder.isEmpty() else NewMusic.isIn(file.folder, it) }
+        }.sortedByDescending { file -> FRONT_NAMES.any { it in file.baseName.lowercase() } }
+    }
+
+    /** What the songs of a folder have in common, for its name. Null until all of them are read. */
+    fun commonIn(folder: NewFolder): Map<NameToken, String>? {
+        val songs = content.songs.filter { NewMusic.isIn(it.folder, folder.path) }
+        val read = songs.map { it to (infos[it.id] ?: return null) }
+        return FolderPattern.common(read.map { (song, info) -> info.asTrack(song) }, read.map { it.second.text(SongField.ALBUM_ARTIST) })
+    }
+
     fun hasLyrics(song: NewFile) = content.files.any { it.isLyricsOf(song) }
 
     fun inside(folder: NewFolder): List<NewFile> = content.files.filter { NewMusic.isIn(it.folder, folder.path) && !isWithSong(it) }
+
+    private companion object {
+        val FRONT_NAMES = listOf("cover", "folder", "front", "portada")
+    }
 }
 
 @HiltViewModel
@@ -130,6 +155,7 @@ class NewMusicViewModel @Inject constructor(
     private val tags: NewMusicTags,
     private val missingInfo: MissingInfoRepository,
     private val coverSource: CoverSource,
+    private val infoSource: SongInfoSource,
     private val tagRepository: SongTagRepository,
     private val settingsRepository: AppSettingsRepository,
     libraryRepository: LibraryRepository,
@@ -229,6 +255,12 @@ class NewMusicViewModel @Inject constructor(
         covers.get(file.id)?.let { return it }
         val tree = opened?.tree ?: return null
         return coverReads.withPermit { tags.cover(tree, file, COVER_SIDE) }?.also { covers.put(file.id, it) }
+    }
+
+    /** One of the images of the folder, ready to go in the songs. Null if it can't be read. */
+    suspend fun imageOf(file: NewFile): CoverImage? {
+        val tree = opened?.tree ?: return null
+        return attempt { tags.image(tree, file) }
     }
 
     // The folder
@@ -335,7 +367,12 @@ class NewMusicViewModel @Inject constructor(
         change(listOf(file), R.plurals.new_music_renamed) { rename(it, UploadPaths.cleanName(name.trim()) + extension) }
     }
 
-    fun rename(folder: NewFolder, name: String) = change(listOf(folder), R.plurals.new_music_renamed) { rename(it, UploadPaths.cleanName(name.trim())) }
+    /** [pattern] can also be a name as it is. */
+    fun rename(folder: NewFolder, pattern: String, values: Map<NameToken, String>) {
+        val folders = FolderPattern.folders(pattern, values)
+        if (folders.isEmpty()) return
+        change(listOf(folder), R.plurals.new_music_renamed) { relocate(it, FolderPattern.target(it.parent, folders)) }
+    }
 
     /** What [pattern] gives for the chosen songs. */
     fun namesFor(pattern: String): List<NameChange> {
@@ -427,6 +464,17 @@ class NewMusicViewModel @Inject constructor(
             finish(result, R.plurals.missing_saved)
         }
     }
+
+    /** Null if none of the sites answered. */
+    suspend fun searchCovers(artist: String, album: String): List<CoverResult>? = coverSource.search(artist, album)
+
+    suspend fun downloadCover(url: String, smallUrl: String?): CoverImage? = download(url, smallUrl)
+
+    /** Null if none of the sites answered. */
+    suspend fun searchSongs(artist: String, title: String, durationMs: Long): List<SongMatch>? = infoSource.search(artist, title, (durationMs / 1000).toInt())
+
+    /** With all that the site knows of it. */
+    suspend fun details(match: SongMatch): SongMatch = infoSource.details(match)
 
     // What the internet knows
 

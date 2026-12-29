@@ -1,5 +1,10 @@
 package com.jehutyx.apps.xpidermetal.ui.settings
 
+import com.jehutyx.apps.xpidermetal.widget.GameShortcut
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.AddToHomeScreen
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -260,6 +265,28 @@ private fun GamesContent(onOpenGame: () -> Unit, onOpenPuzzle: () -> Unit, onOpe
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    GameShortcuts()
+}
+
+/** Puts the games in the home screen of Android. */
+@Composable
+private fun GameShortcuts() {
+    val context = LocalContext.current
+    val canPin = remember { GameShortcut.canPin(context) }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(stringResource(R.string.shortcuts_title).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
+    Text(stringResource(if (canPin) R.string.shortcuts_desc else R.string.shortcuts_unsupported), style = MaterialTheme.typography.bodyMedium, color = quiet)
+    if (canPin) Column {
+        GameShortcut.entries.forEach { shortcut ->
+            OptionRow(
+                Icons.Outlined.AddToHomeScreen, stringResource(R.string.shortcuts_add, stringResource(shortcut.label)),
+                onClick = {
+                    if (!shortcut.pin(context)) Toast.makeText(context, context.getString(R.string.shortcuts_unsupported), Toast.LENGTH_LONG).show()
+                },
+                contentPadding = PaddingValues(0.dp)
+            )
+        }
+    }
 }
 
 @Composable

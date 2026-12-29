@@ -60,14 +60,19 @@ import com.jehutyx.apps.xpidermetal.core.model.Album
 import com.jehutyx.apps.xpidermetal.core.model.Artist
 import com.jehutyx.apps.xpidermetal.ui.components.JellyfinAlbumIcon
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
+import com.jehutyx.apps.xpidermetal.core.model.ShuffleMethod
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
-/** Plays all of the section, in order or shuffled, maybe in another way with [onChooseShuffle]. [trailing] is at the other end of the row. */
+/**
+ * Plays all of the section, in order or shuffled, maybe in another way with [onChooseShuffle]. The button says which way
+ * is the one of now if there is a [shuffleMethod]. [trailing] is at the other end of the row.
+ */
 @Composable
 internal fun SectionActions(
     isEnabled: Boolean,
     onPlay: (isShuffled: Boolean) -> Unit,
     onChooseShuffle: (() -> Unit)? = null,
+    shuffleMethod: ShuffleMethod? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
@@ -77,7 +82,7 @@ internal fun SectionActions(
         verticalAlignment = Alignment.CenterVertically
     ) {
         PlayButton(Icons.Outlined.PlayArrow, R.string.play, isEnabled) { onPlay(false) }
-        PlayButton(Icons.Outlined.Shuffle, R.string.shuffle, isEnabled) { onPlay(true) }
+        PlayButton(shuffleMethod?.icon ?: Icons.Outlined.Shuffle, R.string.shuffle, isEnabled, shuffleMethod?.label) { onPlay(true) }
         if (onChooseShuffle != null) {
             IconButton(onClick = onChooseShuffle, enabled = isEnabled) {
                 Icon(Icons.Outlined.ArrowDropDown, contentDescription = stringResource(R.string.shuffle_methods))
@@ -89,11 +94,22 @@ internal fun SectionActions(
 }
 
 @Composable
-private fun PlayButton(icon: ImageVector, label: Int, isEnabled: Boolean, onClick: () -> Unit) {
+private fun PlayButton(icon: ImageVector, label: Int, isEnabled: Boolean, detail: Int? = null, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = isEnabled) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(label).uppercase(), style = MaterialTheme.typography.labelMedium)
+        Column {
+            Text(stringResource(label).uppercase(), style = MaterialTheme.typography.labelMedium)
+            if (detail != null) {
+                Text(
+                    text = stringResource(detail),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

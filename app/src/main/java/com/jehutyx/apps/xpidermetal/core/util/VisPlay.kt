@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.core.util
 
+import com.jehutyx.apps.xpidermetal.core.game.GameInstrument
 import com.jehutyx.apps.xpidermetal.core.game.GameLevel
 import com.jehutyx.apps.xpidermetal.data.db.GameRecordEntity
 import com.jehutyx.apps.xpidermetal.data.db.PuzzleRecordEntity
@@ -41,7 +42,7 @@ data class VisPlay(val traits: Map<PlayTrait, Float>, val songs: Int, val puzzle
         /** Null before anything is played. */
         fun of(songs: List<GameRecordEntity>, puzzles: List<PuzzleRecordEntity>, autoSolves: Int): VisPlay? {
             if (songs.isEmpty() && puzzles.isEmpty() && autoSolves == 0) return null
-            val levels = songs.mapNotNull { row -> GameLevel.entries.find { it.name == row.level }?.ordinal } + puzzles.map { it.size - 3 }
+            val levels = songs.mapNotNull { row -> GameInstrument.ofRecord(row.level)?.first?.ordinal } + puzzles.map { it.size - 3 }
             val hardest = GameLevel.entries.lastIndex.toFloat()
             val traits = buildMap {
                 if (songs.isNotEmpty()) {

@@ -292,7 +292,7 @@ data class SafFolderEntity(
 @Entity(tableName = "game_records", primaryKeys = ["trackId", "level"])
 data class GameRecordEntity(
     val trackId: Long,
-    /** The name of its GameLevel. */
+    /** The name of its GameLevel, and of its GameInstrument if it is not the whole song. */
     val level: String,
     val score: Long,
     /** From 0 to 1. */

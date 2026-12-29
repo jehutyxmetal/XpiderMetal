@@ -37,6 +37,8 @@ data class BackgroundTask(
     val progress: Float? = null,
     /** The user didn't ask for it: it makes no noise. */
     val isAutomatic: Boolean = false,
+    /** It failed only because there was nothing to find. */
+    val isQuiet: Boolean = false,
     val cancel: (() -> Unit)? = null,
     val retry: (() -> Unit)? = null,
     /** Shows more about it. */
@@ -48,6 +50,14 @@ data class BackgroundTask(
      */
     val isRetriedFromNotification: Boolean
         get() = retry != null && kind != TaskKind.LYRICS && kind != TaskKind.LYRICS_UPLOAD
+
+    /** Whether a notification says that it failed. */
+    val isTold: Boolean
+        get() = status == TaskStatus.FAILED &&
+            // It tells it by itself, and opens its screen
+            kind != TaskKind.MOOD &&
+            // It is tried again the next time, and without a connection it would fail each time that the app opens
+            !isAutomatic && !isQuiet
 
     val isActive: Boolean get() = status == TaskStatus.WAITING || status == TaskStatus.RUNNING
 }

@@ -61,6 +61,38 @@ class NewMusicFilesTest {
         assertEquals(setOf(File(source, "Album/1.mp3"), File(source, "Album/2.mp3")), files.changes.map { it.old }.toSet())
     }
 
+    private fun folder(path: String) = files.read().folders.single { it.path == path }
+
+    @Test
+    fun `a folder goes inside of new ones with all that it has`() {
+        files.relocate(folder("Album"), "Artist/2027 Album")
+        assertEquals(setOf("Artist/2027 Album/1.mp3", "Artist/2027 Album/1.lrc", "Artist/2027 Album/2.mp3", "Artist/2027 Album/cover.jpg"), all(source).keys)
+        assertEquals(setOf(File(source, "Artist/2027 Album/1.mp3"), File(source, "Artist/2027 Album/2.mp3")), files.changes.map { it.new }.toSet())
+        assertEquals(setOf(File(source, "Album/1.mp3"), File(source, "Album/2.mp3")), files.changes.map { it.old }.toSet())
+        assertEquals(setOf("Artist", "Artist/2027 Album"), files.read().folders.map { it.path }.toSet())
+    }
+
+    @Test
+    fun `a folder goes inside of one with its own name`() {
+        files.relocate(folder("Album"), "Album/Disc")
+        assertEquals("one", all(source)["Album/Disc/1.mp3"])
+        assertEquals(4, all(source).size)
+    }
+
+    @Test
+    fun `a folder never goes into one that exists, and stays as it was`() {
+        write(source, "Artist/Other/3.mp3", "three")
+        val before = all(source)
+        assertThrows(NameTakenException::class.java) { files.relocate(folder("Album"), "artist/other") }
+        // One of the folders above is a file
+        write(source, "File", "file")
+        assertThrows(IOException::class.java) { files.relocate(folder("Album"), "File/Name") }
+        assertEquals(before + ("File" to "file"), all(source))
+        assertTrue(files.changes.isEmpty())
+        files.relocate(folder("Album"), "ALBUM")
+        assertEquals(listOf("ALBUM", "Artist", "Artist/Other"), files.read().folders.map { it.path })
+    }
+
     @Test
     fun `what is thrown away goes back to where it was`() {
         val before = all(source)

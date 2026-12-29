@@ -101,14 +101,40 @@ import kotlin.math.sin
 /** For when nothing plays. */
 internal const val SAMPLE_COVER = "android.resource://${BuildConfig.APPLICATION_ID}/drawable/about_logo"
 
-/** All that a look has, each option as it would be seen. */
-internal fun LazyListScope.lookOptions(look: Look, cover: String, onChange: (Look) -> Unit) {
+/** The parts of a look, in the order in which it is made. */
+internal enum class LookPart(@StringRes val title: Int, @StringRes val hint: Int) {
+    BASE(R.string.build_part_base, R.string.build_part_base_hint),
+    COLORS(R.string.build_part_colors, R.string.build_part_colors_hint),
+    COVER(R.string.build_part_cover, R.string.build_part_cover_hint),
+    MUSIC(R.string.build_part_music, R.string.build_part_music_hint),
+    LYRICS(R.string.build_part_lyrics, R.string.build_part_lyrics_hint)
+}
+
+/**
+ * What a look has, each option as it would be seen.
+ *
+ * @param only one of its parts. Null for all of them
+ * @param first the look that it was before choosing anything, to be able to go back to it
+ */
+internal fun LazyListScope.lookOptions(look: Look, cover: String, only: LookPart? = null, first: Look? = null, onChange: (Look) -> Unit) {
     val now = look.normalized()
-    item {
-        Samples(R.string.build_from, PresetBuild.entries, PresetBuild.entries.find { it.look.normalized() == now }, { stringResource(it.label) }, { onChange(it.look) }) {
-            LookMiniature(it.look.normalized(), cover)
-        }
+    if (only == null || only == LookPart.BASE) baseOptions(now, cover, first?.normalized(), onChange)
+    if (only == null || only == LookPart.COLORS) colorOptions(look, cover, onChange)
+    if (only == null || only == LookPart.COVER) coverOptions(look, cover, onChange)
+    if (only == null || only == LookPart.MUSIC) musicOptions(look, cover, onChange)
+    if (only == null || only == LookPart.LYRICS) lyricsOptions(look, cover, onChange)
+}
+
+private fun LazyListScope.baseOptions(now: Look, cover: String, first: Look?, onChange: (Look) -> Unit) = item {
+    val presets = PresetBuild.entries.map { it.look.normalized() }
+    val all = (listOfNotNull(first) + presets).distinct()
+    Samples(R.string.build_from, all, now, { look -> stringResource(PresetBuild.entries.getOrNull(presets.indexOf(look))?.label ?: R.string.build_from_now) }, onChange) {
+        LookMiniature(it, cover)
     }
+}
+
+private fun LazyListScope.colorOptions(look: Look, cover: String, onChange: (Look) -> Unit) {
+    val now = look.normalized()
     item {
         Samples(R.string.settings_theme_section, ThemeMode.entries, look.theme, { stringResource(it.label) }, { onChange(look.copy(theme = it)) }) {
             ThemeSample(look.copy(theme = it).normalized(), cover)
@@ -129,6 +155,9 @@ internal fun LazyListScope.lookOptions(look: Look, cover: String, onChange: (Loo
             }
         }
     }
+}
+
+private fun LazyListScope.coverOptions(look: Look, cover: String, onChange: (Look) -> Unit) {
     item {
         Section(R.string.cover_frame) { FramePicker(look.frame) { onChange(look.copy(frame = it)) } }
     }
@@ -142,6 +171,10 @@ internal fun LazyListScope.lookOptions(look: Look, cover: String, onChange: (Loo
             MovingCover(it, isMoving = true, Modifier.fillMaxSize()) { TrackArtwork(cover, size = 76.dp, cornerRadius = 0.dp, effect = look.effect) }
         }
     }
+}
+
+private fun LazyListScope.musicOptions(look: Look, cover: String, onChange: (Look) -> Unit) {
+    val now = look.normalized()
     item {
         Samples(
             R.string.visualizer, listOf<VisualizerStyle?>(null) + VisualizerStyle.entries, look.visualizer.takeIf { look.hasVisualizer },
@@ -166,6 +199,10 @@ internal fun LazyListScope.lookOptions(look: Look, cover: String, onChange: (Loo
             }
         }
     }
+}
+
+private fun LazyListScope.lyricsOptions(look: Look, cover: String, onChange: (Look) -> Unit) {
+    val now = look.normalized()
     item {
         Samples(R.string.lyrics_font, LyricsFont.entries, look.lyricsFont, { stringResource(it.label) }, { onChange(look.copy(lyricsFont = it)) }) {
             LookTheme(now, cover) {
@@ -223,7 +260,7 @@ private fun ThemeSample(look: Look, cover: String) = LookTheme(look, cover) {
 
 /** A tiny player. It doesn't move, because there are many together. */
 @Composable
-private fun LookMiniature(look: Look, cover: String) = LookTheme(look, cover) {
+internal fun LookMiniature(look: Look, cover: String) = LookTheme(look, cover) {
     Box(Modifier.fillMaxSize()) {
         PlayerBackground(cover, BackgroundSettings(look.background, look.backgroundVisibility))
         Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {

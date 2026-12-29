@@ -79,7 +79,7 @@ internal fun ShuffleMethodSheet(selected: ShuffleMethod, onChoose: (ShuffleMetho
 }
 
 @get:StringRes
-private val ShuffleMethod.label: Int
+internal val ShuffleMethod.label: Int
     get() = when (this) {
         ShuffleMethod.ROUNDS -> R.string.shuffle_rounds
         ShuffleMethod.RANDOM -> R.string.shuffle_random
@@ -100,7 +100,7 @@ private val ShuffleMethod.detail: Int
         ShuffleMethod.FAVORITES -> R.string.shuffle_favorites_desc
     }
 
-private val ShuffleMethod.icon: ImageVector
+internal val ShuffleMethod.icon: ImageVector
     get() = when (this) {
         ShuffleMethod.ROUNDS -> Icons.Outlined.Shuffle
         ShuffleMethod.RANDOM -> Icons.Outlined.Casino

@@ -25,8 +25,12 @@ import java.util.EnumMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Tells the user why it could not be done. With [canRetry], it is tried again while there are attempts left. */
-class TaskFailure(override val message: String, val canRetry: Boolean = true) : Exception(message)
+/**
+ * Tells the user why it could not be done. With [canRetry], it is tried again while there are attempts left.
+ *
+ * @property isQuiet nothing went wrong, there was only nothing to find: it is seen in the list of the app, without a notification
+ */
+class TaskFailure(override val message: String, val canRetry: Boolean = true, val isQuiet: Boolean = false) : Exception(message)
 
 /** What a task can say about itself while it works. */
 class TaskRun internal constructor(
@@ -102,9 +106,11 @@ class TaskQueue internal constructor(
             )
         }
         val job = scope.launch {
+            var isQuiet = false
             val end = try {
                 TaskStatus.DONE to run(id, kind, maxAttempts, work)
             } catch (e: TaskFailure) {
+                isQuiet = e.isQuiet
                 TaskStatus.FAILED to e.message
             }
             // Unless it was stopped in the last moment
@@ -113,6 +119,7 @@ class TaskQueue internal constructor(
                 task.copy(
                     status = end.first,
                     detail = end.second,
+                    isQuiet = isQuiet,
                     progress = null,
                     cancel = null,
                     retry = {

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/sleep_small"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_night_background"
+    android:clipToOutline="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="8dp"
+    android:theme="@android:style/Theme.DeviceDefault">
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1">
+
+        <TextView
+            android:id="@+id/sleep_small_amount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="30 min"
+            android:textColor="#FFF1F3FA"
+            android:textSize="16sp"
+            tools:ignore="HardcodedText" />
+
+        <Chronometer
+            android:id="@+id/sleep_small_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:countDown="true"
+            android:maxLines="1"
+            android:textColor="#FFF4E9C8"
+            android:textSize="16sp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/sleep_small_start"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:background="@drawable/widget_pill_full"
+        android:gravity="center"
+        android:maxLines="1"
+        android:minWidth="56dp"
+        android:paddingHorizontal="12dp"
+        android:text="@string/sleep_start"
+        android:textColor="#FF070B1A"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/sleep_small_stop"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:background="@drawable/widget_pill"
+        android:gravity="center"
+        android:maxLines="1"
+        android:minWidth="56dp"
+        android:paddingHorizontal="12dp"
+        android:text="@string/sleep_notice_stop"
+        android:textColor="#FFF1F3FA"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</LinearLayout>

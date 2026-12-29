@@ -29,6 +29,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,6 +77,8 @@ import com.jehutyx.apps.xpidermetal.core.util.NewFolder
 import com.jehutyx.apps.xpidermetal.core.util.NewMusic
 import com.jehutyx.apps.xpidermetal.data.newmusic.NewMusicMove
 import com.jehutyx.apps.xpidermetal.data.newmusic.NewSongInfo
+import com.jehutyx.apps.xpidermetal.data.newmusic.UnpackItem
+import com.jehutyx.apps.xpidermetal.data.newmusic.UnpackStep
 import com.jehutyx.apps.xpidermetal.data.newmusic.Unpacking
 import com.jehutyx.apps.xpidermetal.data.tags.SongField
 import com.jehutyx.apps.xpidermetal.ui.tags.label
@@ -84,11 +87,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
@@ -96,6 +103,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
@@ -136,7 +144,10 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                 )
             },
             navigationIcon = {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                // First out of the folder, and then out of here
+                IconButton(onClick = { if (state.folder.isEmpty()) onBack() else viewModel.goUp() }) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
+                }
             },
             actions = {
                 if (state.place != null) {
@@ -197,6 +208,12 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                 }
             }
             if (state.error == null && !state.isLoading) {
+                if (state.folder.isNotEmpty()) {
+                    item(key = "up") {
+                        val above = state.folder.substringBeforeLast('/', "").substringAfterLast('/').ifEmpty { place?.name.orEmpty() }
+                        PlaceRow(Icons.Outlined.DriveFolderUpload, stringResource(R.string.new_music_back_to), above, Modifier.padding(horizontal = tokens.spaceMd), viewModel::goUp)
+                    }
+                }
                 items(state.folders, key = { it.id }) { folder ->
                     val inside = state.inside(folder)
                     val songs = inside.count { it.kind == NewFileKind.SONG }
@@ -217,7 +234,8 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                     val isSong = file.kind == NewFileKind.SONG
                     EntryRow(
                         title = info?.text(SongField.TITLE)?.ifBlank { null } ?: file.name,
-                        detail = if (isSong) detailOf(file, info) else file.name.substringAfterLast('.').uppercase(),
+                        detail = unpacking?.of(file)?.let { statusOf(it, unpacking?.file.orEmpty()) } ?: if (isSong) detailOf(file, info) else file.name.substringAfterLast('.').uppercase(),
+                        step = unpacking?.of(file)?.step,
                         warning = if (isSong) warningOf(info) else null,
                         note = file.name.takeIf { isSong && !info?.text(SongField.TITLE).isNullOrBlank() }?.let { if (state.hasLyrics(file)) "$it + LRC" else it },
                         isSelected = file.id in state.selected,
@@ -228,10 +246,9 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                         onRename = { renamed = file },
                         onTrash = { viewModel.trash(file) }
                     ) {
-                        if (isSong) SongCover(file, info, viewModel)
+                        if (isSong || file.kind == NewFileKind.IMAGE) SongCover(file, info, viewModel)
                         else Icon(
                             when (file.kind) {
-                                NewFileKind.IMAGE -> Icons.Outlined.Image
                                 NewFileKind.ARCHIVE -> Icons.Outlined.FolderZip
                                 else -> Icons.Outlined.Description
                             },
@@ -253,7 +270,7 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                 val packed = unpacking
                 if (running != null && !running.isRunning) MoveStatus(running, onStop = {}, onClose = viewModel::forgetMove)
                 when {
-                    packed != null && packed.isRunning -> UnpackStatus(packed, viewModel::stopUnpacking)
+                    packed != null && packed.isRunning -> UnpackStatus(packed, state.files, viewModel::stopUnpacking)
                     running != null && running.isRunning -> MoveStatus(running, onStop = viewModel::stopMove, onClose = viewModel::forgetMove)
                     // The search shows its own in its sheet
                     state.work != null && state.work != NewMusicWork.SEARCHING -> Column {
@@ -331,11 +348,11 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
     if (sheet == null) state.review?.let { MoveSheet(viewModel, it, onChangeDestination = { sheet = OpenSheet.DESTINATION }) }
     unpacking?.takeIf { !it.isRunning }?.let { UnpackedDialog(it, viewModel) }
     state.trash?.let { TrashSheet(it, viewModel) }
-    renamed?.let { item ->
-        val name = if (item is NewFolder) item.name else (item as NewFile).let { if ('.' in it.name) it.baseName else it.name }
-        NameDialog(R.string.new_music_rename, name, onDismiss = { renamed = null }) { text ->
+    when (val item = renamed) {
+        is NewFolder -> FolderNameSheet(viewModel, state, item) { renamed = null }
+        is NewFile -> NameDialog(R.string.new_music_rename, if ('.' in item.name) item.baseName else item.name, onDismiss = { renamed = null }) { text ->
             renamed = null
-            if (item is NewFolder) viewModel.rename(item, text) else viewModel.rename(item as NewFile, text)
+            viewModel.rename(item, text)
         }
     }
     proposed?.let { (chosen, songs) ->
@@ -354,17 +371,63 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
     }
 }
 
+/** The archives of other folders are here one by one: those that are [shown] already say in the list how they go. */
 @Composable
-private fun UnpackStatus(unpacking: Unpacking, onStop: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-        Text(stringResource(R.string.new_music_unpacking, unpacking.done + 1, unpacking.total), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            listOf(unpacking.archive, unpacking.file).filter { it.isNotEmpty() }.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-        LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+private fun UnpackStatus(unpacking: Unpacking, shown: List<NewFile>, onStop: () -> Unit) = Column {
+    val hidden = unpacking.items.filter { item -> shown.none { it.id == item.archive.id } }
+    if (hidden.isNotEmpty()) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+            items(hidden, key = { it.archive.id }) { UnpackRow(it, unpacking.file) }
+        }
     }
-    TextButton(onClick = onStop) { Text(stringResource(R.string.lyrics_upload_stop).uppercase()) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.new_music_unpacking, (unpacking.done + 1).coerceAtMost(unpacking.total), unpacking.total), style = MaterialTheme.typography.bodyMedium)
+            LinearProgressIndicator(progress = { unpacking.done.toFloat() / unpacking.total }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        }
+        TextButton(onClick = onStop) { Text(stringResource(R.string.lyrics_upload_stop).uppercase()) }
+    }
+}
+
+@Composable
+internal fun UnpackRow(item: UnpackItem, file: String) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    StepIcon(item.step)
+    Column(Modifier.padding(start = 12.dp)) {
+        Text(item.archive.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            statusOf(item, file), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            color = if (item.step == UnpackStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun statusOf(item: UnpackItem, file: String): String = when (item.step) {
+    UnpackStep.WAITING -> stringResource(R.string.new_music_step_waiting)
+    UnpackStep.RUNNING -> listOf(stringResource(R.string.new_music_step_running), file).filter { it.isNotEmpty() }.joinToString(" · ")
+    UnpackStep.DONE -> stringResource(R.string.new_music_step_done)
+    UnpackStep.FAILED -> item.error ?: stringResource(R.string.task_unknown_error)
+    UnpackStep.STOPPED -> stringResource(R.string.new_music_step_stopped)
+}
+
+/** The words next to it say the same. */
+@Composable
+private fun StepIcon(step: UnpackStep) = Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+    if (step == UnpackStep.RUNNING) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    else Icon(
+        when (step) {
+            UnpackStep.DONE -> Icons.Outlined.CheckCircle
+            UnpackStep.FAILED -> Icons.Outlined.ErrorOutline
+            UnpackStep.STOPPED -> Icons.Outlined.Block
+            else -> Icons.Outlined.Schedule
+        },
+        contentDescription = null,
+        tint = when (step) {
+            UnpackStep.DONE -> MaterialTheme.colorScheme.primary
+            UnpackStep.FAILED -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    )
 }
 
 @Composable
@@ -421,6 +484,7 @@ private fun EntryRow(
     isPlaying: Boolean = false,
     warning: String? = null,
     note: String? = null,
+    step: UnpackStep? = null,
     picture: @Composable () -> Unit
 ) {
     var isMenuOpen by remember { mutableStateOf(false) }
@@ -440,6 +504,7 @@ private fun EntryRow(
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalXpiderTokens.current.badgePlainColor, maxLines = 2) }
         }
+        step?.let { StepIcon(it) }
         Box {
             IconButton(onClick = { isMenuOpen = true }, enabled = isEnabled) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.new_music_options_of, title), tint = quiet)
@@ -460,11 +525,11 @@ private fun EntryRow(
 
 @Composable
 private fun SongCover(file: NewFile, info: NewSongInfo?, viewModel: NewMusicViewModel) {
-    val cover by produceState<Bitmap?>(null, file.id, info) { value = if (info?.hasCover == true) viewModel.coverOf(file) else null }
+    val cover by produceState<Bitmap?>(null, file.id, info) { value = if (info?.hasCover == true || file.kind == NewFileKind.IMAGE) viewModel.coverOf(file) else null }
     val shape = RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt)
     Box(Modifier.size(48.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         val shown = cover
-        if (shown == null) Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (shown == null) Icon(if (file.kind == NewFileKind.IMAGE) Icons.Outlined.Image else Icons.Outlined.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         else Image(shown.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }

@@ -53,11 +53,34 @@ data class NewMusicMove(
     val total: Int, val moved: Int = 0, val done: Int = 0, val skipped: Int = 0, val failed: Int = 0, val error: String? = null, val isRunning: Boolean = true
 )
 
-/** How the archives are unpacked. At the end, the [unpacked] ones wait for the user to say what to do with them. */
-data class Unpacking(
-    val total: Int, val done: Int = 0, val archive: String = "", val file: String = "", val unpacked: List<NewFile> = emptyList(),
-    val errors: List<String> = emptyList(), val isRunning: Boolean = true
-)
+enum class UnpackStep { WAITING, RUNNING, DONE, FAILED, STOPPED }
+
+/** One of the archives, and how it goes. */
+data class UnpackItem(val archive: NewFile, val step: UnpackStep = UnpackStep.WAITING, val error: String? = null)
+
+/**
+ * How the archives are unpacked. At the end, the [unpacked] ones wait for the user to say what to do with them.
+ *
+ * @property file the one that is being taken out now
+ * @property error what stopped them all
+ */
+data class Unpacking(val items: List<UnpackItem>, val file: String = "", val error: String? = null, val isRunning: Boolean = true) {
+    val total: Int get() = items.size
+    val done: Int get() = items.count { it.step == UnpackStep.DONE || it.step == UnpackStep.FAILED }
+    val unpacked: List<NewFile> get() = items.filter { it.step == UnpackStep.DONE }.map { it.archive }
+    val errors: List<String> get() = items.mapNotNull { item -> item.error?.let { "${item.archive.name}: $it" } } + listOfNotNull(error)
+
+    fun of(file: NewFile): UnpackItem? = items.find { it.archive.id == file.id }
+
+    fun with(archive: NewFile, step: UnpackStep, error: String? = null): Unpacking =
+        copy(items = items.map { if (it.archive.id == archive.id) it.copy(step = step, error = error) else it }, file = "")
+
+    /** What was not reached stays as it was. */
+    fun ended(): Unpacking = copy(
+        items = items.map { if (it.step == UnpackStep.WAITING || it.step == UnpackStep.RUNNING) it.copy(step = UnpackStep.STOPPED) else it },
+        file = "", isRunning = false
+    )
+}
 
 data class ChangeResult(val done: Int, val errors: List<String> = emptyList())
 
@@ -169,7 +192,7 @@ class NewMusicOrganizer @Inject constructor(
     /** One after another. The one that fails, or is being unpacked when it is stopped, leaves nothing. */
     fun startUnpacking(place: FolderPlace, archives: List<NewFile>) {
         if (_unpacking.value?.isRunning == true || archives.isEmpty()) return
-        _unpacking.value = Unpacking(archives.size)
+        _unpacking.value = Unpacking(archives.map { UnpackItem(it) })
         unpackTask = queue.start(TaskKind.ORGANIZE, title = strings.get(R.string.new_music_unpack), key = "new_music_unpack", maxAttempts = 1) {
             var changes: List<ChangedPath> = emptyList()
             try {
@@ -180,17 +203,16 @@ class NewMusicOrganizer @Inject constructor(
                     try {
                         for (archive in archives) {
                             job.ensureActive()
-                            _unpacking.update { it?.copy(archive = archive.name, file = "") }
+                            _unpacking.update { it?.with(archive, UnpackStep.RUNNING) }
                             show("${archive.name} (${(_unpacking.value?.done ?: 0) + 1}/${archives.size})")
                             try {
                                 unpack(files, opened.tree, archive, job::ensureActive)
-                                _unpacking.update { it?.copy(unpacked = it.unpacked + archive) }
+                                _unpacking.update { it?.with(archive, UnpackStep.DONE) }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                _unpacking.update { it?.copy(errors = it.errors + "${archive.name}: ${describe(e)}") }
+                                _unpacking.update { it?.with(archive, UnpackStep.FAILED, describe(e)) }
                             }
-                            _unpacking.update { it?.copy(done = it.done + 1) }
                         }
                     } finally {
                         changes = files.changes.toList()
@@ -200,9 +222,9 @@ class NewMusicOrganizer @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _unpacking.update { it?.copy(errors = it.errors + describe(e)) }
+                _unpacking.update { it?.copy(error = describe(e)) }
             } finally {
-                _unpacking.update { it?.copy(isRunning = false) }
+                _unpacking.update { it?.ended() }
             }
             val end = _unpacking.value
             if (end != null && end.errors.isNotEmpty()) throw TaskFailure(end.errors.joinToString("\n"), canRetry = false)
@@ -248,7 +270,7 @@ class NewMusicOrganizer @Inject constructor(
     fun stopUnpacking() {
         val isWaiting = queue.tasks.value.any { it.id == unpackTask && it.status == TaskStatus.WAITING }
         queue.cancel(unpackTask)
-        if (isWaiting) _unpacking.update { it?.copy(isRunning = false) }
+        if (isWaiting) _unpacking.update { it?.ended() }
     }
 
     fun forgetUnpacking() = _unpacking.update { it?.takeIf { now -> now.isRunning } }
@@ -435,6 +457,7 @@ class NewMusicOrganizer @Inject constructor(
 
     fun describe(e: Exception): String = when (e) {
         is PasswordException -> strings.get(R.string.new_music_locked)
+        is DamagedException -> strings.get(R.string.new_music_damaged)
         is NameTakenException -> strings.get(R.string.organize_name_taken)
         is FileNotFoundException, is SecurityException -> strings.get(R.string.new_music_unreachable)
         else -> if ("ENOSPC" in e.message.orEmpty()) strings.get(R.string.new_music_no_space) else e.localizedMessage?.takeIf { it.isNotBlank() } ?: strings.get(R.string.task_unknown_error)

@@ -15,6 +15,9 @@ data class Packed(val path: String, val isFolder: Boolean, val size: Long? = nul
 
 class PasswordException : IOException()
 
+/** It is not one that can be read. */
+class DamagedException(cause: Exception) : IOException(cause)
+
 /** What a compressed file has, from the first one to the last one: many can't be read in another order. */
 interface PackedFiles : Closeable {
     /** Null at the end. */
@@ -38,7 +41,7 @@ class LibArchiveFiles private constructor(private val open: (archive: Long) -> U
         action()
     } catch (e: ArchiveException) {
         val isLocked = archive != 0L && Archive.readHasEncryptedEntries(archive) == 1 || LOCKED.any { it in e.message.orEmpty().lowercase() }
-        throw if (isLocked) PasswordException() else IOException(e.message, e)
+        throw if (isLocked) PasswordException() else DamagedException(e)
     }
 
     override fun next(): Packed? = reading {

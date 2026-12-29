@@ -10,11 +10,13 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.AudioFormatDetector
 import com.jehutyx.apps.xpidermetal.core.util.MissingInfo
 import com.jehutyx.apps.xpidermetal.core.util.NewFile
+import com.jehutyx.apps.xpidermetal.core.util.NewFileKind
 import com.jehutyx.apps.xpidermetal.core.util.SongClue
 import com.jehutyx.apps.xpidermetal.data.scanner.SafTree
 import com.jehutyx.apps.xpidermetal.data.tags.AudioEditException
 import com.jehutyx.apps.xpidermetal.data.tags.AudioFileWriter
 import com.jehutyx.apps.xpidermetal.data.tags.CoverImage
+import com.jehutyx.apps.xpidermetal.data.tags.CoverImages
 import com.jehutyx.apps.xpidermetal.data.tags.IncompleteSong
 import com.jehutyx.apps.xpidermetal.data.tags.SongField
 import com.jehutyx.apps.xpidermetal.data.tags.SongTagHandler
@@ -63,10 +65,18 @@ class NewMusicTags @Inject constructor(
         NewSongInfo(found?.first.orEmpty(), found?.second == true, duration, isReadable = found != null)
     }
 
-    /** Null if it has none. */
+    /** An image, ready to go inside a song. Null if it is not one. */
+    suspend fun image(tree: SafTree, file: NewFile): CoverImage? = withContext(Dispatchers.IO) {
+        CoverImages.prepare(tree.openInput(file.id).use { it.readBytes() })
+    }
+
+    /** That of a song, or an image itself. Null if it has none. */
     suspend fun cover(tree: SafTree, file: NewFile, side: Int): Bitmap? = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = withFile(tree, file) { tagHandler.readCover(it, NewSongInfo.formatOf(file)) } ?: return@runCatching null
+            val bytes = when (file.kind) {
+                NewFileKind.IMAGE -> tree.openInput(file.id).use { it.readBytes() }
+                else -> withFile(tree, file) { tagHandler.readCover(it, NewSongInfo.formatOf(file)) } ?: return@runCatching null
+            }
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             options.inSampleSize = (minOf(options.outWidth, options.outHeight) / side).coerceAtLeast(1).takeHighestOneBit()

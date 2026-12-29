@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal
 
+import com.jehutyx.apps.xpidermetal.widget.GameShortcut
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreens
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
 import com.jehutyx.apps.xpidermetal.data.lyrics.OtherLyrics
@@ -22,6 +23,7 @@ import android.provider.Settings
 import android.net.Uri
 import android.content.Intent
 import com.jehutyx.apps.xpidermetal.core.util.AppLocale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import android.Manifest
@@ -117,6 +119,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Not again when the activity is made anew
         if (savedInstanceState == null) showWhatWasTouched(intent)
+
+        lifecycleScope.launch(Dispatchers.Default) { GameShortcut.publish(this@MainActivity) }
 
         hasAudioPermissionState = hasAudioPermission()
         pip.start(settingsRepository, playerController, gamePlayer)
@@ -227,7 +231,7 @@ class MainActivity : ComponentActivity() {
         showWhatWasTouched(intent)
     }
 
-    /** One of the notifications, or a widget. */
+    /** One of the notifications, a widget or a shortcut. */
     private fun showWhatWasTouched(intent: Intent) {
         WidgetScreen.of(intent)?.let(widgetScreens::ask)
         when (intent.action) {

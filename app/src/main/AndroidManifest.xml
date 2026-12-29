@@ -193,6 +193,17 @@
                 android:resource="@xml/widget_sleep" />
         </receiver>
         <receiver
+            android:name=".widget.SmallSleepWidget"
+            android:exported="false"
+            android:label="@string/widget_sleep_small">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sleep_small" />
+        </receiver>
+        <receiver
             android:name=".widget.VisWidget"
             android:exported="false"
             android:label="@string/vis_title">

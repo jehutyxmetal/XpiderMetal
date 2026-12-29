@@ -113,9 +113,10 @@ fun SongPickerSheet(choices: SongChoices, chosen: List<Track>, onDone: (List<Tra
     }
 }
 
-/** Only one song, chosen by touching it. */
+/** Only one song, chosen by touching it. [top] is over all of them, until something is searched. */
 @Composable
-fun OneSongPickerSheet(tracks: List<Track>, onPick: (Track) -> Unit, onDismiss: () -> Unit) = OnePickerSheet(
+fun OneSongPickerSheet(tracks: List<Track>, onPick: (Track) -> Unit, onDismiss: () -> Unit, top: @Composable () -> Unit = {}) = OnePickerSheet(
+    top = top,
     all = tracks,
     keyOf = { it.id },
     isFound = { track, words -> track.title.contains(words, true) || track.artist.contains(words, true) || track.album.contains(words, true) },
@@ -134,7 +135,7 @@ fun OneAlbumPickerSheet(albums: List<Album>, onPick: (Album) -> Unit, onDismiss:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T> OnePickerSheet(
-    all: List<T>, keyOf: (T) -> Any, isFound: (T, String) -> Boolean, onDismiss: () -> Unit, row: @Composable (T, Modifier) -> Unit
+    all: List<T>, keyOf: (T) -> Any, isFound: (T, String) -> Boolean, onDismiss: () -> Unit, top: @Composable () -> Unit = {}, row: @Composable (T, Modifier) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -150,6 +151,7 @@ private fun <T> OnePickerSheet(
             val words = query.trim()
             val shown = remember(all, words) { if (words.isEmpty()) all else all.filter { isFound(it, words) } }
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
+                if (words.isEmpty()) item(key = "top") { top() }
                 items(shown, key = keyOf) { row(it, Modifier.fillMaxWidth()) }
             }
         }

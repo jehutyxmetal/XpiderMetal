@@ -4,7 +4,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,19 +24,25 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -56,13 +66,16 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,10 +87,15 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.FolderPlace
 import com.jehutyx.apps.xpidermetal.core.util.FileNamePattern
 import com.jehutyx.apps.xpidermetal.core.util.FileNameTags
+import com.jehutyx.apps.xpidermetal.core.util.FolderPattern
 import com.jehutyx.apps.xpidermetal.core.util.MoveLayout
 import com.jehutyx.apps.xpidermetal.core.util.MoveProblem
 import com.jehutyx.apps.xpidermetal.core.util.NewFile
 import com.jehutyx.apps.xpidermetal.core.util.NewFileKind
+import com.jehutyx.apps.xpidermetal.core.util.NewFolder
+import com.jehutyx.apps.xpidermetal.core.util.NewMusic
+import com.jehutyx.apps.xpidermetal.core.util.SongClue
+import com.jehutyx.apps.xpidermetal.core.util.SongMatch
 import com.jehutyx.apps.xpidermetal.core.util.TakenChoice
 import com.jehutyx.apps.xpidermetal.data.newmusic.TrashItem
 import com.jehutyx.apps.xpidermetal.data.newmusic.Unpacking
@@ -85,10 +103,17 @@ import com.jehutyx.apps.xpidermetal.data.tags.CoverImage
 import com.jehutyx.apps.xpidermetal.data.tags.SongField
 import com.jehutyx.apps.xpidermetal.ui.info.WebPicture
 import com.jehutyx.apps.xpidermetal.ui.library.SelectableChip
+import com.jehutyx.apps.xpidermetal.ui.tags.CoverSearch
+import com.jehutyx.apps.xpidermetal.ui.tags.CoverSearchSheet
 import com.jehutyx.apps.xpidermetal.ui.tags.PatternField
+import com.jehutyx.apps.xpidermetal.ui.tags.SongLookup
+import com.jehutyx.apps.xpidermetal.ui.tags.SongLookupSheet
 import com.jehutyx.apps.xpidermetal.ui.tags.label
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One that takes the whole screen, with its buttons always at hand. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -182,8 +207,8 @@ internal fun FolderPicker(
 }
 
 @Composable
-private fun PlaceRow(icon: ImageVector, name: String, detail: String?, onClick: () -> Unit) = Row(
-    modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(vertical = 6.dp),
+internal fun PlaceRow(icon: ImageVector, name: String, detail: String?, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
+    modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).then(modifier).heightIn(min = 52.dp).padding(vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically
 ) {
     Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -244,7 +269,8 @@ internal fun UnpackedDialog(unpacking: Unpacking, viewModel: NewMusicViewModel) 
         title = { Text(if (count == 0) stringResource(R.string.new_music_not_unpacked) else pluralStringResource(R.plurals.new_music_unpacked, count, count)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                unpacking.errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                unpacking.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                unpacking.items.forEach { UnpackRow(it, "") }
                 if (count > 0) {
                     Text(pluralStringResource(R.plurals.new_music_archives_ask, count, count))
                     Button(onClick = { viewModel.finishUnpacking(toTrash = true) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.new_music_to_trash).uppercase()) }
@@ -266,10 +292,75 @@ internal fun TagsSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, onD
     val changed = remember { mutableStateMapOf<SongField, String>() }
     var cover by remember { mutableStateOf<CoverImage?>(null) }
     val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { cover = viewModel.readImage(uri) }
+    /** The image of the folder that is the cover now, if it is one of them. */
+    var chosenImage by remember { mutableStateOf<NewFile?>(null) }
+    var isGettingCover by remember { mutableStateOf(false) }
+    var hasCoverFailed by remember { mutableStateOf(false) }
+    fun setCover(from: NewFile? = null, get: suspend () -> CoverImage?) {
+        if (isGettingCover) return
+        isGettingCover = true
+        hasCoverFailed = false
+        scope.launch {
+            val image = get()
+            if (image != null) {
+                cover = image
+                chosenImage = from
+            }
+            hasCoverFailed = image == null
+            isGettingCover = false
+        }
     }
-    val fields = listOf(SongField.ARTIST, SongField.ALBUM, SongField.ALBUM_ARTIST, SongField.YEAR, SongField.GENRE, SongField.DISC)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) setCover { viewModel.readImage(uri) }
+    }
+    val images = remember { state.imagesOf(songs) }
+    var isAdvanced by remember { mutableStateOf(false) }
+    var coverSearch by remember { mutableStateOf<CoverSearch?>(null) }
+    var lookup by remember { mutableStateOf<SongLookup?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    fun shared(field: SongField): String? = songs.map { state.infos[it.id]?.text(field).orEmpty() }.distinct().singleOrNull()
+    fun now(field: SongField): String = changed[field] ?: shared(field).orEmpty()
+    fun searchCovers(artist: String, album: String) {
+        job?.cancel()
+        coverSearch = CoverSearch(artist, album)
+        if (artist.isBlank() && album.isBlank()) {
+            coverSearch = CoverSearch(artist, album, results = emptyList())
+            return
+        }
+        job = scope.launch {
+            val results = viewModel.searchCovers(artist, album)
+            coverSearch = coverSearch?.copy(results = results.orEmpty(), hasFailed = results == null)
+        }
+    }
+    fun lookUp(artist: String, title: String) {
+        job?.cancel()
+        val isReady = artist.isNotBlank() && title.isNotBlank()
+        lookup = SongLookup(artist.trim(), title.trim(), isWorking = isReady)
+        if (!isReady) return
+        job = scope.launch {
+            val results = viewModel.searchSongs(artist, title, state.infos[songs.first().id]?.durationMs ?: 0L)
+            lookup = lookup?.copy(results = results.orEmpty(), isWorking = false, hasFailed = results == null)
+        }
+    }
+    fun use(match: SongMatch) {
+        job?.cancel()
+        lookup = lookup?.copy(isWorking = true)
+        job = scope.launch {
+            val found = viewModel.details(match)
+            found.allFields().filter { (field, value) ->
+                // Of several songs, only what all of an album has
+                (songs.size == 1 || field in OF_ALBUM) && !SongMatch.isLessExact(field, value, now(field).ifBlank { null })
+            }.forEach { (field, value) -> if (value == shared(field)) changed.remove(field) else changed[field] = value }
+            if (found.allFields().keys.any { it.isAdvanced }) isAdvanced = true
+            lookup = null
+            // Only if there is none: changing it is for the user to say
+            if (cover == null && songs.none { state.infos[it.id]?.hasCover == true } && found.coverUrl.isNotBlank()) {
+                setCover { viewModel.downloadCover(found.coverUrl, found.thumbnailUrl) }
+            }
+        }
+    }
+    val simple = listOf(SongField.ARTIST, SongField.ALBUM, SongField.ALBUM_ARTIST, SongField.YEAR, SongField.GENRE)
+    val fields = if (isAdvanced) simple + SongField.entries.filter { it.isAdvanced } else simple
     TallSheet(
         title = pluralStringResource(R.plurals.new_music_tags_of, songs.size, songs.size),
         onDismiss = onDismiss,
@@ -280,17 +371,29 @@ internal fun TagsSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, onD
                     viewModel.writeTags(changed.toMap(), cover)
                     onDismiss()
                 },
-                enabled = changed.isNotEmpty() || cover != null,
+                enabled = (changed.isNotEmpty() || cover != null) && !isGettingCover,
                 modifier = Modifier.weight(1f)
             ) { Text(stringResource(R.string.save).uppercase()) }
         }
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Quiet(stringResource(R.string.new_music_tags_note))
+            OutlinedButton(
+                onClick = {
+                    // Of several songs, the first one says which album it is
+                    val first = state.infos[songs.first().id]
+                    val clue = SongClue.of(first?.tags.orEmpty(), songs.first().name, songs.first().folder, first?.durationMs ?: 0L)
+                    lookUp(now(SongField.ARTIST).ifBlank { clue.artists.firstOrNull().orEmpty() }, if (songs.size == 1) now(SongField.TITLE).ifBlank { clue.title } else clue.title)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Outlined.TravelExplore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.new_music_lookup).uppercase(), modifier = Modifier.padding(start = 8.dp))
+            }
+            if (songs.size > 1) Quiet(stringResource(R.string.new_music_lookup_several))
             // The title and the number are of a single song
             (if (songs.size == 1) listOf(SongField.TITLE, SongField.TRACK) + fields else fields).forEach { field ->
-                val values = songs.map { state.infos[it.id]?.text(field).orEmpty() }.distinct()
-                val shared = values.singleOrNull()
+                val shared = shared(field)
                 OutlinedTextField(
                     value = changed[field] ?: shared.orEmpty(),
                     onValueChange = { text -> if (text == shared) changed.remove(field) else changed[field] = text },
@@ -300,21 +403,102 @@ internal fun TagsSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, onD
                         shared == null && field !in changed -> ({ Text(stringResource(R.string.new_music_several)) })
                         else -> null
                     },
-                    singleLine = true,
+                    singleLine = field != SongField.COMMENT,
+                    maxLines = 4,
                     keyboardOptions = if (field.isNumber) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            Row(Modifier.fillMaxWidth().toggleable(isAdvanced, role = Role.Switch) { isAdvanced = it }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.new_music_all_tags), modifier = Modifier.weight(1f))
+                Switch(checked = isAdvanced, onCheckedChange = null)
+            }
+            HorizontalDivider()
+            Text(stringResource(R.string.missing_cover), style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                cover?.let { image ->
-                    val bitmap = remember(image) { android.graphics.BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size) }
-                    bitmap?.let { Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.size(64.dp)) }
+                val image = cover
+                val shown by produceState<Bitmap?>(null, image) {
+                    value = if (image == null) viewModel.coverOf(songs.first()) else withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size) }
                 }
-                OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Text(stringResource(R.string.new_music_cover).uppercase())
+                shown?.let { Image(it.asImageBitmap(), contentDescription = stringResource(R.string.missing_cover), contentScale = ContentScale.Crop, modifier = Modifier.size(96.dp).clip(RoundedCornerShape(8.dp))) }
+                Column(Modifier.weight(1f)) {
+                    Quiet(
+                        when {
+                            image != null -> stringResource(R.string.new_music_cover_new, image.width, image.height)
+                            shown != null -> stringResource(if (songs.size == 1) R.string.new_music_cover_now else R.string.new_music_cover_first)
+                            else -> stringResource(R.string.new_music_cover_none)
+                        }
+                    )
+                    if (image != null) TextButton(onClick = {
+                        cover = null
+                        chosenImage = null
+                    }) { Text(stringResource(R.string.new_music_cover_undo)) }
+                }
+            }
+            if (isGettingCover) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (hasCoverFailed) Text(stringResource(R.string.cover_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (images.isNotEmpty()) {
+                Text(pluralStringResource(R.plurals.new_music_folder_images, images.size, images.size), style = MaterialTheme.typography.bodyMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(images, key = { it.id }) { file ->
+                        FolderImage(file, isChosen = file == chosenImage, viewModel) {
+                            if (file == chosenImage) {
+                                cover = null
+                                chosenImage = null
+                            } else setCover(file) { viewModel.imageOf(file) }
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.new_music_cover_gallery).uppercase(), maxLines = 1)
+                }
+                OutlinedButton(onClick = { searchCovers(now(SongField.ALBUM_ARTIST).ifBlank { now(SongField.ARTIST) }, now(SongField.ALBUM)) }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.cover_web).uppercase(), maxLines = 1)
                 }
             }
         }
+    }
+    coverSearch?.let { search ->
+        CoverSearchSheet(search, onSearch = ::searchCovers, onDismiss = {
+            job?.cancel()
+            coverSearch = null
+        }, onAdd = {}) { result ->
+            coverSearch = null
+            setCover { viewModel.downloadCover(result.imageUrl, result.thumbnailUrl) }
+        }
+    }
+    lookup?.let {
+        SongLookupSheet(it, onSearch = ::lookUp, onChoose = ::use, onDismiss = {
+            job?.cancel()
+            lookup = null
+        })
+    }
+}
+
+/** What all the songs of an album have the same. */
+private val OF_ALBUM = setOf(SongField.ARTIST, SongField.ALBUM, SongField.ALBUM_ARTIST, SongField.YEAR, SongField.GENRE, SongField.LABEL)
+
+/** One of the images that came with the songs. It is only the cover if the user touches it. */
+@Composable
+private fun FolderImage(file: NewFile, isChosen: Boolean, viewModel: NewMusicViewModel, onClick: () -> Unit) {
+    val picture by produceState<Bitmap?>(null, file.id) { value = viewModel.coverOf(file) }
+    val shape = RoundedCornerShape(8.dp)
+    Column(Modifier.width(104.dp).clip(shape).selectable(isChosen, role = Role.RadioButton, onClick = onClick)) {
+        Box(
+            Modifier.size(104.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(if (isChosen) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+        ) {
+            picture?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            if (isChosen) {
+                Icon(
+                    Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(MaterialTheme.colorScheme.surface, CircleShape)
+                )
+            }
+        }
+        Text(file.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 4.dp))
     }
 }
 
@@ -356,6 +540,67 @@ internal fun FromNamesSheet(viewModel: NewMusicViewModel, state: NewMusicUiState
             items(changes.entries.toList(), key = { it.key.id }) { (song, fields) ->
                 val lines = fields.map { (field, value) -> "${stringResource(field.label)}: $value" }
                 Preview(song.name, lines.joinToString(" · ").ifEmpty { stringResource(R.string.new_music_nothing_new) }, isQuiet = fields.isEmpty())
+            }
+        }
+    }
+}
+
+/** The name of a folder, which can be made from what its songs have in common and have other folders above. */
+@Composable
+internal fun FolderNameSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, folder: NewFolder, onDismiss: () -> Unit) {
+    var pattern by remember { mutableStateOf(folder.name) }
+    val values = remember(state.infos) { state.commonIn(folder) }
+    val usesTokens = FolderPattern.tokensIn(pattern).isNotEmpty()
+    val target = remember(pattern, values) {
+        FolderPattern.folders(pattern, values.orEmpty()).takeIf { it.isNotEmpty() && FolderPattern.isValid(pattern) }?.let { FolderPattern.target(folder.parent, it) }
+    }
+    val missing = if (values == null) emptyList() else FolderPattern.tokensIn(pattern).filter { it !in values }
+    TallSheet(
+        title = stringResource(R.string.new_music_rename_folder),
+        onDismiss = onDismiss,
+        buttons = {
+            OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel).uppercase()) }
+            Button(
+                onClick = {
+                    viewModel.rename(folder, pattern, values.orEmpty())
+                    onDismiss()
+                },
+                enabled = target != null && target != folder.path && (values != null || !usesTokens),
+                modifier = Modifier.weight(1f)
+            ) { Text(stringResource(R.string.new_music_rename).uppercase(), maxLines = 1) }
+        }
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Quiet(stringResource(R.string.new_music_folder_note))
+            PatternField(
+                pattern = pattern,
+                tokens = FolderPattern.TOKENS.map { it.code to it.code } + (stringResource(R.string.new_music_folder_separator) to FolderPattern.SEPARATOR),
+                examples = FolderPattern.EXAMPLES,
+                isValid = FolderPattern::isValid
+            ) { pattern = it }
+            if (!FolderPattern.isValid(pattern)) Text(stringResource(R.string.new_music_folder_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+            Text(stringResource(R.string.new_music_folder_common), style = MaterialTheme.typography.titleSmall)
+            if (values == null) {
+                Quiet(stringResource(R.string.new_music_reading))
+            } else {
+                FolderPattern.TOKENS.forEach { token -> Quiet("${token.code} = ${values[token] ?: stringResource(R.string.new_music_folder_nothing)}") }
+            }
+            if (missing.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.new_music_folder_missing, missing.joinToString(", ") { it.code }),
+                    style = MaterialTheme.typography.bodySmall, color = LocalXpiderTokens.current.badgePlainColor
+                )
+            }
+            HorizontalDivider()
+            target?.let { path ->
+                val names = listOfNotNull(state.place?.name) + NewMusic.segments(path)
+                names.forEachIndexed { depth, name ->
+                    Row(Modifier.padding(start = (depth * 16).dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
             }
         }
     }
@@ -547,7 +792,7 @@ internal fun MoveSheet(viewModel: NewMusicViewModel, review: MoveReview, onChang
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PlaceRow(Icons.Outlined.Folder, review.destination.path, stringResource(if (review.destination.isOnCard) R.string.new_music_card else R.string.new_music_phone), onChangeDestination)
+                    PlaceRow(Icons.Outlined.Folder, review.destination.path, stringResource(if (review.destination.isOnCard) R.string.new_music_card else R.string.new_music_phone), onClick = onChangeDestination)
                     OutlinedButton(onClick = onChangeDestination) { Text(stringResource(R.string.new_music_change_destination).uppercase()) }
                     MoveLayout.entries.forEach { layout ->
                         Row(

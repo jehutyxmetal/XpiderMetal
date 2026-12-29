@@ -326,6 +326,9 @@ fun XpiderNavGraph(
                 WidgetScreen.Kind.VIS -> navController.navigate(Routes.VIS) { launchSingleTop = true }
                 WidgetScreen.Kind.LYRICS_SEARCH -> navController.navigate(Routes.lyricsSearch(screen.trackId)) { launchSingleTop = true }
                 WidgetScreen.Kind.LYRICS_EDITOR -> navController.navigate(Routes.lyricsEditor(screen.trackId)) { launchSingleTop = true }
+                // One that was left open goes on
+                WidgetScreen.Kind.METAL_HERO -> if (!navController.popBackStack(Routes.GAME, inclusive = false)) navController.navigate(Routes.GAME)
+                WidgetScreen.Kind.PUZZLE -> if (!navController.popBackStack(Routes.PUZZLE, inclusive = false)) navController.navigate(Routes.PUZZLE)
             }
         }
     }

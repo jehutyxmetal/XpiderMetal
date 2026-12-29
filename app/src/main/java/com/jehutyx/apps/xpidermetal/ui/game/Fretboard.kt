@@ -12,13 +12,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.core.game.GameLevel
 import com.jehutyx.apps.xpidermetal.core.game.GameNote
-import com.jehutyx.apps.xpidermetal.core.game.GameSession
+import com.jehutyx.apps.xpidermetal.core.game.GameOptions
+import com.jehutyx.apps.xpidermetal.core.game.GameSolo
 import com.jehutyx.apps.xpidermetal.core.game.NoteState
+import com.jehutyx.apps.xpidermetal.core.game.TapShape
+import com.jehutyx.apps.xpidermetal.core.game.TapSize
 import com.jehutyx.apps.xpidermetal.core.game.Touch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
 
 /** How long a note is seen before it has to be touched. */
 internal val GameLevel.approachMs: Float
@@ -34,8 +47,14 @@ internal val LaneColors = listOf(
 )
 
 /** Where things are on a neck that goes away from the player. */
-internal class NeckView(private val width: Float, private val height: Float, val lanes: Int) {
-    val touchY = height * TOUCH_LINE
+internal class NeckView(
+    private val width: Float,
+    private val height: Float,
+    val lanes: Int,
+    /** What has to fit under the line, for big buttons. */
+    below: Float = 0f
+) {
+    val touchY = minOf(height * TOUCH_LINE, height - below)
 
     /** 1 where the notes are touched, and smaller the farther they are. [ahead] is 0 there and 1 at the far end. */
     fun scale(ahead: Float): Float = 1f / (1f + DEPTH * ahead.coerceIn(NEAREST, 1f))
@@ -61,22 +80,27 @@ internal class NeckView(private val width: Float, private val height: Float, val
 
 /** The neck with its notes. All that moves is read while drawing, so that nothing is composed again with each frame. */
 @Composable
-internal fun Fretboard(viewModel: GameViewModel, modifier: Modifier = Modifier) {
+internal fun Fretboard(viewModel: GameViewModel, options: GameOptions, modifier: Modifier = Modifier) {
     val path = remember { Path() }
     Canvas(modifier) {
         val game = viewModel.session ?: return@Canvas
         val level = viewModel.level
         val timeMs = viewModel.timeMs
-        val view = NeckView(size.width, size.height, level.lanes)
+        val look = TapLook(this, size.width / level.lanes, options.shape, options.size)
+        val view = NeckView(size.width, size.height, level.lanes, below = look.button.height / 2 + 8.dp.toPx())
         drawNeck(view, path, isFurious = game.isFurious)
-        drawTargets(view, game, viewModel.flashes)
+        viewModel.solos.forEach { drawSolo(view, path, it, timeMs, level.approachMs) }
+        drawTargets(view, look, path, viewModel.flashes, game::isHeld)
         // The farthest first, so that the near ones are over them
         val last = game.notes.indexOfLast { it.timeMs <= timeMs + level.approachMs }
         val from = game.notes.indexOfFirst { it.endMs >= timeMs - 400f }
-        if (from < 0) return@Canvas
-        for (index in last downTo from) {
-            drawNote(view, path, game.notes[index], game.stateOf(index), timeMs, level.approachMs, game.isFurious)
+        if (from >= 0) {
+            for (index in last downTo from) {
+                val note = game.notes[index]
+                drawNote(view, look, path, note, game.stateOf(index), timeMs, level.approachMs, game.isFurious, isSolo = viewModel.solos.any { note.timeMs in it })
+            }
         }
+        drawBursts(view, look, path, viewModel.bursts)
     }
 }
 
@@ -101,27 +125,181 @@ private fun DrawScope.drawNeck(view: NeckView, path: Path, isFurious: Boolean) {
     }
 }
 
-private fun DrawScope.drawTargets(view: NeckView, game: GameSession, flashes: Array<LaneFlash?>) {
+/** How big the buttons and the notes are where they are touched. */
+internal class TapLook(density: Density, laneWidth: Float, val shape: TapShape, size: TapSize) {
+    private val height = with(density) { size.heightDp.dp.toPx() }
+    private val side = minOf(laneWidth * 0.94f, height * 1.25f)
+    val button: Size = if (shape == TapShape.BAR) Size(laneWidth * 0.9f, height) else Size(side, side)
+
+    /** Flatter, to tell when it is over its button. */
+    val note: Size = if (shape == TapShape.BAR) Size(laneWidth * 0.8f, height * 0.35f + with(density) { 15.dp.toPx() }) else Size(side * 0.88f, side * 0.7f)
+}
+
+private fun DrawScope.drawShape(path: Path, shape: TapShape, color: Color, center: Offset, size: Size, style: DrawStyle = Fill) {
+    val corner = Offset(center.x - size.width / 2, center.y - size.height / 2)
+    when (shape) {
+        TapShape.BAR -> drawRoundRect(color, corner, size, CornerRadius(minOf(size.height / 2, size.width / 4)), style)
+        TapShape.ROUND -> drawOval(color, corner, size, style = style)
+        TapShape.SQUARE -> drawRoundRect(color, corner, size, CornerRadius(size.width * 0.12f), style)
+        TapShape.DIAMOND -> {
+            path.reset()
+            path.moveTo(center.x, corner.y)
+            path.lineTo(corner.x + size.width, center.y)
+            path.lineTo(center.x, corner.y + size.height)
+            path.lineTo(corner.x, center.y)
+            path.close()
+            drawPath(path, color, style = style)
+        }
+    }
+}
+
+internal fun DrawScope.drawTargets(view: NeckView, look: TapLook, path: Path, flashes: Array<LaneFlash?>, isHeld: (Int) -> Boolean) {
     val now = System.nanoTime()
-    val height = NOTE_HEIGHT.toPx()
     for (lane in 0 until view.lanes) {
-        val width = view.laneWidth(1f) * NOTE_WIDTH
-        val corner = Offset(view.x(lane + 0.5f, 1f) - width / 2, view.touchY - height / 2)
+        val center = Offset(view.x(lane + 0.5f, 1f), view.touchY)
         val flash = flashes.getOrNull(lane)
         val light = if (flash == null) 0f else (1f - (now - flash.atNs) / FLASH_NS).coerceIn(0f, 1f)
         val isMistake = flash?.touch == Touch.MISS
         val color = LaneColors[lane]
-        if (light > 0f && isMistake) drawCross(corner + Offset(width / 2, height / 2), height * 0.6f, light)
-        if ((light > 0f && !isMistake) || game.isHeld(lane)) {
-            val grown = height * (1f + light)
-            drawRoundRect(
-                color.copy(alpha = if (game.isHeld(lane)) 0.5f else 0.6f * light),
-                Offset(corner.x - (grown - height) / 2, view.touchY - grown / 2),
-                Size(width + grown - height, grown),
-                CornerRadius(grown / 2)
+        drawShape(path, look.shape, color.copy(alpha = 0.14f), center, look.button)
+        if (light > 0f && isMistake) drawCross(center, look.button.minDimension * 0.35f, light)
+        if ((light > 0f && !isMistake) || isHeld(lane)) {
+            drawShape(path, look.shape, color.copy(alpha = if (isHeld(lane)) 0.5f else 0.6f * light), center, look.button * (1f + 0.25f * light))
+        }
+        drawShape(path, look.shape, color, center, look.button, Stroke(3.dp.toPx()))
+    }
+}
+
+/** A note explodes: its light goes up the lane, a wave with its shape opens, and it leaves shards, sparks and embers. */
+internal fun DrawScope.drawBursts(view: NeckView, look: TapLook, path: Path, bursts: Collection<NoteBurst>) {
+    val now = System.nanoTime()
+    // The light goes under all the pieces
+    for (burst in bursts) if (now - burst.atNs in 0..NoteBurst.LASTS_NS.toLong()) drawBlast(view, look, path, burst, (now - burst.atNs) / 1e9f)
+    for (burst in bursts) if (now - burst.atNs in 0..NoteBurst.LASTS_NS.toLong()) drawPieces(view, look, path, burst, (now - burst.atNs) / 1e9f)
+}
+
+/** 1 at the beginning, and 0 from [lasts] on. */
+private fun fading(seconds: Float, lasts: Float): Float = (1f - seconds / lasts).coerceIn(0f, 1f)
+
+private fun DrawScope.drawBlast(view: NeckView, look: TapLook, path: Path, burst: NoteBurst, seconds: Float) {
+    val color = LaneColors[burst.lane]
+    val center = Offset(view.x(burst.lane + 0.5f, 1f), view.touchY)
+    val light = fading(seconds, 0.32f)
+    if (light > 0f) {
+        path.trapezoid(view, burst.lane.toFloat(), burst.lane + 1f, view.scale(0.45f), 1f)
+        drawPath(path, Brush.verticalGradient(listOf(color.copy(alpha = 0f), color.copy(alpha = 0.5f * light * burst.power.coerceAtMost(1f))), view.y(view.scale(0.45f)), view.touchY))
+        val radius = look.button.maxDimension * (0.7f + 0.5f * burst.power) * (1.15f - 0.4f * light)
+        drawCircle(
+            Brush.radialGradient(0f to Color.White.copy(alpha = 0.85f * light), 0.35f to color.copy(alpha = 0.7f * light), 1f to color.copy(alpha = 0f), center = center, radius = radius),
+            radius, center
+        )
+    }
+    // The note itself, white hot for an instant
+    val hot = fading(seconds, 0.12f)
+    if (hot > 0f) drawShape(path, look.shape, Color.White.copy(alpha = hot), center, look.note * (1.3f - 0.3f * hot))
+    for (wave in 0 until if (burst.power >= NoteBurst.PERFECT) 2 else 1) {
+        val since = seconds - wave * 0.08f
+        val left = fading(since, 0.45f)
+        if (since < 0f || left == 0f) continue
+        // Fast at first
+        val open = 1f - left * left
+        drawShape(
+            path, look.shape, lerp(color, Color.White, if (wave == 0) 0.35f else 0f).copy(alpha = left), center,
+            look.button * (1f + (0.55f + 0.45f * burst.power) * open), Stroke((1f + 6f * left * burst.power).dp.toPx())
+        )
+    }
+}
+
+private fun DrawScope.drawPieces(view: NeckView, look: TapLook, path: Path, burst: NoteBurst, seconds: Float) {
+    val color = LaneColors[burst.lane]
+    val center = Offset(view.x(burst.lane + 0.5f, 1f), view.touchY)
+    val lasts = NoteBurst.LASTS_NS / 1e9f
+    val unit = 1.dp.toPx()
+    // The air stops them
+    fun gone(time: Float, drag: Float) = (1f - exp(-drag * time)) / drag
+
+    for (piece in 0 until (NoteBurst.SHARDS * burst.power).toInt().coerceAtMost(NoteBurst.SHARDS)) {
+        val x = burst.chance(piece, 0)
+        val y = burst.chance(piece, 1)
+        val life = lasts * (0.72f + 0.28f * burst.chance(piece, 2))
+        val left = fading(seconds, life)
+        if (left == 0f) continue
+        val way = gone(seconds, 3.2f)
+        val place = center + Offset(
+            x * look.note.width / 2 + (x * 330f + burst.chance(piece, 2) * 110f) * unit * way * burst.power,
+            y * look.note.height / 2 + ((y * 170f - 330f) * way * burst.power + 520f * seconds * seconds) * unit
+        )
+        val size = (13f + 6f * burst.chance(piece, 3)) * unit * (0.45f + 0.55f * left)
+        val turn = burst.chance(piece, 4) * (PI.toFloat() + 14f * seconds)
+        path.reset()
+        for (corner in 0 until 3) {
+            val angle = turn + corner * 2.1f + burst.chance(piece, 5) * 0.5f * corner
+            val reach = if (corner == 0) size * 1.25f else size * 0.75f
+            val at = place + Offset(cos(angle) * reach, sin(angle) * reach)
+            if (corner == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
+        }
+        path.close()
+        // They cool down
+        drawPath(path, lerp(color, Color.White, 0.15f + fading(seconds, 0.45f) * 0.75f), alpha = (left * 2.2f).coerceAtMost(1f))
+        // A bright edge, to be seen over any color
+        drawPath(path, Color.White, alpha = left * 0.55f, style = Stroke(unit))
+    }
+
+    val spark = if (burst.power > NoteBurst.PERFECT) SoloFar else lerp(color, Color.White, 0.55f)
+    for (piece in NoteBurst.SHARDS until NoteBurst.SHARDS + (NoteBurst.SPARKS * burst.power).toInt().coerceAtMost(NoteBurst.SPARKS)) {
+        val left = fading(seconds, 0.42f + 0.12f * burst.chance(piece, 0))
+        if (left == 0f) continue
+        // All around, but mostly up
+        val angle = -PI.toFloat() / 2 + burst.chance(piece, 1) * abs(burst.chance(piece, 1)).coerceAtLeast(0.35f) * PI.toFloat()
+        val speed = (620f + 260f * burst.chance(piece, 2)) * unit * burst.power
+        fun at(time: Float) = center + Offset(cos(angle), sin(angle)) * (look.button.minDimension * 0.3f + speed * gone(time, 4.5f)) + Offset(0f, 220f * unit * time * time)
+        drawLine(spark, at((seconds - 0.055f).coerceAtLeast(0f)), at(seconds), strokeWidth = (1.2f + 2.2f * left) * unit, cap = StrokeCap.Round, alpha = left)
+    }
+
+    for (piece in NoteBurst.SHARDS + NoteBurst.SPARKS until NoteBurst.SHARDS + NoteBurst.SPARKS + NoteBurst.EMBERS) {
+        val left = fading(seconds, lasts * (0.85f + 0.15f * burst.chance(piece, 0)))
+        if (left == 0f || seconds < 0.05f) continue
+        val sway = sin(seconds * 9f + burst.chance(piece, 1) * 3f) * 5f
+        val place = center + Offset(
+            burst.chance(piece, 2) * look.button.width * (0.45f + 0.35f * seconds) + sway * unit,
+            burst.chance(piece, 3) * look.button.height * 0.35f - (110f + 70f * burst.chance(piece, 4)) * unit * seconds * burst.power
+        )
+        val radius = (2.4f + 1.1f * burst.chance(piece, 5)) * unit * (0.4f + 0.6f * left)
+        drawCircle(color, radius * 2.4f, place, alpha = 0.22f * left)
+        drawCircle(lerp(color, Color.White, 0.6f * left), radius, place, alpha = left)
+    }
+}
+
+/** The part of the neck of a solo is on fire: it is seen coming, and its edges burn while it is played. */
+private fun DrawScope.drawSolo(view: NeckView, path: Path, solo: GameSolo, timeMs: Float, approachMs: Float) {
+    val start = ((solo.startMs - timeMs) / approachMs).coerceAtLeast(NeckView.NEAREST)
+    val end = ((solo.endMs - timeMs) / approachMs).coerceAtMost(1f)
+    if (end <= start) return
+    path.trapezoid(view, 0f, view.lanes.toFloat(), view.scale(end), view.scale(start))
+    drawPath(path, Brush.verticalGradient(listOf(SoloFar.copy(alpha = 0.1f), SoloNear.copy(alpha = 0.38f)), view.y(view.scale(1f)), view.touchY))
+    // They come with the music
+    var wave = (ceil((timeMs + start * approachMs) / WAVE_MS) * WAVE_MS)
+    while (wave < timeMs + end * approachMs) {
+        val scale = view.scale((wave - timeMs) / approachMs)
+        val color = lerp(SoloNear, SoloFar, 0.5f + 0.5f * sin(wave / 900f))
+        drawLine(
+            color, Offset(view.x(0f, scale), view.y(scale)), Offset(view.x(view.lanes.toFloat(), scale), view.y(scale)),
+            strokeWidth = 5.dp.toPx() * scale, alpha = 0.45f
+        )
+        wave += WAVE_MS
+    }
+    if (timeMs !in solo) return
+    for (edge in 0..1) {
+        val outwards = if (edge == 0) -1f else 1f
+        for (flame in 0 until FLAMES) {
+            val scale = view.scale(NeckView.NEAREST + (1f - NeckView.NEAREST) * flame / FLAMES)
+            val reach = (0.6f + 0.4f * sin(timeMs / 90f + flame * 1.9f + edge)) * 26.dp.toPx() * scale
+            val foot = Offset(view.x(if (edge == 0) 0f else view.lanes.toFloat(), scale), view.y(scale))
+            drawLine(
+                if (flame % 2 == 0) SoloNear else SoloFar, foot, foot + Offset(outwards * reach * 0.5f, -reach * 1.5f),
+                strokeWidth = 7.dp.toPx() * scale, cap = StrokeCap.Round, alpha = 0.85f
             )
         }
-        drawRoundRect(color, corner, Size(width, height), CornerRadius(height / 2), Stroke(2.dp.toPx()))
     }
 }
 
@@ -136,7 +314,7 @@ private fun DrawScope.drawCross(center: Offset, reach: Float, light: Float) {
 }
 
 private fun DrawScope.drawNote(
-    view: NeckView, path: Path, note: GameNote, state: NoteState, timeMs: Float, approachMs: Float, isFurious: Boolean
+    view: NeckView, look: TapLook, path: Path, note: GameNote, state: NoteState, timeMs: Float, approachMs: Float, isFurious: Boolean, isSolo: Boolean
 ) {
     val isLost = state == NoteState.MISSED || state == NoteState.LET_GO
     val color = if (isLost) Color(0xFF666666) else LaneColors[note.lane]
@@ -151,24 +329,15 @@ private fun DrawScope.drawNote(
     val ahead = (note.timeMs - timeMs) / approachMs
     if (state == NoteState.HIT || state == NoteState.HELD || ahead > 1f || ahead < NeckView.NEAREST) return
     val scale = view.scale(ahead)
-    val width = view.laneWidth(scale) * NOTE_WIDTH
-    val height = NOTE_HEIGHT.toPx() * scale
+    val center = Offset(view.x(note.lane + 0.5f, scale), view.y(scale))
+    val size = look.note * scale
     // It comes out of the dark
     val alpha = ((1f - ahead) * 5f).coerceIn(0f, 1f)
-    drawRoundRect(
-        color.copy(alpha = alpha),
-        Offset(view.x(note.lane + 0.5f, scale) - width / 2, view.y(scale) - height / 2),
-        Size(width, height),
-        CornerRadius(height / 2)
-    )
+    if (isSolo && !isLost) drawShape(path, look.shape, SoloNear.copy(alpha = alpha * (0.35f + 0.2f * sin(timeMs / 110f))), center, size * 1.35f)
+    drawShape(path, look.shape, color.copy(alpha = alpha), center, size)
     // White inside while the points are doubled
     if (isFurious && !isLost) {
-        drawRoundRect(
-            Color.White.copy(alpha = alpha),
-            Offset(view.x(note.lane + 0.5f, scale) - width * 0.35f, view.y(scale) - height * 0.2f),
-            Size(width * 0.7f, height * 0.4f),
-            CornerRadius(height * 0.2f)
-        )
+        drawShape(path, look.shape, Color.White.copy(alpha = alpha), center, Size(size.width * 0.6f, size.height * 0.4f))
     }
 }
 
@@ -181,6 +350,8 @@ private fun Path.trapezoid(view: NeckView, left: Float, right: Float, far: Float
     close()
 }
 
-private val NOTE_HEIGHT = 26.dp
-private const val NOTE_WIDTH = 0.8f
+private val SoloNear = Color(0xFFFF6A00)
+private val SoloFar = Color(0xFFFFD60A)
+private const val WAVE_MS = 260f
+private const val FLAMES = 16
 private const val FLASH_NS = 220_000_000f

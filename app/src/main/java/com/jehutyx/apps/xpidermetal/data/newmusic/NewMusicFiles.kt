@@ -82,6 +82,38 @@ class NewMusicFiles(
         changesInside(old, oldFolder, newFolder)
     }
 
+    /**
+     * To [path], from the root, creating the folders above that are not there. It can be inside of a folder with the name that
+     * it has now. Never into one that already exists.
+     */
+    fun relocate(folder: NewFolder, path: String) {
+        val segments = NewMusic.segments(path)
+        val name = segments.lastOrNull() ?: return
+        val above = segments.dropLast(1)
+        if (above.joinToString("/").equals(folder.parent, ignoreCase = true)) return rename(folder, name)
+        if (tree.findFolder(rootId, segments) != null) throw NameTakenException()
+        val songs = songsIn(folder.id)
+        songs.forEach { checkFree(tree, it) }
+        val oldFolder = tree.fileOf(folder.id)
+        // With a name that nobody has, because one of the folders above can have the one of now
+        val passing = NewMusic.freeFolder(name + PART, namesIn(folder.parentId))
+        var current = tree.rename(folder.id, passing)
+        var parentId = folder.parentId
+        try {
+            val to = tree.findOrCreateFolder(rootId, above)
+            current = tree.move(current, parentId, to)
+            parentId = to
+            current = tree.rename(current, name)
+        } catch (e: Exception) {
+            // As it was. The folders that were made for it go before, since one of them can have its name
+            runCatching { if (parentId != folder.parentId) current = tree.move(current, parentId, folder.parentId) }
+            runCatching { removeEmpty(listOf(above.joinToString("/"))) }
+            runCatching { tree.rename(current, folder.name) }
+            throw e
+        }
+        changesInside(songs, oldFolder, tree.fileOf(current))
+    }
+
     private fun renameEntry(id: String, old: String, name: String): String {
         // The storage ignores the case, so it would find its own old name taken
         val current = if (old.equals(name, ignoreCase = true)) tree.rename(id, "$name$PART") else id

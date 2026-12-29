@@ -33,6 +33,7 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.data.db.GameRecordEntity
 import com.jehutyx.apps.xpidermetal.data.game.CoverRecord
 import com.jehutyx.apps.xpidermetal.data.game.GameRecordsRepository
+import com.jehutyx.apps.xpidermetal.core.game.GameInstrument
 import com.jehutyx.apps.xpidermetal.data.game.SongRecord
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.ui.components.SongLabel
@@ -90,8 +91,8 @@ fun GameRecordsScreen(viewModel: GameRecordsViewModel, startsWithPuzzle: Boolean
                     SongLabel(record.best.album, "$size×$size · ${record.best.summary()}", record.coverUri, row)
                 }
             } else {
-                items(songs.orEmpty(), key = { "${it.track.id}/${it.level}" }) { record ->
-                    SongLabel(record.track.title, "${stringResource(record.level.label)} · ${record.best.summary()}", record.track.albumArtUri, row)
+                items(songs.orEmpty(), key = { "${it.track.id}/${it.best.level}" }) { record ->
+                    SongLabel(record.track.title, listOfNotNull(stringResource(record.level.label), record.instrument.takeIf { it != GameInstrument.ALL }?.let { stringResource(it.label) }, record.best.summary()).joinToString(" · "), record.track.albumArtUri, row)
                 }
             }
         }

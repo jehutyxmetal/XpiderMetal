@@ -123,8 +123,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     private var mediaLibrarySession: MediaLibrarySession? = null
     private val queueNotification = QueueNotification(
         this,
-        isVis = { isCurrentVis },
-        visIntent = { Intent(this, XpiderPlaybackService::class.java).setAction(ACTION_VIS) },
+        isFavorite = { isCurrentFavorite },
+        favoriteIntent = { Intent(this, XpiderPlaybackService::class.java).setAction(ACTION_FAVORITE) },
         closeIntent = { Intent(this, XpiderPlaybackService::class.java).setAction(ACTION_CLOSE) }
     )
     private var latestAudioSettings: AudioSettings = AudioSettings()
@@ -155,6 +155,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     private val currentTrackId = MutableStateFlow<Long?>(null)
     private val isShuffled = MutableStateFlow(false)
     private var isCurrentVis = false
+    private var isCurrentFavorite = false
 
     /** While the last queue is put back, which is not the user choosing something. */
     private var isRestoring = false
@@ -377,6 +378,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             val isVis = combine(currentTrackId, visRepository.ids) { trackId, ids -> trackId in ids }
             combine(isVis, isFavorite, isShuffled, ::Triple).distinctUntilChanged().collect { (isVis, isFavorite, isShuffled) ->
                 isCurrentVis = isVis
+                isCurrentFavorite = isFavorite
                 refreshWidgets()
                 mediaLibrarySession?.setCustomLayout(PlayerButtons.of(isVis, isFavorite, isShuffled, strings))
                 // Media3 only looks after its own notification
@@ -445,8 +447,8 @@ class XpiderPlaybackService : MediaLibraryService() {
             closePlayer()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_VIS) {
-            player?.let { serviceScope.launch { toggleVis(it) } }
+        if (intent?.action == ACTION_FAVORITE) {
+            player?.let { serviceScope.launch { toggleFavorite(it) } }
             return START_NOT_STICKY
         }
         WidgetCommand.of(intent)?.let { command ->
@@ -930,7 +932,7 @@ class XpiderPlaybackService : MediaLibraryService() {
         private const val TRACK_GAP_MS = 700L
         private const val CONNECT_SETTLE_MS = 1_000L
         private const val SEEK_STEP_MS = 10_000L
-        private const val ACTION_VIS = "com.jehutyx.apps.xpidermetal.TOGGLE_VIS"
+        private const val ACTION_FAVORITE = "com.jehutyx.apps.xpidermetal.TOGGLE_FAVORITE"
         private const val ACTION_CLOSE = "com.jehutyx.apps.xpidermetal.CLOSE_PLAYER"
         private const val ACTION_RESUME = "com.jehutyx.apps.xpidermetal.RESUME_ON_CONNECT"
 

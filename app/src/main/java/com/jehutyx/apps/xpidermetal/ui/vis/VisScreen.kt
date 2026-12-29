@@ -1,8 +1,10 @@
 package com.jehutyx.apps.xpidermetal.ui.vis
 
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.runtime.produceState
@@ -90,6 +92,21 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
         if (state != null && ready != null) scope.launch { context.startActivity(VisShare.chooser(context, state, ready)) }
     }
 
+    var isSaving by remember { mutableStateOf(false) }
+    val save: () -> Unit = {
+        val ready = picture
+        if (ready != null && !isSaving) scope.launch {
+            isSaving = true
+            try {
+                val folder = viewModel.save(ready, context.getString(R.string.vis_picture_name))
+                val told = if (folder != null) context.getString(R.string.vis_saved, folder) else context.getString(R.string.download_not_saved)
+                Toast.makeText(context, told, Toast.LENGTH_LONG).show()
+            } finally {
+                isSaving = false
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.vis_title)) },
@@ -155,7 +172,7 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Share(picture, onShare = share)
+                        Share(picture, isSaving, onShare = share, onSave = save)
                     }
                 }
             }
@@ -282,7 +299,7 @@ private val VisUiState.canShare: Boolean get() = profile != null || play != null
 
 /** Shows what is going to be sent, as it is going to be sent. */
 @Composable
-private fun Share(picture: Bitmap?, onShare: () -> Unit) {
+private fun Share(picture: Bitmap?, isSaving: Boolean, onShare: () -> Unit, onSave: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             stringResource(R.string.vis_share_title).uppercase(),
@@ -308,6 +325,14 @@ private fun Share(picture: Bitmap?, onShare: () -> Unit) {
         ) {
             Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(stringResource(R.string.share_action).uppercase(), modifier = Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(
+            onClick = onSave,
+            enabled = picture != null && !isSaving,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.vis_save).uppercase(), modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

@@ -398,7 +398,7 @@ private fun CoverButton(icon: ImageVector, label: Int, isEnabled: Boolean, onCli
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CoverSearchSheet(
+internal fun CoverSearchSheet(
     search: CoverSearch,
     onSearch: (artist: String, album: String) -> Unit,
     onDismiss: () -> Unit,

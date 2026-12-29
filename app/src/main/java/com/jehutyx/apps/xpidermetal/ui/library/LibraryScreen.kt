@@ -340,7 +340,8 @@ fun LibraryScreen(
             SectionActions(
                 isEnabled = if (activeDrill != null) state.drillDownTracks.isNotEmpty() else state.sectionSize > 0,
                 onPlay = { isShuffled -> viewModel.playSection(isShuffled, onOpenNowPlaying) },
-                onChooseShuffle = { showShuffleMethods = true }
+                onChooseShuffle = { showShuffleMethods = true },
+                shuffleMethod = shuffleMethod
             ) {
                 val inServer = if (activeDrill is LibraryDrillDown.AlbumDetail) {
                     state.drillDownTracks.filter { it.isRemote && it.isStreamed }

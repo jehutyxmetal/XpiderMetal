@@ -123,7 +123,7 @@ private val FileMove.needsAttention: Boolean get() = problem != null && problem 
 private fun Options(state: OrganizeState, organizer: FileOrganizer) {
     val pattern = state.pattern
     if (pattern != null) {
-        PatternField(pattern, organizer::setPattern)
+        PatternField(pattern, onChange = organizer::setPattern)
         if (!FileNamePattern.isValid(pattern)) {
             Text(stringResource(R.string.rename_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -144,7 +144,14 @@ private fun Options(state: OrganizeState, organizer: FileOrganizer) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PatternField(pattern: String, onChange: (String) -> Unit) {
+internal fun PatternField(
+    pattern: String,
+    /** The names of what can be put in it, and how it is written. */
+    tokens: List<Pair<String, String>> = NameToken.entries.map { stringResource(it.label) to it.code },
+    examples: List<String> = FileNamePattern.EXAMPLES,
+    isValid: (String) -> Boolean = FileNamePattern::isValid,
+    onChange: (String) -> Unit
+) {
     var field by remember { mutableStateOf(TextFieldValue(pattern, TextRange(pattern.length))) }
     fun set(value: TextFieldValue) {
         field = value
@@ -155,25 +162,25 @@ internal fun PatternField(pattern: String, onChange: (String) -> Unit) {
         onValueChange = ::set,
         label = { Text(stringResource(R.string.rename_pattern)) },
         singleLine = true,
-        isError = !FileNamePattern.isValid(field.text),
+        isError = !isValid(field.text),
         modifier = Modifier.fillMaxWidth()
     )
     // Where the cursor is, or instead of what is selected
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        NameToken.entries.forEach { token ->
+        tokens.forEach { (name, code) ->
             AssistChip(
                 onClick = {
                     val selection = field.selection
-                    val text = field.text.replaceRange(selection.min, selection.max, token.code)
-                    set(TextFieldValue(text, TextRange(selection.min + token.code.length)))
+                    val text = field.text.replaceRange(selection.min, selection.max, code)
+                    set(TextFieldValue(text, TextRange(selection.min + code.length)))
                 },
-                label = { Text(stringResource(token.label)) }
+                label = { Text(name) }
             )
         }
     }
     Note(stringResource(R.string.rename_examples))
     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FileNamePattern.EXAMPLES.forEach { example ->
+        examples.forEach { example ->
             FilterChip(
                 selected = field.text == example,
                 onClick = { set(TextFieldValue(example, TextRange(example.length))) },
@@ -183,7 +190,7 @@ internal fun PatternField(pattern: String, onChange: (String) -> Unit) {
     }
 }
 
-private val NameToken.label: Int
+internal val NameToken.label: Int
     get() = when (this) {
         NameToken.TRACK -> R.string.token_track
         NameToken.TITLE -> R.string.info_title

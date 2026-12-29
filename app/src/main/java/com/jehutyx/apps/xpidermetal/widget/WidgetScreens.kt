@@ -12,22 +12,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The screen of the app that somebody asked for in a widget. */
+/** The screen of the app that somebody asked for in a widget, or in a shortcut of the home screen. */
 data class WidgetScreen(val kind: Kind, val trackId: Long = 0L) {
-    enum class Kind { NOW_PLAYING, VIS, LYRICS_SEARCH, LYRICS_EDITOR }
+    enum class Kind { NOW_PLAYING, VIS, LYRICS_SEARCH, LYRICS_EDITOR, METAL_HERO, PUZZLE }
 
     fun intent(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 25,
-        Intent(context, MainActivity::class.java).setAction(PREFIX + kind.name).putExtra(TRACK, trackId)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        context, 25, request(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
+
+    fun request(context: Context): Intent = Intent(context, MainActivity::class.java).setAction(PREFIX + kind.name).putExtra(TRACK, trackId)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     companion object {
         private const val PREFIX = "com.jehutyx.apps.xpidermetal.WIDGET_OPEN_"
         private const val TRACK = "track"
 
-        /** Null if it is not from a widget. */
+        /** Null if it is not from any of them. */
         fun of(intent: Intent): WidgetScreen? {
             val name = intent.action?.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX) ?: return null
             return Kind.entries.find { it.name == name }?.let { WidgetScreen(it, intent.getLongExtra(TRACK, 0L)) }

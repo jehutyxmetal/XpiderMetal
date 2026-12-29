@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
@@ -39,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -48,6 +52,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,6 +110,8 @@ internal fun BuildsSettings(viewModel: SettingsViewModel) {
     val look by viewModel.look.collectAsStateWithLifecycle()
     val own by viewModel.ownBuilds.collectAsStateWithLifecycle()
     var edited by remember { mutableStateOf<OwnBuild?>(null) }
+    var isCreating by remember { mutableStateOf(false) }
+    var isKeeping by remember { mutableStateOf(false) }
     var deleted by remember { mutableStateOf<OwnBuild?>(null) }
     val files = rememberBuildFiles(viewModel)
     val now = look ?: return
@@ -111,12 +119,18 @@ internal fun BuildsSettings(viewModel: SettingsViewModel) {
 
     Text(stringResource(R.string.builds_desc), style = MaterialTheme.typography.bodyMedium, color = quiet)
     Button(
-        onClick = { edited = OwnBuild(UUID.randomUUID().toString(), name = "", look = now) },
+        onClick = { isCreating = true },
         modifier = Modifier.fillMaxWidth()
     ) {
         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
         Text(stringResource(R.string.build_create).uppercase(), modifier = Modifier.padding(start = 8.dp))
     }
+    val kept = own.find { it.look.normalized() == now }
+    OutlinedButton(onClick = { isKeeping = true }, enabled = kept == null, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Outlined.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.build_keep_now).uppercase(), modifier = Modifier.padding(start = 8.dp))
+    }
+    if (kept != null) Text(stringResource(R.string.build_kept_as, kept.name), style = MaterialTheme.typography.bodySmall, color = quiet)
     OutlinedButton(onClick = files.load, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
         Text(stringResource(R.string.build_load).uppercase(), modifier = Modifier.padding(start = 8.dp))
@@ -152,6 +166,28 @@ internal fun BuildsSettings(viewModel: SettingsViewModel) {
                 viewModel.saveBuild(it)
             },
             onDismiss = { edited = null }
+        )
+    }
+    if (isCreating) {
+        val cover = remember { viewModel.currentCover ?: SAMPLE_COVER }
+        BuildAssistant(
+            first = remember { now },
+            cover = cover,
+            onSave = {
+                isCreating = false
+                viewModel.saveBuild(it)
+            },
+            onDismiss = { isCreating = false }
+        )
+    }
+    if (isKeeping) {
+        KeepLookDialog(
+            look = now,
+            onSave = { name ->
+                isKeeping = false
+                viewModel.saveBuild(OwnBuild(UUID.randomUUID().toString(), name, now))
+            },
+            onDismiss = { isKeeping = false }
         )
     }
     deleted?.let { build ->
@@ -326,13 +362,7 @@ private fun BuildEditor(build: OwnBuild, cover: String, onSave: (OwnBuild) -> Un
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 item {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it.take(LookFile.MAX_NAME) },
-                        label = { Text(stringResource(R.string.build_name)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    NameField(name) { name = it }
                 }
                 lookOptions(look, cover) { look = it }
             }
@@ -349,6 +379,94 @@ private fun BuildEditor(build: OwnBuild, cover: String, onSave: (OwnBuild) -> Un
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.save).uppercase()) }
                 }
+            }
+        }
+    }
+    if (isPreviewed) LookPreview(look.normalized(), cover, name.trim()) { isPreviewed = false }
+}
+
+@Composable
+private fun NameField(name: String, onChange: (String) -> Unit) = OutlinedTextField(
+    value = name,
+    onValueChange = { onChange(it.take(LookFile.MAX_NAME)) },
+    label = { Text(stringResource(R.string.build_name)) },
+    singleLine = true,
+    modifier = Modifier.fillMaxWidth()
+)
+
+/** What is seen now becomes a build. It only needs a name. */
+@Composable
+private fun KeepLookDialog(look: Look, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.build_keep_now)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(summaryOf(look), style = MaterialTheme.typography.bodySmall)
+                NameField(name) { name = it }
+            }
+        },
+        confirmButton = { TextButton({ onSave(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
+
+/** Makes a build one part at a time, always with what it looks like. The last step gives it a name. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BuildAssistant(first: Look, cover: String, onSave: (OwnBuild) -> Unit, onDismiss: () -> Unit) {
+    val parts = LookPart.entries
+    var step by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }
+    var look by remember { mutableStateOf(first) }
+    var isPreviewed by remember { mutableStateOf(false) }
+    val part = parts.getOrNull(step)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxHeight().imePadding().navigationBarsPadding()) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.build_step, step + 1, parts.size + 1).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
+                LinearProgressIndicator(progress = { (step + 1f) / (parts.size + 1) }, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(part?.title ?: R.string.build_part_name), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(part?.hint ?: R.string.build_part_name_hint), style = MaterialTheme.typography.bodyMedium, color = quiet)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(LocalXpiderTokens.current.radiusCard))
+                        .clickable(onClickLabel = stringResource(R.string.build_preview), role = Role.Button) { isPreviewed = true }
+                ) {
+                    LookMiniature(look.normalized(), cover)
+                    Icon(
+                        Icons.Outlined.Visibility, contentDescription = stringResource(R.string.build_preview), tint = Color.White,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(6.dp).size(18.dp)
+                    )
+                }
+            }
+            // Each step begins at its top
+            key(step) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    if (part != null) lookOptions(look, cover, only = part, first = first) { look = it }
+                    else {
+                        item { NameField(name) { name = it } }
+                        item { Text(summaryOf(look.normalized()), style = MaterialTheme.typography.bodyMedium, color = quiet) }
+                    }
+                }
+            }
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ if (step == 0) onDismiss() else step-- }, Modifier.weight(1f)) {
+                    Text(stringResource(if (step == 0) R.string.cancel else R.string.previous).uppercase())
+                }
+                Button(
+                    onClick = { if (part != null) step++ else onSave(OwnBuild(UUID.randomUUID().toString(), name.trim(), look.normalized())) },
+                    enabled = part != null || name.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                ) { Text(stringResource(if (part != null) R.string.next else R.string.save).uppercase()) }
             }
         }
     }

@@ -125,7 +125,9 @@ class LyricsDownloads @Inject constructor(
         val missing = statuses.count { it.isMissing }
         val single = statuses.singleOrNull()
         if (missing == statuses.size) {
-            throw TaskFailure(single?.detail ?: strings.get(R.string.album_not_found))
+            // That there are none is not a problem to tell, but that they can't be saved is
+            val isQuiet = statuses.all { it.state == AlbumTrackOutcome.NOT_FOUND }
+            throw TaskFailure(single?.detail ?: strings.get(R.string.album_not_found), isQuiet = isQuiet)
         }
         if (single != null) return single.detail
         val ready = strings.get(R.string.task_lyrics_ready, statuses.size - missing, statuses.size)
