@@ -7,8 +7,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,15 +46,9 @@ import com.jehutyx.apps.xpidermetal.core.game.TapArea
 import com.jehutyx.apps.xpidermetal.core.game.TapShape
 import com.jehutyx.apps.xpidermetal.core.game.TapSize
 import com.jehutyx.apps.xpidermetal.core.game.Touch
-import com.jehutyx.apps.xpidermetal.core.model.Track
-import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
 import com.jehutyx.apps.xpidermetal.ui.library.SelectableChip
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.text.style.TextOverflow
 
+/** Only for the records of when a single instrument could be played. */
 @get:StringRes
 internal val GameInstrument.label: Int
     get() = when (this) {
@@ -91,37 +83,6 @@ private val TapArea.label: Int
         TapArea.LANE -> R.string.game_area_lane
         TapArea.BUTTON -> R.string.game_area_button
     }
-
-/** The instrument that is going to be played. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun InstrumentPicker(options: GameOptions, onChange: (GameOptions) -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Label(R.string.game_instrument)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
-        GameInstrument.entries.forEach { SelectableChip(it == options.instrument, stringResource(it.label)) { onChange(options.copy(instrument = it)) } }
-    }
-    if (options.instrument != GameInstrument.ALL) {
-        Text(stringResource(R.string.game_instrument_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** The last songs that were played. Nothing if there are none. */
-@Composable
-internal fun RecentSongs(tracks: List<Track>, modifier: Modifier = Modifier, onPick: (Track) -> Unit) {
-    if (tracks.isEmpty()) return
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Label(R.string.game_recent)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(tracks, key = { it.id }) { track ->
-                Column(Modifier.width(88.dp).clickable(role = Role.Button) { onPick(track) }) {
-                    TrackArtwork(uri = track.albumArtUri, size = 88.dp, cornerRadius = 8.dp)
-                    Text(track.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    Text(track.artist, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
 
 /** How the buttons are, which can be tried there. */
 @OptIn(ExperimentalMaterial3Api::class)

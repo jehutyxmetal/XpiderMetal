@@ -96,4 +96,33 @@ class AlbumLyricsSelectorTest {
         // One without length goes after one that fits
         assertEquals(401, select(candidate(durationSec = null, synced = whole), candidate(durationSec = 401, synced = whole))?.candidate?.durationSec)
     }
+
+    private fun lenient(vararg candidates: LyricsCandidate) = AlbumLyricsSelector.select(query, candidates.toList(), syncedOnly = false, isLenient = true)
+
+    @Test
+    fun usesTheWordsOfLyricsThatAreSyncedToAnotherVersion() {
+        val found = select(candidate(durationSec = 250, synced = "[00:01.00]one\n[00:02.00]two"))
+        assertEquals("one\ntwo", found?.content)
+        assertEquals(false, found?.isSynced)
+    }
+
+    @Test
+    fun aSingleSongAlsoTakesNamesThatAreAlmostTheSame() {
+        val longer = candidate(title = "Left Hand Path Full Dynamic Range", synced = null, plain = "words")
+        assertNull(select(longer))
+        assertEquals("words", lenient(longer)?.content)
+        // The same title and length, by somebody written in another way
+        assertEquals("[00:01.00]synced", lenient(candidate(artist = "Entombed AD"))?.content)
+        assertEquals("[00:01.00]synced", lenient(candidate(artist = "Nihilist"))?.content)
+        assertNull(lenient(candidate(artist = "Nihilist", durationSec = 300)))
+        assertNull(lenient(candidate(title = "Drowned"), candidate(title = "Path")))
+    }
+
+    @Test
+    fun whatCanNotBeCheckedComesLast() {
+        val unknown = candidate(synced = null, plain = "a\nb\nc\nd\ne", verifiable = false)
+        assertNull(select(unknown))
+        assertEquals("a\nb\nc\nd\ne", lenient(unknown)?.content)
+        assertEquals("right", lenient(unknown, candidate(synced = null, plain = "right"))?.content)
+    }
 }

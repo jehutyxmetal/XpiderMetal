@@ -3,7 +3,10 @@ package com.jehutyx.apps.xpidermetal.ui.newmusic
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,9 +23,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
@@ -40,6 +50,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -57,11 +68,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -91,7 +105,8 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.Edit
@@ -123,6 +138,8 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
     var sheet by remember { mutableStateOf<OpenSheet?>(null) }
     var isMenuOpen by remember { mutableStateOf(false) }
     var renamed by remember { mutableStateOf<Any?>(null) }
+    var deleted by remember { mutableStateOf<NewFolder?>(null) }
+    val isGrid = viewModel.isGrid.collectAsStateWithLifecycle().value ?: true
     var proposed by remember { mutableStateOf<Pair<FolderPlace, Int>?>(null) }
     val scope = rememberCoroutineScope()
     val tokens = LocalXpiderTokens.current
@@ -150,7 +167,14 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                 }
             },
             actions = {
+                if (!isIdle || state.isReading) Spinner(Modifier.padding(horizontal = 12.dp).size(20.dp))
                 if (state.place != null) {
+                    IconButton(onClick = { viewModel.setGrid(!isGrid) }) {
+                        Icon(
+                            if (isGrid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                            contentDescription = stringResource(if (isGrid) R.string.new_music_as_list else R.string.new_music_as_grid)
+                        )
+                    }
                     IconButton(onClick = viewModel::toggleAll, enabled = isIdle && state.content.files.isNotEmpty()) {
                         Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.select_all))
                     }
@@ -171,8 +195,11 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
             }
         )
         val place = state.place
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            item(key = "head") {
+        val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+        val works = state.work == NewMusicWork.CHANGING || state.work == NewMusicWork.WRITING || move?.isRunning == true
+        Box(Modifier.weight(1f)) {
+        LazyVerticalGrid(GridCells.Fixed(FOLDER_COLUMNS), modifier = Modifier.fillMaxSize()) {
+            item(key = "head", span = whole) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = tokens.spaceMd, vertical = tokens.spaceSm),
                     verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)
@@ -194,6 +221,7 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                             val count = state.content.songs.count { NewMusic.isIn(it.folder, state.folder) }
                             Quiet(
                                 if (state.content.files.isEmpty()) stringResource(R.string.new_music_empty)
+                                else if (count == 0) stringResource(R.string.new_music_no_songs)
                                 else pluralStringResource(R.plurals.songs, count, count) + ". " + stringResource(R.string.new_music_hint)
                             )
                             val archives = state.archives.size
@@ -209,15 +237,28 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
             }
             if (state.error == null && !state.isLoading) {
                 if (state.folder.isNotEmpty()) {
-                    item(key = "up") {
+                    item(key = "up", span = whole) {
                         val above = state.folder.substringBeforeLast('/', "").substringAfterLast('/').ifEmpty { place?.name.orEmpty() }
                         PlaceRow(Icons.Outlined.DriveFolderUpload, stringResource(R.string.new_music_back_to), above, Modifier.padding(horizontal = tokens.spaceMd), viewModel::goUp)
                     }
                 }
-                items(state.folders, key = { it.id }) { folder ->
+                items(state.folders, key = { it.id }, span = { if (isGrid) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { folder ->
                     val inside = state.inside(folder)
                     val songs = inside.count { it.kind == NewFileKind.SONG }
-                    EntryRow(
+                    if (isGrid) FolderCard(
+                        name = folder.name,
+                        detail = pluralStringResource(R.plurals.songs, songs, songs),
+                        cover = state.coverFileOf(folder),
+                        viewModel = viewModel,
+                        isSelected = inside.isNotEmpty() && inside.all { it.id in state.selected },
+                        isEnabled = isIdle,
+                        canSelect = inside.isNotEmpty(),
+                        onToggle = { viewModel.toggle(folder) },
+                        onOpen = { viewModel.openFolder(folder.path) },
+                        onRename = { renamed = folder },
+                        onTrash = { viewModel.trash(folder) },
+                        onDelete = { deleted = folder }
+                    ) else EntryRow(
                         title = folder.name,
                         detail = pluralStringResource(R.plurals.songs, songs, songs),
                         isSelected = inside.isNotEmpty() && inside.all { it.id in state.selected },
@@ -226,37 +267,31 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                         onToggle = { viewModel.toggle(folder) },
                         onOpen = { viewModel.openFolder(folder.path) },
                         onRename = { renamed = folder },
-                        onTrash = { viewModel.trash(folder) }
+                        onTrash = { viewModel.trash(folder) },
+                        onDelete = { deleted = folder }
                     ) { Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                items(state.files, key = { it.id }) { file ->
+                items(state.files, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { file ->
                     val info = state.infos[file.id]
-                    val isSong = file.kind == NewFileKind.SONG
                     EntryRow(
                         title = info?.text(SongField.TITLE)?.ifBlank { null } ?: file.name,
-                        detail = unpacking?.of(file)?.let { statusOf(it, unpacking?.file.orEmpty()) } ?: if (isSong) detailOf(file, info) else file.name.substringAfterLast('.').uppercase(),
-                        step = unpacking?.of(file)?.step,
-                        warning = if (isSong) warningOf(info) else null,
-                        note = file.name.takeIf { isSong && !info?.text(SongField.TITLE).isNullOrBlank() }?.let { if (state.hasLyrics(file)) "$it + LRC" else it },
+                        detail = detailOf(file, info),
+                        warning = warningOf(info),
+                        note = file.name.takeIf { !info?.text(SongField.TITLE).isNullOrBlank() }?.let { if (state.hasLyrics(file)) "$it + LRC" else it },
                         isSelected = file.id in state.selected,
                         isEnabled = isIdle,
                         isPlaying = playback?.id == file.id,
                         onToggle = { viewModel.toggle(file) },
-                        onOpen = { if (isSong) viewModel.play(file) else viewModel.toggle(file) },
+                        onOpen = { viewModel.play(file) },
                         onRename = { renamed = file },
                         onTrash = { viewModel.trash(file) }
                     ) {
-                        if (isSong || file.kind == NewFileKind.IMAGE) SongCover(file, info, viewModel)
-                        else Icon(
-                            when (file.kind) {
-                                NewFileKind.ARCHIVE -> Icons.Outlined.FolderZip
-                                else -> Icons.Outlined.Description
-                            },
-                            contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        SongCover(file, info, viewModel)
                     }
                 }
             }
+        }
+        if (works) Working(Modifier.align(Alignment.Center))
         }
 
         if (place != null && !state.isLoading && state.error == null) {
@@ -354,6 +389,21 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
             renamed = null
             viewModel.rename(item, text)
         }
+    }
+    deleted?.let { folder ->
+        val songs = state.content.songs.count { NewMusic.isIn(it.folder, folder.path) }
+        AlertDialog(
+            onDismissRequest = { deleted = null },
+            title = { Text(stringResource(R.string.new_music_delete_folder, folder.name)) },
+            text = { Text(pluralStringResource(R.plurals.new_music_delete_folder_desc, songs, songs)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleted = null
+                    viewModel.delete(folder)
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleted = null }) { Text(stringResource(R.string.cancel)) } }
+        )
     }
     proposed?.let { (chosen, songs) ->
         AlertDialog(
@@ -484,10 +534,9 @@ private fun EntryRow(
     isPlaying: Boolean = false,
     warning: String? = null,
     note: String? = null,
-    step: UnpackStep? = null,
+    onDelete: (() -> Unit)? = null,
     picture: @Composable () -> Unit
 ) {
-    var isMenuOpen by remember { mutableStateOf(false) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(modifier = Modifier.fillMaxWidth().clickable(enabled = isEnabled, onClick = onOpen).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = isSelected, onCheckedChange = { onToggle() }, enabled = isEnabled && canSelect)
@@ -504,24 +553,78 @@ private fun EntryRow(
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalXpiderTokens.current.badgePlainColor, maxLines = 2) }
         }
-        step?.let { StepIcon(it) }
-        Box {
-            IconButton(onClick = { isMenuOpen = true }, enabled = isEnabled) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.new_music_options_of, title), tint = quiet)
-            }
-            DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
-                DropdownMenuItem({ Text(stringResource(R.string.new_music_rename)) }, {
-                    isMenuOpen = false
-                    onRename()
-                })
-                DropdownMenuItem({ Text(stringResource(R.string.new_music_to_trash)) }, {
-                    isMenuOpen = false
-                    onTrash()
-                })
-            }
-        }
+        EntryMenu(title, isEnabled, quiet, onRename, onTrash, onDelete)
     }
 }
+
+@Composable
+private fun EntryMenu(title: String, isEnabled: Boolean, tint: Color, onRename: () -> Unit, onTrash: () -> Unit, onDelete: (() -> Unit)?) = Box {
+    var isOpen by remember { mutableStateOf(false) }
+    IconButton(onClick = { isOpen = true }, enabled = isEnabled) {
+        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.new_music_options_of, title), tint = tint)
+    }
+    DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+        fun close(action: () -> Unit): () -> Unit = {
+            isOpen = false
+            action()
+        }
+        DropdownMenuItem({ Text(stringResource(R.string.new_music_rename)) }, close(onRename))
+        DropdownMenuItem({ Text(stringResource(R.string.new_music_to_trash)) }, close(onTrash))
+        onDelete?.let { DropdownMenuItem({ Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }, close(it)) }
+    }
+}
+
+/** A folder in the grid. Holding it chooses it, as its box does. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderCard(
+    name: String, detail: String, cover: NewFile?, viewModel: NewMusicViewModel, isSelected: Boolean, isEnabled: Boolean, canSelect: Boolean,
+    onToggle: () -> Unit, onOpen: () -> Unit, onRename: () -> Unit, onTrash: () -> Unit, onDelete: () -> Unit
+) {
+    val picture by produceState<Bitmap?>(null, cover?.id) { value = cover?.let { viewModel.coverOf(it) } }
+    val shape = RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt)
+    Column(Modifier.padding(4.dp).clip(shape).combinedClickable(enabled = isEnabled, onLongClick = { if (canSelect) onToggle() }, onClick = onOpen)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            val shown = picture
+            if (shown == null) Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
+            else Image(shown.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // Over any cover
+            val behind = Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), CircleShape)
+            Box(Modifier.align(Alignment.TopStart).padding(2.dp).size(40.dp).then(behind)) {
+                Checkbox(checked = isSelected, onCheckedChange = { onToggle() }, enabled = isEnabled && canSelect, modifier = Modifier.fillMaxSize())
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(40.dp).then(behind)) {
+                EntryMenu(name, isEnabled, MaterialTheme.colorScheme.onSurface, onRename, onTrash, onDelete)
+            }
+        }
+        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp))
+        Text(
+            detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun Spinner(modifier: Modifier) {
+    val label = stringResource(R.string.new_music_busy)
+    CircularProgressIndicator(modifier.semantics { contentDescription = label }, strokeWidth = 2.dp)
+}
+
+/** Over the list while its files are being changed. */
+@Composable
+private fun Working(modifier: Modifier) = Surface(modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, shadowElevation = 8.dp) {
+    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(Modifier.size(48.dp))
+        Text(stringResource(R.string.new_music_busy), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+private const val FOLDER_COLUMNS = 3
 
 @Composable
 private fun SongCover(file: NewFile, info: NewSongInfo?, viewModel: NewMusicViewModel) {

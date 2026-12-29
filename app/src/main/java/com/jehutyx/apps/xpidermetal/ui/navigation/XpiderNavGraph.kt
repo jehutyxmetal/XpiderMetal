@@ -85,6 +85,7 @@ import com.jehutyx.apps.xpidermetal.ui.equalizer.EqualizerViewModel
 import com.jehutyx.apps.xpidermetal.ui.download.SongDownloadDialog
 import com.jehutyx.apps.xpidermetal.ui.game.GameRecordsScreen
 import com.jehutyx.apps.xpidermetal.ui.game.GameScreen
+import com.jehutyx.apps.xpidermetal.ui.game.GameViewModel
 import com.jehutyx.apps.xpidermetal.ui.game.PuzzleScreen
 import com.jehutyx.apps.xpidermetal.ui.download.SongDownloadViewModel
 import com.jehutyx.apps.xpidermetal.ui.home.HomeScreen
@@ -164,7 +165,7 @@ object Routes {
     const val LYRICS_ZIP = "lyrics_zip"
     const val NEW_MUSIC = "new_music"
     const val MERGE = "merge"
-    const val GAME = "game"
+    const val GAME = "game?${GameViewModel.TRACK}={${GameViewModel.TRACK}}"
     const val PUZZLE = "puzzle"
     const val GAME_RECORDS = "game_records?puzzle={puzzle}"
     const val TAG_EDITOR = "tag_editor/{trackId}"
@@ -177,6 +178,8 @@ object Routes {
     const val LYRICS_EDITOR = "lyrics_editor/{trackId}"
 
     fun settingsSection(section: SettingsSection) = "settings/${section.name}"
+    /** To play [trackId], or to choose a song there. */
+    fun game(trackId: Long? = null) = if (trackId == null) "game" else "game?${GameViewModel.TRACK}=$trackId"
     fun gameRecords(ofPuzzle: Boolean) = "game_records?puzzle=$ofPuzzle"
     fun recap(month: YearMonth) = "recap?${RecapViewModel.MONTH}=$month"
     fun geminiWeb(page: GeminiPage) = "gemini_web/${page.name}"
@@ -327,7 +330,7 @@ fun XpiderNavGraph(
                 WidgetScreen.Kind.LYRICS_SEARCH -> navController.navigate(Routes.lyricsSearch(screen.trackId)) { launchSingleTop = true }
                 WidgetScreen.Kind.LYRICS_EDITOR -> navController.navigate(Routes.lyricsEditor(screen.trackId)) { launchSingleTop = true }
                 // One that was left open goes on
-                WidgetScreen.Kind.METAL_HERO -> if (!navController.popBackStack(Routes.GAME, inclusive = false)) navController.navigate(Routes.GAME)
+                WidgetScreen.Kind.METAL_HERO -> if (!navController.popBackStack(Routes.GAME, inclusive = false)) navController.navigate(Routes.game())
                 WidgetScreen.Kind.PUZZLE -> if (!navController.popBackStack(Routes.PUZZLE, inclusive = false)) navController.navigate(Routes.PUZZLE)
             }
         }
@@ -337,7 +340,7 @@ fun XpiderNavGraph(
     val openRecap = { month: YearMonth -> navController.navigate(Routes.recap(month)) { launchSingleTop = true } }
     val openGemini = { page: GeminiPage -> navController.navigate(Routes.geminiWeb(page)) { launchSingleTop = true } }
     val openMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } }
-    val openGame = { navController.navigate(Routes.GAME) { launchSingleTop = true } }
+    val openGame = { navController.navigate(Routes.game()) { launchSingleTop = true } }
     val openPuzzle = { navController.navigate(Routes.PUZZLE) { launchSingleTop = true } }
     val openRecords = { ofPuzzle: Boolean -> navController.navigate(Routes.gameRecords(ofPuzzle)) { launchSingleTop = true } }
     val openLyricsZip = { navController.navigate(Routes.LYRICS_ZIP) { launchSingleTop = true } }
@@ -485,6 +488,7 @@ fun XpiderNavGraph(
                         onOpenSleepHistory = openSleepHistory,
                         onUploadLyrics = { track -> lyricsUploads.open(listOf(track)) },
                         onDownloadSong = { track -> songDownloads.download(listOf(track)) },
+                        onOpenGame = { track -> navController.navigate(Routes.game(track.id)) { launchSingleTop = true } },
                         onRequestAddSafFolder = onRequestFileAccess,
                         savedLyricsMessage = savedLyrics,
                         onSavedLyricsShown = { entry.savedStateHandle[SAVED_LYRICS] = null }
@@ -670,7 +674,7 @@ fun XpiderNavGraph(
                 composable(Routes.MERGE) {
                     MergeScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() })
                 }
-                composable(Routes.GAME) {
+                composable(Routes.GAME, arguments = listOf(navArgument(GameViewModel.TRACK) { nullable = true })) {
                     GameScreen(
                         viewModel = hiltViewModel(),
                         onExit = { navController.popBackStack(Routes.GAME, inclusive = true) },

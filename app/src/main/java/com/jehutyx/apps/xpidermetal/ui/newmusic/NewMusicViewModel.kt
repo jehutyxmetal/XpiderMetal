@@ -89,6 +89,8 @@ data class NewMusicUiState(
     val place: FolderPlace? = null,
     /** Until it is known whether there is one, and what it has. */
     val isLoading: Boolean = true,
+    /** Whether the folder is being read, also when what it had is still shown. */
+    val isReading: Boolean = false,
     val error: String? = null,
     val content: NewMusicContent = NewMusicContent(),
     /** By the id of the file, as they are read. */
@@ -106,8 +108,8 @@ data class NewMusicUiState(
 ) {
     val folders: List<NewFolder> get() = content.folders.filter { it.parent == folder }
 
-    /** The lyrics of a song are shown with it. */
-    val files: List<NewFile> get() = content.files.filter { file -> file.folder == folder && !isWithSong(file) && file.kind != NewFileKind.ARCHIVE_PART }
+    /** Only the songs. The rest goes with its folder, and the archives have their own list. */
+    val files: List<NewFile> get() = content.songs.filter { it.folder == folder }
 
     /** Those of the folder that is shown and the ones inside. */
     val archives: List<NewFile> get() = content.files.filter { it.kind == NewFileKind.ARCHIVE && NewMusic.isIn(it.folder, folder) }
@@ -137,6 +139,14 @@ data class NewMusicUiState(
         val songs = content.songs.filter { NewMusic.isIn(it.folder, folder.path) }
         val read = songs.map { it to (infos[it.id] ?: return null) }
         return FolderPattern.common(read.map { (song, info) -> info.asTrack(song) }, read.map { it.second.text(SongField.ALBUM_ARTIST) })
+    }
+
+    /** The one that stands for a folder: an image that it has, or the first song with a cover. */
+    fun coverFileOf(folder: NewFolder): NewFile? {
+        val inside = content.files.filter { NewMusic.isIn(it.folder, folder.path) }
+        return inside.find { it.kind == NewFileKind.IMAGE && it.folder == folder.path && FRONT_NAMES.any { name -> name in it.baseName.lowercase() } }
+            ?: inside.find { infos[it.id]?.hasCover == true }
+            ?: inside.find { it.kind == NewFileKind.IMAGE }
     }
 
     fun hasLyrics(song: NewFile) = content.files.any { it.isLyricsOf(song) }
@@ -172,6 +182,13 @@ class NewMusicViewModel @Inject constructor(
     val authorized: StateFlow<Int> = libraryRepository.safFolders.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val hasFullAccess: StateFlow<Boolean> = libraryRepository.hasFullFileAccess
     val pattern: StateFlow<String?> = settingsRepository.fileNamePattern.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Whether the folders are shown as a grid. Null until it is read. */
+    val isGrid: StateFlow<Boolean?> = settingsRepository.newMusicGrid.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setGrid(isGrid: Boolean) {
+        viewModelScope.launch { settingsRepository.setNewMusicGrid(isGrid) }
+    }
 
     private var opened: NewMusicOrganizer.Opened? = null
     private var loadJob: Job? = null
@@ -214,6 +231,7 @@ class NewMusicViewModel @Inject constructor(
     fun reload() {
         val place = _state.value.place ?: return
         loadJob?.cancel()
+        _state.update { it.copy(isReading = true) }
         loadJob = viewModelScope.launch {
             try {
                 val current = organizer.open(place).also { opened = it }
@@ -221,7 +239,7 @@ class NewMusicViewModel @Inject constructor(
                 val ids = content.files.mapTo(HashSet()) { it.id }
                 _state.update { state ->
                     state.copy(
-                        isLoading = false, error = null, content = content,
+                        isLoading = false, isReading = false, error = null, content = content,
                         infos = state.infos.filterKeys { it in ids },
                         selected = state.selected.filterTo(HashSet()) { it in ids },
                         found = state.found.filterKeys { it in ids },
@@ -241,11 +259,11 @@ class NewMusicViewModel @Inject constructor(
                     }
                 }
             } catch (e: java.io.IOException) {
-                _state.update { it.copy(isLoading = false, error = organizer.describe(e), content = NewMusicContent()) }
+                _state.update { it.copy(isLoading = false, isReading = false, error = organizer.describe(e), content = NewMusicContent()) }
             } catch (e: SecurityException) {
-                _state.update { it.copy(isLoading = false, error = organizer.describe(e), content = NewMusicContent()) }
+                _state.update { it.copy(isLoading = false, isReading = false, error = organizer.describe(e), content = NewMusicContent()) }
             } catch (e: IllegalArgumentException) {
-                _state.update { it.copy(isLoading = false, error = organizer.describe(e), content = NewMusicContent()) }
+                _state.update { it.copy(isLoading = false, isReading = false, error = organizer.describe(e), content = NewMusicContent()) }
             }
         }
     }
@@ -286,9 +304,10 @@ class NewMusicViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setNewMusicPlace(place) }
     }
 
-    fun openFolder(path: String) = _state.update { it.copy(folder = path) }
+    /** What was chosen in a folder is not chosen anymore in another one, where it could not be seen. */
+    fun openFolder(path: String) = _state.update { it.copy(folder = path, selected = emptySet()) }
 
-    fun goUp() = _state.update { it.copy(folder = it.folder.substringBeforeLast('/', "")) }
+    fun goUp() = openFolder(_state.value.folder.substringBeforeLast('/', ""))
 
     // What is chosen
 
@@ -301,7 +320,10 @@ class NewMusicViewModel @Inject constructor(
 
     /** All that is in the folder that is shown. */
     fun toggleAll() = _state.update { state ->
-        val ids = state.content.files.filter { NewMusic.isIn(it.folder, state.folder) && !state.isWithSong(it) }.mapTo(HashSet()) { it.id }
+        // Here only the songs are seen, and a folder inside goes whole
+        val ids = state.content.files.filter { file ->
+            NewMusic.isIn(file.folder, state.folder) && !state.isWithSong(file) && (file.folder != state.folder || file.kind == NewFileKind.SONG)
+        }.mapTo(HashSet()) { it.id }
         state.copy(selected = if (state.selected.containsAll(ids)) state.selected - ids else state.selected + ids)
     }
 
@@ -385,12 +407,22 @@ class NewMusicViewModel @Inject constructor(
         return FileMovePlanner.rename(chosen, pattern, tracks).map { NameChange(byId.getValue(it.track.id), it.fileName, it.problem) }
     }
 
+    /** What [pattern] gives for the first of the chosen songs. Null while it is not read. */
+    fun exampleOf(pattern: String): String? {
+        val state = _state.value
+        val song = state.chosenSongs.firstOrNull { it.id in state.infos } ?: return null
+        return FileNamePattern.fileName(pattern, state.infos.getValue(song.id).asTrack(song))
+    }
+
     fun renameAll(pattern: String, names: List<NameChange>) {
         viewModelScope.launch { settingsRepository.setFileNamePattern(pattern) }
         change(names.filter { it.problem == null }, R.plurals.new_music_renamed) { rename(it.file, it.name) }
     }
 
     fun trash(folder: NewFolder) = change(listOf(folder), R.plurals.new_music_trashed) { trash(it) }
+
+    /** Without going through the trash. */
+    fun delete(folder: NewFolder) = change(listOf(folder), R.plurals.new_music_emptied) { delete(it) }
 
     fun trash(file: NewFile) = change(listOf(file), R.plurals.new_music_trashed) { throwAway(it) }
 
@@ -578,6 +610,6 @@ class NewMusicViewModel @Inject constructor(
     fun forgetMove() = organizer.forgetMove()
 
     private companion object {
-        const val COVER_SIDE = 160
+        const val COVER_SIDE = 288
     }
 }

@@ -1603,8 +1603,6 @@
     <string name="lyrics_replace_title">Replace the lyrics?</string>
     <string name="lyrics_replace_desc">The lyrics of “%1$s” will be replaced with those of the file.</string>
     <string name="lyrics_replace">Replace</string>
-    <string name="band_not_metal">Encyclopaedia Metallum was not searched, because the genre is “%1$s”.</string>
-    <string name="band_search_anyway">Search anyway</string>
     <string name="lyrics_zip_title">Lyrics in a ZIP</string>
     <string name="lyrics_zip_short">Takes the lyrics of your songs out in one file, to save or share it</string>
     <string name="lyrics_zip_desc">Synced lyrics go in .lrc files and plain ones in .txt files. Only lyrics saved on this phone are included.</string>
@@ -2013,16 +2011,12 @@
         <item quantity="one">There is %,d image in the folder. Touch it if you want it as the cover.</item>
         <item quantity="other">There are %,d images in the folder. Touch the one that you want as the cover.</item>
     </plurals>
-    <string name="game_instrument">Instrument</string>
     <string name="game_instrument_all">Whole song</string>
     <string name="game_instrument_guitar">Guitar</string>
     <string name="game_instrument_bass">Bass</string>
     <string name="game_instrument_drums">Drums</string>
     <string name="game_instrument_voice">Voice</string>
     <string name="game_instrument_others">Others</string>
-    <string name="game_instrument_note">The song has everything mixed, so the app guesses which sounds are of each instrument. Some of another one can get in.</string>
-    <string name="game_no_instrument">This instrument can’t be told apart well enough in this song.</string>
-    <string name="game_other_instrument">Choose another instrument</string>
     <string name="game_recent">Played recently</string>
     <string name="game_buttons">Buttons and effects</string>
     <string name="game_buttons_try">Touch the buttons to try them.</string>
@@ -2040,7 +2034,6 @@
     <string name="game_area_button">Only the button</string>
     <string name="game_breaks">Break the notes</string>
     <string name="game_breaks_desc">The ones that you hit fall to pieces.</string>
-    <string name="game_solo">%1$s solo</string>
     <string name="build_keep_now">Save how it looks now</string>
     <string name="build_kept_as">What you see now is already saved as %1$s.</string>
     <string name="build_step">Step %1$d of %2$d</string>
@@ -2065,4 +2058,31 @@
     <string name="shortcuts_add">Add %1$s to the home screen</string>
     <string name="shortcuts_unsupported">Your home screen doesn’t allow apps to add shortcuts.</string>
     <string name="shortcuts_puzzle">Puzzle</string>
+    <string name="game_play_on">Play on Metal Hero</string>
+    <string name="game_never_finished">Not played yet</string>
+    <string name="game_points">%1$s points</string>
+    <string name="game_home_empty">The songs that you play will be here. Choose one to begin.</string>
+    <string name="game_which_part">How much of the song?</string>
+    <string name="game_from_start_to_end">From start to end</string>
+    <string name="game_only_part">Only a part</string>
+    <string name="game_part">From %1$s to %2$s</string>
+    <string name="game_part_start">Start</string>
+    <string name="game_part_end">End</string>
+    <string name="game_part_note">The score of a part is not kept as a record.</string>
+    <string name="game_empty_part">There are no notes in this part of the song.</string>
+    <string name="game_other_part">Choose another part</string>
+    <string name="game_combo_word">Combo</string>
+    <string name="game_boo">Booo!</string>
+    <string name="game_boo_skip">Touch to go on</string>
+    <string name="game_song_finished">Song finished!</string>
+    <string name="game_part_finished">Part finished!</string>
+    <string name="new_music_no_songs">There are no songs in this folder.</string>
+    <string name="new_music_as_grid">Show folders as a grid</string>
+    <string name="new_music_as_list">Show folders as a list</string>
+    <string name="new_music_busy">Working…</string>
+    <string name="new_music_delete_folder">Delete “%1$s”?</string>
+    <plurals name="new_music_delete_folder_desc">
+        <item quantity="one">It will be deleted forever with all that it has, including %,d song. It does not go to the trash, and this can’t be undone.</item>
+        <item quantity="other">It will be deleted forever with all that it has, including %,d songs. It does not go to the trash, and this can’t be undone.</item>
+    </plurals>
 </resources>

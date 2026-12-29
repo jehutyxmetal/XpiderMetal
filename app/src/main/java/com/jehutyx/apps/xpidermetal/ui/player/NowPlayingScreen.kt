@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -114,7 +115,7 @@ import com.jehutyx.apps.xpidermetal.core.util.LyricsCue
 import com.jehutyx.apps.xpidermetal.core.util.LyricsCues
 import com.jehutyx.apps.xpidermetal.ui.components.FormatBadge
 import com.jehutyx.apps.xpidermetal.ui.components.JellyfinBadge
-import com.jehutyx.apps.xpidermetal.ui.components.openInBandcamp
+import com.jehutyx.apps.xpidermetal.ui.components.rememberBandcampOpener
 import com.jehutyx.apps.xpidermetal.ui.components.LyricsStatusBadge
 import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import com.jehutyx.apps.xpidermetal.ui.components.SongTitle
@@ -145,6 +146,7 @@ fun NowPlayingScreen(
     onOpenSleepHistory: () -> Unit,
     onUploadLyrics: (Track) -> Unit,
     onDownloadSong: (Track) -> Unit,
+    onOpenGame: (Track) -> Unit,
     onRequestAddSafFolder: () -> Unit,
     /** Set when coming back from saving lyrics somewhere else. */
     savedLyricsMessage: String? = null,
@@ -172,6 +174,7 @@ fun NowPlayingScreen(
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val bandcamp = rememberBandcampOpener()
     var lyricsToDelete by remember { mutableStateOf<Track?>(null) }
     var songToComment by remember { mutableStateOf<Track?>(null) }
 
@@ -327,6 +330,10 @@ fun NowPlayingScreen(
                                 close()
                                 onDownloadSong(track)
                             }
+                        }
+                        PlayerMenuItem(Icons.Outlined.SportsEsports, R.string.game_play_on) {
+                            close()
+                            onOpenGame(track)
                         }
                         PlayerMenuItem(Icons.Outlined.Tune, R.string.player_options) {
                             close()
@@ -525,7 +532,7 @@ fun NowPlayingScreen(
                         OtherLyricsBadge(track.id) { onOpenLyricsSearch(track.id) }
                         JellyfinBadge(track)
                         bandcampPage?.let { page ->
-                            IconButton(onClick = { openInBandcamp(context, page, track.artist) }, modifier = Modifier.size(32.dp)) {
+                            IconButton(onClick = { bandcamp.open(page, track.artist, album = track.album) }, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_bandcamp),
                                     contentDescription = stringResource(R.string.band_open_bandcamp),

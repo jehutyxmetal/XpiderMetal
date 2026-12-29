@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.AppStrings
-import com.jehutyx.apps.xpidermetal.core.util.MetalGenre
 import com.jehutyx.apps.xpidermetal.core.util.SimilarArtist
 import com.jehutyx.apps.xpidermetal.core.util.SimilarArtists
 import com.jehutyx.apps.xpidermetal.data.band.AudioDbArtist
@@ -63,8 +62,6 @@ data class BandInfoUiState(
     val options: Map<BandSource, List<BandOption>> = emptyMap(),
     /** The page that is shown of each source, or [BandOption.NONE] if the user said that it has none. */
     val chosen: Map<BandSource, String> = emptyMap(),
-    /** The genre because of which [BandSource.METAL_ARCHIVES] was not asked. */
-    val otherGenre: String? = null,
     val photos: List<BandPhoto>? = null,
     val videos: List<BandVideo>? = null,
     val similar: List<SimilarArtist>? = null,
@@ -126,27 +123,20 @@ class BandInfoViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Also to try again.
-     * @param isForced whether the user wants it although the band doesn't seem to be of metal
-     */
-    fun load(source: BandSource, isForced: Boolean = false) {
+    /** Also to try again. */
+    fun load(source: BandSource) {
         val track = track ?: return
         jobs[source]?.cancel()
         _uiState.update {
             when (source) {
                 BandSource.WIKIPEDIA -> it.copy(wikipedia = null)
                 BandSource.AUDIO_DB -> it.copy(audioDb = null)
-                BandSource.METAL_ARCHIVES -> it.copy(metalArchives = null, otherGenre = null)
+                BandSource.METAL_ARCHIVES -> it.copy(metalArchives = null)
                 BandSource.BANDCAMP -> it.copy(bandcamp = null)
             }
         }
         jobs[source] = viewModelScope.launch {
             val chosen = settingsRepository.bandChoices(track.artist).first()[source.name]
-            if (source == BandSource.METAL_ARCHIVES && !isForced && chosen == null && !mayBeMetal(track)) {
-                _uiState.update { it.copy(metalArchives = BandLookup.NotFound, otherGenre = track.genre) }
-                return@launch
-            }
             val language = strings.get(R.string.wikipedia_language)
             when (source) {
                 BandSource.WIKIPEDIA -> findInWikipedia(track, language, chosen).let { match ->
@@ -164,14 +154,6 @@ class BandInfoViewModel @Inject constructor(
                 }
             }
         }
-    }
-
-    /** The other songs of the band count too: one with a wrong genre is not enough to leave it out. */
-    private suspend fun mayBeMetal(track: Track): Boolean {
-        if (MetalGenre.mayBeMetal(listOf(track.genre))) return true
-        val genres = libraryRepository.getAllTracksOnce().filter { it.artist.equals(track.artist, ignoreCase = true) }
-            .map { it.genre }.filter { it.isNotBlank() }
-        return genres.isNotEmpty() && MetalGenre.mayBeMetal(genres)
     }
 
     private fun show(

@@ -171,15 +171,9 @@ class HomeViewModel @Inject constructor(
         playerController.playTracks(tracks, index)
     }
 
-    /** Goes on with the album or whatever is loaded; otherwise plays just that song. */
+    /** Goes on with the album or whatever was playing, also after the player was closed, as the sleep timer does. */
     fun playLast() {
-        val last = uiState.value.lastPlayed ?: return
-        val playback = playerController.state.value
-        if (playback.currentTrack?.id != last.id) {
-            playerController.playTracks(listOf(last))
-        } else if (!playback.isPlaying) {
-            playerController.playPause()
-        }
+        uiState.value.lastPlayed?.let(playerController::goOnWith)
     }
 
     private companion object {

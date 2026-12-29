@@ -548,7 +548,9 @@ internal fun FromNamesSheet(viewModel: NewMusicViewModel, state: NewMusicUiState
 /** The name of a folder, which can be made from what its songs have in common and have other folders above. */
 @Composable
 internal fun FolderNameSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, folder: NewFolder, onDismiss: () -> Unit) {
-    var pattern by remember { mutableStateOf(folder.name) }
+    // Without songs there is nothing to make it from
+    val hasSongs = remember { state.content.songs.any { NewMusic.isIn(it.folder, folder.path) } }
+    var pattern by remember { mutableStateOf(if (hasSongs) FolderPattern.EXAMPLES.first() else folder.name) }
     val values = remember(state.infos) { state.commonIn(folder) }
     val usesTokens = FolderPattern.tokensIn(pattern).isNotEmpty()
     val target = remember(pattern, values) {
@@ -575,8 +577,10 @@ internal fun FolderNameSheet(viewModel: NewMusicViewModel, state: NewMusicUiStat
             PatternField(
                 pattern = pattern,
                 tokens = FolderPattern.TOKENS.map { it.code to it.code } + (stringResource(R.string.new_music_folder_separator) to FolderPattern.SEPARATOR),
-                examples = FolderPattern.EXAMPLES,
-                isValid = FolderPattern::isValid
+                // The name of now too, to change only a part of it
+                examples = FolderPattern.EXAMPLES + folder.name,
+                isValid = FolderPattern::isValid,
+                resultOf = { example -> FolderPattern.folders(example, values.orEmpty()).joinToString("/").ifEmpty { null } }
             ) { pattern = it }
             if (!FolderPattern.isValid(pattern)) Text(stringResource(R.string.new_music_folder_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
@@ -637,7 +641,7 @@ internal fun RenameSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, o
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PatternField(pattern) { pattern = it }
+                    PatternField(pattern, resultOf = { example -> viewModel.exampleOf(example) }) { pattern = it }
                     if (!FileNamePattern.isValid(pattern)) Text(stringResource(R.string.rename_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }

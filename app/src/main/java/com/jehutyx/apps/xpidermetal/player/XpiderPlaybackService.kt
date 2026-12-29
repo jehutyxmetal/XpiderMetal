@@ -225,8 +225,8 @@ class XpiderPlaybackService : MediaLibraryService() {
         )
         songMixer = mixer
         serviceScope.launch {
-            combine(mixMode.isOn, settingsRepository.mixSettings, gamePlayer.isActive) { isOn, settings, isGame ->
-                settings.takeIf { isOn && !isGame }
+            combine(mixMode.isOn, settingsRepository.mixSettings) { isOn, settings ->
+                settings.takeIf { isOn }
             }
                 .distinctUntilChanged()
                 .collect {
@@ -259,8 +259,6 @@ class XpiderPlaybackService : MediaLibraryService() {
                 trackGapJob = null
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                     if (sleepTimerManager.onStoppedAtTrackEnd()) return
-                    // The result of the game is on the screen
-                    if (gamePlayer.isActive.value) return
                     trackGapJob = serviceScope.launch {
                         delay(TRACK_GAP_MS)
                         exoPlayer.play()
@@ -420,8 +418,6 @@ class XpiderPlaybackService : MediaLibraryService() {
                 updatePauseAtTrackEnd(exoPlayer)
             }
         }
-
-        serviceScope.launch { gamePlayer.isActive.collect { updatePauseAtTrackEnd(exoPlayer) } }
 
         serviceScope.launch { autoEqualizer.follow(currentTrackId) }
         serviceScope.launch { autoEqualizer.curve.collect { equalizerController.setAutoLevels(it?.levelsMb) } }
@@ -793,7 +789,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     private fun updatePauseAtTrackEnd(player: ExoPlayer) {
         player.pauseAtEndOfMediaItems =
             (!latestAudioSettings.gaplessEnabled && !mixMode.isOn.value) ||
-                sleepTimerManager.state.value.stopsAfterThisTrack || gamePlayer.isActive.value
+                sleepTimerManager.state.value.stopsAfterThisTrack
     }
 
     /** Choosing any other one from the queue says nothing about the song that was playing. */

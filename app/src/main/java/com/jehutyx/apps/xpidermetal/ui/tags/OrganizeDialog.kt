@@ -1,6 +1,13 @@
 package com.jehutyx.apps.xpidermetal.ui.tags
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -150,6 +157,8 @@ internal fun PatternField(
     tokens: List<Pair<String, String>> = NameToken.entries.map { stringResource(it.label) to it.code },
     examples: List<String> = FileNamePattern.EXAMPLES,
     isValid: (String) -> Boolean = FileNamePattern::isValid,
+    /** What an example gives. With it, each one is a card that shows it, instead of a chip. */
+    resultOf: ((String) -> String?)? = null,
     onChange: (String) -> Unit
 ) {
     var field by remember { mutableStateOf(TextFieldValue(pattern, TextRange(pattern.length))) }
@@ -179,7 +188,13 @@ internal fun PatternField(
         }
     }
     Note(stringResource(R.string.rename_examples))
-    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (resultOf != null) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            examples.forEach { example ->
+                ExampleCard(example, resultOf(example), isSelected = field.text == example) { set(TextFieldValue(example, TextRange(example.length))) }
+            }
+        }
+    } else Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         examples.forEach { example ->
             FilterChip(
                 selected = field.text == example,
@@ -187,6 +202,20 @@ internal fun PatternField(
                 label = { Text(example, style = MaterialTheme.typography.labelSmall) }
             )
         }
+    }
+}
+
+@Composable
+private fun ExampleCard(pattern: String, result: String?, isSelected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(if (isSelected) scheme.surfaceVariant else scheme.surface)
+            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) scheme.primary else scheme.outlineVariant, shape)
+            .selectable(isSelected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(result ?: pattern, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
+        if (result != null && result != pattern) Text(pattern, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
     }
 }
 

@@ -259,7 +259,11 @@ fun TrackArtwork(
     cornerRadius: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
     effect: CoverEffect? = null
-) {
+) = CoverSquare(uri, cornerRadius, modifier.size(size), effect)
+
+/** As big as [modifier] says. */
+@Composable
+fun CoverSquare(uri: String?, cornerRadius: androidx.compose.ui.unit.Dp, modifier: Modifier, effect: CoverEffect? = null) {
     val context = LocalContext.current
     val model = remember(uri, effect) {
         if (effect == null) uri
@@ -270,7 +274,6 @@ fun TrackArtwork(
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier
-            .size(size)
             .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         error = { AppLogoCover(Modifier.fillMaxSize()) }

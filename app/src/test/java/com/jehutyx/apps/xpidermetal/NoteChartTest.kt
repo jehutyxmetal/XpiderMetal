@@ -1,8 +1,6 @@
 package com.jehutyx.apps.xpidermetal
 
-import com.jehutyx.apps.xpidermetal.core.game.GameInstrument
 import com.jehutyx.apps.xpidermetal.core.game.GameLevel
-import com.jehutyx.apps.xpidermetal.core.game.GameSolo
 import com.jehutyx.apps.xpidermetal.core.game.HitFinder
 import com.jehutyx.apps.xpidermetal.core.game.NoteChart
 import com.jehutyx.apps.xpidermetal.core.game.SongHits
@@ -125,13 +123,10 @@ class NoteChartTest {
 
     @Test
     fun hitsAreKeptInAFile() {
-        val bytes = ByteArrayOutputStream().also { SongHits(120_000L, mapOf(GameInstrument.ALL to dense, GameInstrument.BASS to dense.take(3)), dense.take(2), mapOf(GameInstrument.DRUMS to listOf(GameSolo(5, 9)))).write(it) }.toByteArray()
+        val bytes = ByteArrayOutputStream().also { SongHits(120_000L, dense).write(it) }.toByteArray()
         val read = SongHits.read(bytes.inputStream())!!
         assertEquals(120_000L, read.durationMs)
-        assertEquals(dense, read.parts[GameInstrument.ALL])
-        assertEquals(dense.take(3), read.parts[GameInstrument.BASS])
-        assertEquals(dense.take(2), read.lead)
-        assertEquals(listOf(GameSolo(5, 9)), read.solos[GameInstrument.DRUMS])
+        assertEquals(dense, read.hits)
         assertNull(SongHits.read(bytes.copyOf(bytes.size - 3).inputStream()))
         assertNull(SongHits.read(ByteArray(0).inputStream()))
         assertNull(SongHits.read(ByteArray(40) { 9 }.inputStream()))
