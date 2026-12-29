@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +33,10 @@ class BandcampLinks @Inject constructor(
         (lookup as? BandLookup.Found)?.value?.ref?.pageUrl
     }
 
+    /** What the app of Bandcamp opens for a page. Null if it can't be known, or takes too long for somebody who waits. */
+    suspend fun appLinkOf(page: String, isAlbum: Boolean, album: String): String? =
+        withTimeoutOrNull(WAIT_MS) { source.appLinkOf(page, isAlbum, album) }
+
     /** Nothing is kept when there was no answer. */
     fun remember(artist: String, lookup: BandLookup<BandcampBand>) {
         val page = when (lookup) {
@@ -46,6 +51,7 @@ class BandcampLinks @Inject constructor(
 
     internal companion object {
         private const val SETTLE_MS = 1_500L
+        private const val WAIT_MS = 6_000L
         private val FOUND_MS = TimeUnit.DAYS.toMillis(90)
         private val MISSING_MS = TimeUnit.DAYS.toMillis(14)
 

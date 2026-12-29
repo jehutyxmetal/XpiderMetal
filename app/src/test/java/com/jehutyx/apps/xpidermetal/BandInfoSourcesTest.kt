@@ -314,4 +314,15 @@ class BandInfoSourcesTest {
         assertEquals(BandLookup.NotFound, none.lookup)
         assertEquals(2, none.options.size)
     }
+
+    @Test
+    fun knowsWhatTheAppOfBandcampOpens() {
+        val list = """<ol><li class="music-grid-item" data-item-id="album-11"><p class="title">First</p></li>
+            <li class="music-grid-item" data-item-id="track-22"><p class="title"> Second <span>Other</span></p></li></ol>"""
+        assertEquals("x-bandcamp://show_tralbum?tralbum_type=t&tralbum_id=22", BandcampBandSource.parseAppLink(list, "Second"))
+        assertEquals("x-bandcamp://show_tralbum?tralbum_type=a&tralbum_id=11", BandcampBandSource.parseAppLink(list, ""))
+        val single = """<head><meta name="bc-page-properties" content="{&quot;item_type&quot;:&quot;a&quot;,&quot;item_id&quot;:33}"></head>"""
+        assertEquals("x-bandcamp://show_tralbum?tralbum_type=a&tralbum_id=33", BandcampBandSource.parseAppLink(single, "Any"))
+        assertEquals(null, BandcampBandSource.parseAppLink("<html></html>", ""))
+    }
 }

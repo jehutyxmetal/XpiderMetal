@@ -87,7 +87,7 @@ import com.jehutyx.apps.xpidermetal.data.band.BandVideo
 import com.jehutyx.apps.xpidermetal.data.band.MetalArchivesBand
 import com.jehutyx.apps.xpidermetal.data.band.WikipediaArticle
 import com.jehutyx.apps.xpidermetal.data.lyrics.HttpHeaders
-import com.jehutyx.apps.xpidermetal.ui.components.openInBandcamp
+import com.jehutyx.apps.xpidermetal.ui.components.rememberBandcampOpener
 import com.jehutyx.apps.xpidermetal.ui.library.CoverCard
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
@@ -144,7 +144,6 @@ fun BandInfoScreen(
             }
         }
         SourcesStatus(state) { viewModel.load(it) }
-        state.otherGenre?.let { NotMetal(it) { viewModel.load(BandSource.METAL_ARCHIVES, isForced = true) } }
         state.photos?.takeIf { it.isNotEmpty() }?.let {
             Spacer(Modifier.height(32.dp))
             SectionTitle(stringResource(R.string.band_photos))
@@ -215,12 +214,6 @@ private fun SourcesStatus(state: BandInfoUiState, onRetry: (BandSource) -> Unit)
         }
         BandSource.entries.all { state.lookupOf(it) == BandLookup.NotFound } -> Message(stringResource(R.string.band_not_found, state.artist))
     }
-}
-
-@Composable
-private fun NotMetal(genre: String, onSearch: () -> Unit) {
-    Message(stringResource(R.string.band_not_metal, genre))
-    TextButton(onClick = onSearch) { Text(stringResource(R.string.band_search_anyway).uppercase()) }
 }
 
 /** Which one is the right one in each source, among those with the same name. */
@@ -672,8 +665,8 @@ internal fun OpenPageButton(url: String, label: Int = R.string.band_open_page) {
 
 @Composable
 internal fun OpenBandcampButton(url: String, name: String, isAlbum: Boolean = false) {
-    val context = LocalContext.current
-    OpenButton(R.string.band_open_bandcamp) { openInBandcamp(context, url, name, isAlbum) }
+    val opener = rememberBandcampOpener()
+    OpenButton(R.string.band_open_bandcamp) { opener.open(url, name, isAlbum) }
 }
 
 @Composable

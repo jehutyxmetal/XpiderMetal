@@ -1,58 +1,64 @@
 package com.jehutyx.apps.xpidermetal.core.game
 
 import com.jehutyx.apps.xpidermetal.core.util.SpectrumAnalyzer
+import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** A moment of a song in which something begins to sound. */
 data class SoundHit(
     val timeMs: Int,
-    /** How much the sound grows, compared only with the other hits of the song. */
+    /** How much the sound grows, compared only with the other hits of the song. More if it is on the beat. */
     val strength: Float,
-    /** From 0, where only low sounds begin, to 1. */
+    /** From 0, for the lowest notes, to 1. */
     val height: Float,
     /** How long it goes on sounding, until another hit takes its place. */
     val sustainMs: Int
 )
 
-/** All that is found in a song. [lead] are the hits of a guitar that plays in the middle, for its solos. */
-class FoundHits(val parts: Map<GameInstrument, List<SoundHit>>, val lead: List<SoundHit>, val solos: Map<GameInstrument, List<GameSolo>>)
-
 /**
- * Finds the hits of a whole song, which comes in pieces. It listens to all the instruments together, so in a dense song
- * the drums count as much as the guitar. Each instrument is then guessed from what tells it apart: how low it sounds, whether
- * it lasts, and whether it is in the middle or at the sides, where the guitars of metal usually are.
+ * Finds the hits of a whole song, which comes in pieces. It listens to all the instruments together: what counts is that
+ * something begins, how strong it is next to the rest of the song, whether it is on the beat, and which note sounds then.
  *
  * @param startMs the moment of the song of the first sample
  */
-class HitFinder(private val sampleRate: Float, private val startMs: Float = 0f) {
-    private val analyzer = SpectrumAnalyzer(BANDS)
-    private val ring = FloatArray(SpectrumAnalyzer.WINDOW)
-    private val sideRing = FloatArray(SpectrumAnalyzer.WINDOW)
+class HitFinder(sampleRate: Float, private val startMs: Float = 0f) {
+    /** Between two samples of an old recording others are put, or its window would last twice as long. */
+    private val repeats = (USUAL_RATE / sampleRate).roundToInt().coerceAtLeast(1)
+    private val rate = sampleRate * repeats
+    private var lastSample = 0f
+
+    private val slow = SpectrumAnalyzer(BANDS, WINDOW, FLOOR_DB, CEILING_DB)
+    private val fast = SpectrumAnalyzer(BANDS, WINDOW / 2, FLOOR_DB, CEILING_DB)
+    private val ring = FloatArray(WINDOW)
     private val current = FloatArray(BANDS)
     private var written = 0L
 
     /** The levels of each frame, one byte for each band: a long song has many. */
     private var levels = ByteArray(BANDS * 8_192)
 
-    /** The same of what is different at each side. Null until there is something. */
-    private var sides: ByteArray? = null
+    /** How much each note is heard in each frame. */
+    private var notes = ByteArray(NOTES * 8_192)
     private var frames = 0
 
-    private val hopMs = HOP * 1000f / sampleRate
+    /** What is only heard at a frequency, and not around it, as noise is. */
+    private val lines = FloatArray(WINDOW / 4)
+    private val noteBins = FloatArray(NOTES) { LOWEST_NOTE_HZ * 2f.pow(it / 12f) / (rate / WINDOW) }
 
-    /**
-     * Mono samples, from -1 to 1.
-     *
-     * @param side half of what the left has and the right doesn't. Null for a song that is the same at both
-     */
-    fun add(samples: FloatArray, count: Int, side: FloatArray? = null) {
-        if (side != null && sides == null) sides = ByteArray(levels.size)
+    private val hopMs = HOP * 1000f / rate
+
+    /** Mono samples, from -1 to 1. */
+    fun add(samples: FloatArray, count: Int) {
         for (index in 0 until count) {
-            val place = (written++ and (ring.size - 1L)).toInt()
-            ring[place] = samples[index]
-            if (side != null) sideRing[place] = side[index]
-            if (written % HOP == 0L) addFrame()
+            val sample = samples[index]
+            for (step in 1..repeats) {
+                ring[(written++ and (ring.size - 1L)).toInt()] = lastSample + (sample - lastSample) * step / repeats
+                if (written % HOP == 0L) addFrame()
+            }
+            lastSample = sample
         }
     }
 
@@ -60,189 +66,272 @@ class HitFinder(private val sampleRate: Float, private val startMs: Float = 0f) 
         val from = frames * BANDS
         if (from + BANDS > levels.size) {
             levels = levels.copyOf(levels.size * 2)
-            sides = sides?.copyOf(levels.size)
+            notes = notes.copyOf(notes.size * 2)
         }
-        measure(ring, levels, from)
-        sides?.let { measure(sideRing, it, from) }
+        val oldest = (written and (ring.size - 1L)).toInt()
+        // Low sounds need the long window, and the others are placed better with the short one
+        slow.analyze(ring, oldest, rate, current)
+        for (band in 0 until LOW_BANDS) levels[from + band] = byteOf(current[band])
+        addNotes()
+        fast.analyze(ring, oldest + WINDOW / 2, rate, current)
+        for (band in LOW_BANDS until BANDS) levels[from + band] = byteOf(current[band])
         frames++
     }
 
-    private fun measure(ring: FloatArray, into: ByteArray, from: Int) {
-        analyzer.analyze(ring, (written and (ring.size - 1L)).toInt(), sampleRate, current)
-        for (band in 0 until BANDS) into[from + band] = (current[band] * 255f).roundToInt().toByte()
+    private fun byteOf(value: Float) = (value * 255f).roundToInt().coerceIn(0, 255).toByte()
+
+    /** Each note has its overtones, and the ones of a guitar are often louder than the note itself. */
+    private fun addNotes() {
+        for (bin in lines.indices) lines[bin] = sqrt(slow.amplitude(bin + 1))
+        val from = frames * NOTES
+        for (note in 0 until NOTES) {
+            var sum = 0f
+            var weight = 1f
+            for (overtone in 1..OVERTONES) {
+                val bin = noteBins[note] * overtone - 1f
+                val at = bin.toInt()
+                if (at + 5 >= lines.size) break
+                val here = lines[max(0, at)] + (lines[at + 1] - lines[max(0, at)]) * (bin - at)
+                // Halfway to its neighbours there is only noise
+                val half = (noteBins[note] / 2).coerceIn(1.5f, 5f).roundToInt()
+                sum += weight * (here - (lines[max(0, at - half)] + lines[at + half]) / 2)
+                weight *= 0.86f
+            }
+            notes[from + note] = byteOf((sum * 0.8f).coerceIn(0f, 1f))
+        }
     }
 
     /** All the hits, in order. */
-    fun finish(): List<SoundHit> = Sound(levels, 0 until BANDS).hits()
-
-    fun finishAll(): FoundHits {
-        val lasting = lasting(levels)
-        val sideLasting = sides?.let(::lasting)
-        // What goes away at once
-        val passing = combine(levels, lasting) { all, long -> all - long }
-        val isWide = sideLasting != null && Sound(sideLasting, GUITAR).mean() > Sound(lasting, GUITAR).mean() * WIDE
-        val middle = if (sideLasting == null) lasting else combine(lasting, sideLasting) { all, side -> all - side * 4 / 5 }
-
-        val drums = Sound(passing, 0 until BANDS)
-        val bass = Sound(lasting, BASS)
-        val high = Sound(lasting, LEAD)
-        return FoundHits(
-            parts = mapOf(
-                GameInstrument.ALL to finish(),
-                GameInstrument.GUITAR to Sound(if (isWide) sideLasting!! else lasting, GUITAR).hits(),
-                GameInstrument.BASS to bass.hits(),
-                // Nobody holds a drum
-                GameInstrument.DRUMS to drums.hits().map { it.copy(sustainMs = 0) },
-                GameInstrument.VOICE to Sound(middle, VOICE).hits(),
-                GameInstrument.OTHERS to Sound(lasting, OTHERS).hits()
-            ),
-            lead = Sound(middle, LEAD).hits(),
-            solos = mapOf(
-                GameInstrument.GUITAR to solos(if (isWide) Sound(middle, LEAD) else high, Sound(sideLasting ?: lasting, RHYTHM), 8_000),
-                GameInstrument.BASS to solos(bass, Sound(lasting, ABOVE_BASS), 5_000),
-                GameInstrument.DRUMS to solos(drums, Sound(lasting, ABOVE_BASS), 4_000)
-            )
-        )
-    }
-
-    private fun solos(own: Sound, rest: Sound, minMs: Int): List<GameSolo> =
-        SoloFinder.find(own.steps(), rest.steps(), stepMs = hopMs * FRAMES_IN_STEP, minMs = minMs, startMs = startMs)
-
-    private inline fun combine(one: ByteArray, other: ByteArray, how: (Int, Int) -> Int): ByteArray =
-        ByteArray(frames * BANDS) { how(one[it].toInt() and 0xFF, other[it].toInt() and 0xFF).coerceIn(0, 255).toByte() }
-
-    /** Without what sounds only for a moment, as the drums do: in each band, the middle one of those that are near in time. */
-    private fun lasting(of: ByteArray): ByteArray {
-        val result = ByteArray(frames * BANDS)
-        val near = IntArray(NEAR * 2 + 1)
-        for (band in 0 until BANDS) for (frame in 0 until frames) {
-            var size = 0
-            for (at in max(0, frame - NEAR)..minOf(frames - 1, frame + NEAR)) {
-                val value = of[at * BANDS + band].toInt() and 0xFF
-                var place = size++
-                while (place > 0 && near[place - 1] > value) {
-                    near[place] = near[place - 1]
-                    place--
-                }
-                near[place] = value
-            }
-            result[frame * BANDS + band] = near[size / 2].toByte()
-        }
-        return result
-    }
-
-    /** Some of the [bands] of some levels. */
-    private inner class Sound(private val levels: ByteArray, private val bands: IntRange) {
-        private val count = bands.last - bands.first + 1
-
-        private fun level(frame: Int, band: Int): Float = (levels[frame * BANDS + band].toInt() and 0xFF) / 255f
-
-        private fun growth(frame: Int, band: Int): Float =
-            max(0f, level(frame, band) - if (frame < LAG) 0f else level(frame - LAG, band))
-
-        fun mean(): Float = if (frames == 0) 0f else steps().average().toFloat()
-
-        /** How loud it is, a few frames at a time. */
-        fun steps(): FloatArray = FloatArray(frames / FRAMES_IN_STEP) { step ->
+    fun finish(): List<SoundHit> {
+        if (frames == 0) return emptyList()
+        val top = loudest()
+        val growths = FloatArray(frames) { frame ->
             var sum = 0f
-            for (frame in step * FRAMES_IN_STEP until (step + 1) * FRAMES_IN_STEP) for (band in bands) sum += level(frame, band)
-            sum / (FRAMES_IN_STEP * count)
+            for (band in 0 until BANDS) sum += growth(frame, band, top)
+            sum / BANDS
         }
-
-        fun hits(): List<SoundHit> {
-            val growths = FloatArray(frames) { frame ->
-                var sum = 0f
-                for (band in bands) sum += growth(frame, band)
-                sum / count
-            }
-            val peaks = peaks(growths)
-            return peaks.mapIndexed { index, frame ->
-                var weighted = 0f
-                for (band in bands) weighted += growth(frame, band) * (band - bands.first)
-                // What is much weaker sounds over it, but does not end it
-                val next = (index + 1 until peaks.size).firstOrNull { growths[peaks[it]] >= growths[frame] * REPLACES }
-                SoundHit(
-                    timeMs = (startMs + (frame + 1) * hopMs - LATE_MS).roundToInt().coerceAtLeast(0),
-                    strength = growths[frame],
-                    height = weighted / (growths[frame] * count * (count - 1)),
-                    sustainMs = ((sustainEnd(frame, next?.let { peaks[it] } ?: frames) - frame) * hopMs).roundToInt()
-                )
-            }
+        val peaks = peaks(growths)
+        val force = force(top)
+        val onBeat = onBeat(force, peaks)
+        val heights = heights(peaks, top)
+        return peaks.mapIndexed { index, frame ->
+            // What is much weaker sounds over it, but does not end it
+            val next = (index + 1 until peaks.size).firstOrNull { growths[peaks[it]] >= growths[frame] * REPLACES }?.let { peaks[it] } ?: frames
+            SoundHit(
+                timeMs = (startMs + (frame + 1 + between(growths, frame)) * hopMs - LATE_MS).roundToInt().coerceAtLeast(0),
+                strength = (max(0, frame - 1)..minOf(frames - 1, frame + 1)).maxOf { force[it] } * onBeat[index],
+                height = heights[index],
+                sustainMs = ((sustainEnd(frame, next, top) - frame) * hopMs).roundToInt()
+            )
         }
+    }
 
-        /** Where the sound grows more than around it. */
-        private fun peaks(growths: FloatArray): List<Int> {
-            val sums = DoubleArray(growths.size + 1)
-            for (index in growths.indices) sums[index + 1] = sums[index] + growths[index]
-            val around = (AROUND_MS / hopMs).roundToInt()
-            val apart = (APART_MS / hopMs).roundToInt().coerceAtLeast(1)
-            val peaks = ArrayList<Int>()
-            for (frame in growths.indices) {
-                val value = growths[frame]
-                val from = max(0, frame - around)
-                val to = minOf(growths.size, frame + around + 1)
-                if (value < (sums[to] - sums[from]) / (to - from) * ABOVE + LEAST) continue
+    /** What is loud in this song. A quiet recording has the same hits as a loud one, but silence is not made louder. */
+    private fun loudest(): Float {
+        val counts = IntArray(256)
+        for (index in 0 until frames * BANDS) counts[levels[index].toInt() and 0xFF]++
+        var left = frames * BANDS / 50
+        var value = 255
+        while (value > 0 && left >= counts[value]) left -= counts[value--]
+        return max(value / 255f * RANGE_DB + FLOOR_DB, QUIETEST_DB)
+    }
+
+    /** From 0 to 1, or a little more for what is louder than nearly all of the song. */
+    private fun level(frame: Int, band: Int, top: Float): Float {
+        val db = (levels[frame * BANDS + band].toInt() and 0xFF) / 255f * RANGE_DB + FLOOR_DB
+        return ((db - top) / HEARD_DB + 1f).coerceAtLeast(0f)
+    }
+
+    /** Next to its neighbours too: a note that shakes goes from one band to another, and that is not a new one. */
+    private fun growth(frame: Int, band: Int, top: Float): Float {
+        val now = level(frame, band, top)
+        if (now == 0f || frame < LAG) return now
+        var before = level(frame - LAG, band, top)
+        if (band > 0) before = max(before, level(frame - LAG, band - 1, top))
+        if (band < BANDS - 1) before = max(before, level(frame - LAG, band + 1, top))
+        return max(0f, now - before)
+    }
+
+    /**
+     * How strong what begins in each frame is. To find a hit all of them count, but a drum or a chord is more than a
+     * string that is barely heard.
+     */
+    private fun force(top: Float): FloatArray {
+        val sizes = FloatArray(256) { 10f.pow((it / 255f * RANGE_DB + FLOOR_DB - top) / 40f) }
+        fun size(frame: Int, band: Int) = if (frame < 0) 0f else sizes[levels[frame * BANDS + band].toInt() and 0xFF]
+        return FloatArray(frames) { frame ->
+            var sum = 0f
+            for (band in 0 until BANDS) sum += max(0f, size(frame, band) - size(frame - LAG, band))
+            sum / BANDS
+        }
+    }
+
+    /** Where the sound grows more than around it. */
+    private fun peaks(growths: FloatArray): List<Int> {
+        val sums = DoubleArray(growths.size + 1)
+        for (index in growths.indices) sums[index + 1] = sums[index] + growths[index]
+        val around = (AROUND_MS / hopMs).roundToInt()
+        val apart = (APART_MS / hopMs).roundToInt().coerceAtLeast(1)
+        val strong = strongest(growths)
+        return growths.indices.filter { frame ->
+            val value = growths[frame]
+            val from = max(0, frame - around)
+            val to = minOf(growths.size, frame + around + 1)
+            value >= (sums[to] - sums[from]) / (to - from) * ABOVE + LEAST + strong[frame] * LEAST_OF_STRONG &&
                 // The first one, if several are the same
-                val isHighest = (max(0, frame - apart) until frame).all { growths[it] < value } &&
-                    (frame + 1..minOf(growths.size - 1, frame + apart)).all { growths[it] <= value }
-                if (isHighest) peaks += frame
-            }
-            return peaks
+                (max(0, frame - apart) until frame).all { growths[it] < value } &&
+                (frame + 1..minOf(growths.size - 1, frame + apart)).all { growths[it] <= value }
         }
+    }
 
-        /** Until when what begins at [frame] is heard, not later than [limit]. */
-        private fun sustainEnd(frame: Int, limit: Int): Int {
-            // Only in the bands where it began
-            val weights = FloatArray(BANDS) { if (it in bands) growth(frame, it) else 0f }
-            fun loudness(at: Int): Float {
-                var sum = 0f
-                for (band in bands) sum += weights[band] * level(at, band)
-                return sum
-            }
-            val last = minOf(limit, frames, frame + (MAX_SUSTAIN_MS / hopMs).toInt())
-            // The window needs some frames to be full of the new sound
-            val full = frame + SpectrumAnalyzer.WINDOW / HOP
-            if (full >= last) return last
-            val enough = loudness(full) * STILL_SOUNDS
-            var quiet = 0
-            for (at in full until last) {
-                quiet = if (loudness(at) < enough) quiet + 1 else 0
-                if (quiet == MAX_QUIET) return at - MAX_QUIET + 1
-            }
-            return last
+    /** What the strong hits around each frame grow, for a quiet part to be compared only with itself. */
+    private fun strongest(growths: FloatArray): FloatArray {
+        val size = (STRONG_MS / hopMs).roundToInt()
+        val pieces = growths.toList().chunked(size).map { piece -> piece.sorted()[(piece.size * 0.97f).toInt().coerceAtMost(piece.size - 1)] }
+        return FloatArray(growths.size) { frame ->
+            val piece = frame / size
+            maxOf(pieces[piece], pieces.getOrElse(piece - 1) { 0f } * 0.7f, pieces.getOrElse(piece + 1) { 0f } * 0.7f)
         }
+    }
+
+    /** The top of a peak is between two frames: this is how far it is from [frame], in frames. */
+    private fun between(growths: FloatArray, frame: Int): Float {
+        if (frame == 0 || frame == growths.size - 1) return 0f
+        val before = growths[frame - 1]
+        val after = growths[frame + 1]
+        val bend = before - 2 * growths[frame] + after
+        return if (bend >= -1e-6f) 0f else ((before - after) / (2 * bend)).coerceIn(-0.5f, 0.5f)
+    }
+
+    /** How much each hit is worth for the beat, since the levels with fewer notes have to choose. */
+    private fun onBeat(force: FloatArray, peaks: List<Int>): FloatArray {
+        val beats = BeatTracker.beats(force, 1000f / hopMs)
+        if (beats.size < 4) return FloatArray(peaks.size) { 1f }
+        // Of each two beats, the ones that sound more around there
+        fun loud(beat: Int): Float = (max(0, beats[beat] - 2)..minOf(frames - 1, beats[beat] + 2)).maxOf { force[it] }
+        val louds = FloatArray(beats.size, ::loud)
+        fun isMain(beat: Int): Boolean {
+            var same = 0f
+            var other = 0f
+            for (at in max(0, beat - 16)..minOf(beats.lastIndex, beat + 16)) if ((at - beat) % 2 == 0) same += louds[at] else other += louds[at]
+            return if (abs(same - other) < 0.05f * (same + other)) beat % 2 == 0 else same > other
+        }
+        val off = OFF_BEAT_MS / hopMs
+        return FloatArray(peaks.size) { index ->
+            val frame = peaks[index]
+            val found = beats.binarySearch(frame)
+            val after = (if (found >= 0) found else -found - 1).coerceIn(1, beats.lastIndex)
+            val length = (beats[after] - beats[after - 1]).toFloat()
+            val place = (frame - beats[after - 1]) / length
+            fun isAt(part: Float) = abs(place - part) * length <= off
+            when {
+                isAt(0f) -> if (isMain(after - 1)) MAIN_BEAT else BEAT
+                isAt(1f) -> if (isMain(after)) MAIN_BEAT else BEAT
+                isAt(0.5f) -> HALF_BEAT
+                else -> 1f
+            }
+        }
+    }
+
+    /**
+     * From the lowest sound to the highest one: the note that is heard once the blow of the drums is over, or without a
+     * clear one, where most of the sound begins.
+     */
+    private fun heights(peaks: List<Int>, top: Float): FloatArray {
+        val heights = FloatArray(peaks.size) { index ->
+            var weighted = 0f
+            var grown = 0f
+            for (band in 0 until BANDS) {
+                val growth = growth(peaks[index], band, top)
+                weighted += growth * band
+                grown += growth
+            }
+            weighted / (grown * (BANDS - 1))
+        }
+        for (index in peaks.indices) {
+            val note = note(peaks[index], peaks.getOrElse(index + 1) { frames }) ?: continue
+            heights[index] = ln(LOWEST_NOTE_HZ * 2f.pow(note / 12f) / LOWEST_HZ) / WHOLE_RANGE
+        }
+        return heights
+    }
+
+    /** The note that is heard best from [frame] to [next]. Null if there is only noise. */
+    private fun note(frame: Int, next: Int): Int? {
+        val from = minOf(frame + 2, frames - 1)
+        val to = minOf(next, frame + NOTE_FRAMES, frames).coerceAtLeast(from + 1)
+        val sums = FloatArray(NOTES)
+        for (at in from until to) for (note in 0 until NOTES) sums[note] += (notes[at * NOTES + note].toInt() and 0xFF).toFloat()
+        val best = sums.indices.maxBy { sums[it] }
+        return best.takeIf { sums[best] / (to - from) >= CLEAR && sums[best] >= sums.average() * STANDS_OUT }
+    }
+
+    /** Until when what begins at [frame] is heard, not later than [limit]. */
+    private fun sustainEnd(frame: Int, limit: Int, top: Float): Int {
+        // Only in the bands where it began
+        val weights = FloatArray(BANDS) { growth(frame, it, top) }
+        fun loudness(at: Int): Float {
+            var sum = 0f
+            for (band in 0 until BANDS) sum += weights[band] * level(at, band, top)
+            return sum
+        }
+        val last = minOf(limit, frames, frame + (MAX_SUSTAIN_MS / hopMs).toInt())
+        // The window needs some frames to be full of the new sound
+        val full = frame + WINDOW / HOP
+        if (full >= last) return last
+        val enough = loudness(full) * STILL_SOUNDS
+        var quiet = 0
+        for (at in full until last) {
+            quiet = if (loudness(at) < enough) quiet + 1 else 0
+            if (quiet == MAX_QUIET) return at - MAX_QUIET + 1
+        }
+        return last
     }
 
     private companion object {
+        const val USUAL_RATE = 44_100f
+        const val WINDOW = SpectrumAnalyzer.WINDOW
         const val BANDS = 32
         const val HOP = 512
 
-        // Each band begins 1.2 times higher than the one before: 45, 230, 1100, 3300 and 14000 Hz are the 0, 9, 18, 24 and 32
-        val BASS = 0..8
-        val ABOVE_BASS = 9..31
-        val GUITAR = 8..24
-        val RHYTHM = 8..20
-        val LEAD = 14..26
-        val VOICE = 10..24
-        val OTHERS = 19..31
+        /** Up to 230 Hz. */
+        const val LOW_BANDS = 9
 
-        /** How loud the sides have to be, next to all of it, to have the guitars. */
-        const val WIDE = 0.35f
+        /** All that a song can have, so that nothing is cut in the ones that are very loud. */
+        const val FLOOR_DB = -80f
+        const val CEILING_DB = 22f
+        const val RANGE_DB = CEILING_DB - FLOOR_DB
 
-        /** In frames, at each side. What lasts less than half of all of them is a drum. */
-        const val NEAR = 6
-        const val FRAMES_IN_STEP = 16
+        /** Under the loudest of the song, what is heard. */
+        const val HEARD_DB = 42f
+        const val QUIETEST_DB = -30f
+
+        /** From a very low guitar, for four octaves and a half. */
+        const val LOWEST_NOTE_HZ = 55f
+        const val NOTES = 54
+        const val OVERTONES = 8
+        const val NOTE_FRAMES = 12
+        const val CLEAR = 12f
+        const val STANDS_OUT = 2.2f
+        const val LOWEST_HZ = 45f
+        val WHOLE_RANGE = ln(14_000f / LOWEST_HZ)
 
         /** In frames. A sound takes more than one to grow. */
         const val LAG = 2
 
         /** A hit is noticed when this much of it is already in the window, as measured with sounds of known times. */
-        const val LATE_MS = 22f
+        const val LATE_MS = 18f
 
-        const val AROUND_MS = 750f
-        const val APART_MS = 45f
-        const val ABOVE = 1.5f
-        const val LEAST = 0.015f
+        const val AROUND_MS = 110f
+        const val APART_MS = 38f
+        const val ABOVE = 1.4f
+        const val LEAST = 0.012f
+        const val STRONG_MS = 3_000f
+        const val LEAST_OF_STRONG = 0.05f
+
+        const val OFF_BEAT_MS = 45f
+        const val MAIN_BEAT = 2.2f
+        const val BEAT = 1.7f
+        const val HALF_BEAT = 1.3f
 
         const val REPLACES = 0.5f
         const val STILL_SOUNDS = 0.75f

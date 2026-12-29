@@ -6,15 +6,11 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,11 +37,14 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -61,9 +62,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -72,24 +73,30 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.jehutyx.apps.xpidermetal.R
-import com.jehutyx.apps.xpidermetal.core.game.GameInstrument
 import com.jehutyx.apps.xpidermetal.core.game.GameLevel
 import com.jehutyx.apps.xpidermetal.core.game.GameOptions
-import com.jehutyx.apps.xpidermetal.core.game.GameResult
 import com.jehutyx.apps.xpidermetal.core.game.TapArea
 import com.jehutyx.apps.xpidermetal.core.game.TapCalibration
 import com.jehutyx.apps.xpidermetal.core.game.Touch
 import com.jehutyx.apps.xpidermetal.core.model.Track
+import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
+import com.jehutyx.apps.xpidermetal.core.util.withThousands
 import com.jehutyx.apps.xpidermetal.ui.components.OneSongPickerSheet
+import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
+import com.jehutyx.apps.xpidermetal.ui.library.SelectableChip
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.ui.theme.NothingDarkScheme
 import kotlin.math.abs
@@ -104,14 +111,14 @@ internal val GameLevel.label: Int
     }
 
 /**
- * Plays the current song as notes to touch. It is always dark, whatever the theme.
- * It begins by choosing the song.
+ * Plays a song as notes to touch. It is always dark, whatever the theme. It begins with the last songs, unless it was
+ * opened for one.
  *
  * @param onDownload for a song that is only in the server
  */
 @Composable
 fun GameScreen(viewModel: GameViewModel, onExit: () -> Unit, onDownload: (Track) -> Unit, onOpenRecords: () -> Unit) {
-    var isPicking by rememberSaveable { mutableStateOf(true) }
+    var isPicking by rememberSaveable { mutableStateOf(false) }
     var isChangingButtons by rememberSaveable { mutableStateOf(false) }
     val options by viewModel.options.collectAsStateWithLifecycle()
     val recent by viewModel.recent.collectAsStateWithLifecycle()
@@ -127,7 +134,9 @@ fun GameScreen(viewModel: GameViewModel, onExit: () -> Unit, onDownload: (Track)
         when {
             isRunning -> viewModel.pause()
             isCalibrating -> viewModel.closeCalibration()
-            else -> onExit()
+            phase == GamePhase.Booed -> viewModel.endBoo()
+            phase == GamePhase.Paused -> viewModel.quit(onExit)
+            !viewModel.goBack() -> onExit()
         }
     }
     LaunchedEffect(isRunning, isCalibrating) { while (isRunning || isCalibrating) withFrameNanos { viewModel.onFrame() } }
@@ -145,30 +154,21 @@ fun GameScreen(viewModel: GameViewModel, onExit: () -> Unit, onDownload: (Track)
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     if (viewModel.session != null && phase !is GamePhase.Finished && !isCalibrating) Stage(viewModel, options, isRunning)
                     if (phase == GamePhase.Countdown) {
-                        Text(
-                            text = viewModel.countdown.toString(),
-                            style = MaterialTheme.typography.displaySmall,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
+                        Text(viewModel.countdown.toString(), fontSize = 96.sp, lineHeight = 100.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.Center))
                     }
-                    if (!isRunning) {
-                        Panel(
-                            viewModel, phase, options, recent, onExit, onDownload,
-                            onPickSong = { isPicking = true }, onOpenRecords = onOpenRecords, onChangeButtons = { isChangingButtons = true }
-                        )
+                    when {
+                        isRunning -> Unit
+                        phase == GamePhase.Booed -> Boo(viewModel::endBoo)
+                        viewModel.track == null && !isCalibrating -> GameHome(recent, viewModel::pick, onPickOther = { isPicking = true }, onOpenRecords = onOpenRecords, onExit = onExit)
+                        else -> Panel(viewModel, phase, onExit, onDownload, onOpenRecords = onOpenRecords, onChangeButtons = { isChangingButtons = true })
                     }
                 }
+                if (phase is GamePhase.Finished) FinishParty(viewModel.finishedAtNs, Modifier.fillMaxSize())
             }
             if (isPicking) {
                 val songs by viewModel.songs.collectAsStateWithLifecycle()
                 OneSongPickerSheet(
                     tracks = songs,
-                    top = {
-                        RecentSongs(recent, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            isPicking = false
-                            viewModel.pick(it)
-                        }
-                    },
                     onPick = {
                         isPicking = false
                         viewModel.pick(it)
@@ -212,10 +212,11 @@ private fun Stage(viewModel: GameViewModel, options: GameOptions, isRunning: Boo
     val view = LocalView.current
     val lanes = viewModel.level.lanes
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        val numbers = viewModel.numbers
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            val numbers = viewModel.numbers
+            viewModel.track?.albumArtUri?.let { TrackArtwork(it, 48.dp, 8.dp, Modifier.padding(end = 12.dp)) }
             Column(Modifier.weight(1f)) {
-                Text(numbers.score.toString(), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+                Text(numbers.score.withThousands(), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
                 Text(
                     text = stringResource(R.string.game_combo, numbers.combo, numbers.multiplier).uppercase(),
                     style = MaterialTheme.typography.labelMedium,
@@ -223,44 +224,26 @@ private fun Stage(viewModel: GameViewModel, options: GameOptions, isRunning: Boo
                     maxLines = 1
                 )
             }
-            if (numbers.isSolo) SoloSign(viewModel.instrument)
             IconButton(onClick = viewModel::pause, enabled = isRunning) {
                 Icon(Icons.Default.Pause, contentDescription = stringResource(R.string.pause))
             }
         }
-        Fretboard(
-            viewModel,
-            options,
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .pointerInput(lanes, options) { followFingers(lanes, options, view, viewModel) }
-        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            Fretboard(viewModel, options, Modifier.fillMaxSize().pointerInput(lanes, options) { followFingers(lanes, options, view, viewModel) })
+            // It has nothing to touch, so the fingers go through it
+            // Before the song it is only a point, because its first time takes long
+            if (viewModel.phase == GamePhase.Countdown && numbers.combo == 0) ComboFire(SHOWN_COMBO, Modifier.align(Alignment.Center).scale(0.01f))
+            if (numbers.combo >= SHOWN_COMBO && isRunning) ComboFire(numbers.combo, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+        }
         FuryBar(viewModel, signal, view)
     }
-}
-
-/** Beats while the solo lasts. */
-@Composable
-private fun SoloSign(instrument: GameInstrument) {
-    val beat = rememberInfiniteTransition(label = "solo").animateFloat(0.92f, 1.08f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "beat")
-    Text(
-        stringResource(R.string.game_solo, stringResource(instrument.label)).uppercase(),
-        style = MaterialTheme.typography.titleMedium,
-        color = Color(0xFFFF8A2A),
-        maxLines = 1,
-        modifier = Modifier.padding(horizontal = 12.dp).graphicsLayer {
-            scaleX = beat.value
-            scaleY = beat.value
-        }
-    )
 }
 
 /** Each finger belongs to the lane where it came down, until it goes up. */
 private suspend fun PointerInputScope.followFingers(lanes: Int, options: GameOptions, view: View, viewModel: GameViewModel) = awaitPointerEventScope {
     val fingers = HashMap<PointerId, Int>()
     val look = TapLook(this, size.width / lanes.toFloat(), options.shape, options.size)
-    val touchY = NeckView(size.width.toFloat(), size.height.toFloat(), lanes, below = look.button.height / 2 + 8.dp.toPx()).touchY
+    val touchY = NeckView(size.width.toFloat(), size.height.toFloat(), lanes, below = look.below).touchY
     // Nobody touches exactly on it
     val top = if (options.area == TapArea.LANE) 0f else touchY - look.button.height / 2 - 28.dp.toPx()
     while (true) {
@@ -288,7 +271,7 @@ private fun FuryBar(viewModel: GameViewModel, signal: Color, view: View) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .padding(vertical = 8.dp)
+            .padding(top = 2.dp, bottom = 8.dp)
             .fillMaxWidth()
             .height(56.dp)
             .clip(CircleShape)
@@ -317,10 +300,11 @@ private fun FuryBar(viewModel: GameViewModel, signal: Color, view: View) {
 /** What is shown while nothing moves. */
 @Composable
 private fun Panel(
-    viewModel: GameViewModel, phase: GamePhase, options: GameOptions, recent: List<Track>, onExit: () -> Unit, onDownload: (Track) -> Unit,
-    onPickSong: () -> Unit, onOpenRecords: () -> Unit, onChangeButtons: () -> Unit
+    viewModel: GameViewModel, phase: GamePhase, onExit: () -> Unit, onDownload: (Track) -> Unit,
+    onOpenRecords: () -> Unit, onChangeButtons: () -> Unit
 ) {
-    val track = viewModel.track
+    val track = viewModel.track ?: return
+    val onPickSong = { viewModel.quit(viewModel::leaveSong) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (phase == GamePhase.Paused) 0.75f else 0f))) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -332,26 +316,21 @@ private fun Panel(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 64.dp)
         ) {
-            if (track == null) {
-                Choice(stringResource(R.string.game_pick_song), isMain = true, onClick = onPickSong)
-                RecentSongs(recent, onPick = viewModel::pick)
-                return@Column
-            }
+            if (phase != GamePhase.Calibrating) track.albumArtUri?.let { TrackArtwork(it, 144.dp, 12.dp) }
             Text(track.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             when (phase) {
                 GamePhase.Choosing -> {
-                    InstrumentPicker(options, viewModel::change)
+                    PartPicker(track, viewModel.part, viewModel::choosePart)
                     Label(R.string.game_choose_level)
                     val best by viewModel.best.collectAsStateWithLifecycle()
                     GameLevel.entries.forEach { level ->
-                        val record = best[level]?.let { " · ${it.score}" }.orEmpty()
+                        val record = best[level]?.let { " · ${it.score.withThousands()}" }.orEmpty()
                         Choice(stringResource(level.label) + record, isMain = level == viewModel.level) { viewModel.start(level) }
                     }
                     OutlinedButton(onChangeButtons, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(stringResource(R.string.game_buttons).uppercase()) }
                     PickSong(onPickSong)
-                    RecentSongs(recent.filter { it.id != track.id }, Modifier.fillMaxWidth(), viewModel::pick)
                     TextButton(onOpenRecords) { Text(stringResource(R.string.records_title).uppercase()) }
                     DelayRow(viewModel)
                 }
@@ -363,9 +342,9 @@ private fun Panel(
                     Message(R.string.game_unreadable)
                     PickSong(onPickSong)
                 }
-                GamePhase.NoInstrument -> {
-                    Message(R.string.game_no_instrument)
-                    Choice(stringResource(R.string.game_other_instrument), isMain = true, onClick = viewModel::chooseAgain)
+                GamePhase.EmptyPart -> {
+                    Message(R.string.game_empty_part)
+                    Choice(stringResource(R.string.game_other_part), isMain = true, onClick = viewModel::chooseAgain)
                     PickSong(onPickSong)
                 }
                 GamePhase.OnlyInServer -> {
@@ -377,13 +356,14 @@ private fun Panel(
                     Label(R.string.game_paused)
                     Choice(stringResource(R.string.game_resume), isMain = true, onClick = viewModel::resume)
                     Choice(stringResource(R.string.game_restart), onClick = viewModel::restart)
+                    Choice(stringResource(R.string.game_pick_other), onClick = onPickSong)
                     Choice(stringResource(R.string.game_buttons), onClick = onChangeButtons)
-                    Choice(stringResource(R.string.game_exit), onClick = onExit)
+                    Choice(stringResource(R.string.game_exit)) { viewModel.quit(onExit) }
                     DelayRow(viewModel)
                 }
-                is GamePhase.Finished -> Result(viewModel, phase.result, phase.isRecord, onExit)
+                is GamePhase.Finished -> Result(viewModel, phase, onPickSong, onExit)
                 GamePhase.Calibrating -> Calibrator(viewModel)
-                GamePhase.Countdown, GamePhase.Playing -> Unit
+                GamePhase.Countdown, GamePhase.Playing, GamePhase.Booed -> Unit
             }
         }
         if (phase != GamePhase.Paused) {
@@ -396,18 +376,20 @@ private fun Panel(
 }
 
 @Composable
-private fun Result(viewModel: GameViewModel, result: GameResult, isRecord: Boolean, onExit: () -> Unit) {
+private fun Result(viewModel: GameViewModel, finished: GamePhase.Finished, onPickSong: () -> Unit, onExit: () -> Unit) {
+    val result = finished.result
+    Text(stringResource(if (finished.isPart) R.string.game_part_finished else R.string.game_song_finished).uppercase(), style = MaterialTheme.typography.titleMedium)
     Text(
-        listOfNotNull(viewModel.level.label, viewModel.instrument.takeIf { it != GameInstrument.ALL }?.label).map { stringResource(it) }.joinToString(" · ").uppercase(),
+        stringResource(viewModel.level.label).uppercase(),
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    Text(result.score.toString(), style = MaterialTheme.typography.displaySmall)
-    if (isRecord) NewRecord()
+    Text(result.score.withThousands(), style = MaterialTheme.typography.displaySmall)
+    if (finished.isRecord) NewRecord()
     Figure(R.string.game_accuracy, "${(result.accuracy * 100).roundToInt()} %")
-    Figure(R.string.game_best_combo, result.bestCombo.toString())
-    Figure(R.string.game_perfect, result.perfect.toString())
-    Figure(R.string.game_good, result.good.toString())
-    Figure(R.string.game_missed, result.missed.toString())
+    Figure(R.string.game_best_combo, result.bestCombo.withThousands())
+    Figure(R.string.game_perfect, result.perfect.withThousands())
+    Figure(R.string.game_good, result.good.withThousands())
+    Figure(R.string.game_missed, result.missed.withThousands())
     // Always late, or always early, is the phone and not the player
     val lateness = result.latenessMs?.let { (it / DELAY_STEP_MS.toFloat()).roundToInt() * DELAY_STEP_MS } ?: 0
     if (abs(lateness) >= 2 * DELAY_STEP_MS) {
@@ -421,8 +403,46 @@ private fun Result(viewModel: GameViewModel, result: GameResult, isRecord: Boole
     }
     Spacer(Modifier.height(4.dp))
     Choice(stringResource(R.string.game_again), isMain = true, onClick = viewModel::restart)
+    Choice(stringResource(R.string.game_pick_other), onClick = onPickSong)
     Choice(stringResource(R.string.game_other_level), onClick = viewModel::chooseAgain)
     Choice(stringResource(R.string.game_exit), onClick = onExit)
+}
+
+/** The whole song, or from where to where. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PartPicker(track: Track, part: ClosedFloatingPointRange<Float>?, onChange: (ClosedFloatingPointRange<Float>?) -> Unit) {
+    val whole = 0f..track.durationMs.toFloat()
+    // Too short to have a part
+    if (whole.endInclusive < 2 * SHORTEST_PART_MS) return
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Label(R.string.game_which_part)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectableChip(part == null, stringResource(R.string.game_from_start_to_end)) { onChange(null) }
+            SelectableChip(part != null, stringResource(R.string.game_only_part)) { if (part == null) onChange(whole) }
+        }
+        if (part == null) return@Column
+        val start = DurationFormatter.formatMs(part.start.toLong())
+        val end = DurationFormatter.formatMs(part.endInclusive.toLong())
+        Text(stringResource(R.string.game_part, start, end), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+        val startLabel = stringResource(R.string.game_part_start)
+        val endLabel = stringResource(R.string.game_part_end)
+        RangeSlider(
+            value = part,
+            onValueChange = { new ->
+                // The one that is moved stops before the other one
+                val from = if (new.start != part.start) new.start.coerceAtMost(part.endInclusive - SHORTEST_PART_MS) else part.start
+                val to = if (new.endInclusive != part.endInclusive) new.endInclusive.coerceAtLeast(part.start + SHORTEST_PART_MS) else part.endInclusive
+                onChange(from..to)
+            },
+            valueRange = whole,
+            // At the edge of the screen a finger would go back instead
+            modifier = Modifier.padding(horizontal = 16.dp).systemGestureExclusion(),
+            startThumb = { SliderDefaults.Thumb(remember { MutableInteractionSource() }, Modifier.semantics { contentDescription = "$startLabel $start" }) },
+            endThumb = { SliderDefaults.Thumb(remember { MutableInteractionSource() }, Modifier.semantics { contentDescription = "$endLabel $end" }) }
+        )
+        Text(stringResource(R.string.game_part_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -530,3 +550,4 @@ private fun Calibrator(viewModel: GameViewModel) {
 }
 
 private const val DELAY_STEP_MS = 10
+private const val SHORTEST_PART_MS = 10_000f

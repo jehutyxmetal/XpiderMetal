@@ -29,7 +29,7 @@ data class ChangedPath(val old: File?, val new: File?)
 
 /**
  * The files of the new music and what can be done to them. No file is ever written over, and none is deleted other than
- * from the trash, or after a copy of it was read back and is the same.
+ * from the trash, after a copy of it was read back and is the same, or with a folder that the user wants to delete.
  */
 class NewMusicFiles(
     private val tree: SafTree,
@@ -135,6 +135,15 @@ class NewMusicFiles(
         songs.forEach { checkFree(tree, it) }
         val old = songs.map { tree.fileOf(it) }
         tree.move(folder.id, folder.parentId, newTrash(folder.parent))
+        old.forEach { changes += ChangedPath(it, null) }
+    }
+
+    /** With all that it has, and without going through the trash. */
+    fun delete(folder: NewFolder) {
+        val songs = songsIn(folder.id)
+        songs.forEach { checkFree(tree, it) }
+        val old = songs.map { tree.fileOf(it) }
+        if (!tree.deleteForever(folder.id)) throw IOException("Could not delete ${folder.name}")
         old.forEach { changes += ChangedPath(it, null) }
     }
 

@@ -11,6 +11,7 @@ import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -133,10 +134,13 @@ class LyricsRepository @Inject constructor(
      * Looks for the lyrics of a song and saves them, following the user's policy:
      * - Never replaces lyrics that are already synced.
      * - Optionally upgrades a song that only has plain text when [upgradePlainOnly] is true.
+     *
+     * @param isLenient see [AlbumLyricsSelector.select]
      */
     suspend fun downloadFor(
         song: Track,
         upgradePlainOnly: Boolean,
+        isLenient: Boolean = false,
         onSearching: (AlbumTrackDownloadStatus) -> Unit
     ): AlbumTrackDownloadStatus {
         // The file may already carry lyrics that the library has not read yet
@@ -148,13 +152,19 @@ class LyricsRepository @Inject constructor(
         if (hasPlain && !upgradePlainOnly) return status(AlbumTrackOutcome.SKIPPED_PLAIN_KEPT, R.string.album_plain_kept)
         onSearching(status(AlbumTrackOutcome.SEARCHING, R.string.album_searching))
 
-        val candidates = searchCandidates(track.title, track.artist, track.album, track.durationMs)
+        suspend fun search() = searchCandidates(track.title, track.artist, track.album, track.durationMs)
+        // The sites sometimes don't answer in time, which looks the same as having nothing
+        val candidates = search().ifEmpty {
+            delay(RETRY_MS)
+            search()
+        }
         // Nobody reviews these before they are saved, so only accept the same song and artist
         val query = MetalQueryNormalizer.normalize(track.title, track.artist, track.album, track.durationMs)
         val chosen = AlbumLyricsSelector.select(
             query = query,
             candidates = candidates,
-            syncedOnly = hasPlain
+            syncedOnly = hasPlain,
+            isLenient = isLenient
         ) ?: return status(AlbumTrackOutcome.NOT_FOUND, if (hasPlain) R.string.album_no_synced_version else R.string.album_not_found)
 
         return when (val result = saveLyrics(track, chosen.content)) {
@@ -167,5 +177,9 @@ class LyricsRepository @Inject constructor(
             is LyricsSaveResult.NeedsSafPermission -> status(AlbumTrackOutcome.NEEDS_SAF, R.string.album_needs_saf)
             is LyricsSaveResult.Error -> AlbumTrackDownloadStatus(track, AlbumTrackOutcome.ERROR, result.message)
         }
+    }
+
+    private companion object {
+        const val RETRY_MS = 1_500L
     }
 }

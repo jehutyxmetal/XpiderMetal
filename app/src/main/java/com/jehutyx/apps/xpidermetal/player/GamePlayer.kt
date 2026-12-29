@@ -2,9 +2,16 @@ package com.jehutyx.apps.xpidermetal.player
 
 import android.content.Context
 import android.media.AudioManager
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
 import com.jehutyx.apps.xpidermetal.core.model.HeadsetKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -20,30 +27,30 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * What the game needs from the player. It goes straight to the one of the service, because the position that the rest of
- * the app knows is only a guess between two messages. Everything here runs in the main thread.
+ * Plays the song of the game. It is a player of its own, so that the queue and the song of "Now playing" stay as they
+ * were: their music only waits until the game is left. Everything here runs in the main thread.
  */
 @Singleton
-class GamePlayer @Inject constructor(@ApplicationContext context: Context) {
+class GamePlayer @Inject constructor(@ApplicationContext private val context: Context, private val music: PlayerController) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var main: ExoPlayer? = null
     private var player: ExoPlayer? = null
     private var dipJob: Job? = null
-    private var wasPlaying = false
+    private var hadMusic = false
 
     private val _isActive = MutableStateFlow(false)
 
-    /** During a game the song stops at its end, and is not mixed with the next one. */
+    /** Whether there is a game, also while it is paused. */
     val isActive: StateFlow<Boolean> = _isActive.asStateFlow()
 
+    /** The player of the service. The game sounds with the same equalizer. */
     fun attach(player: ExoPlayer) {
-        this.player = player
+        main = player
     }
 
     fun detach() {
-        dipJob?.cancel()
-        player = null
-        _isActive.value = false
+        main = null
     }
 
     val positionMs: Long get() = player?.currentPosition ?: 0L
@@ -52,27 +59,31 @@ class GamePlayer @Inject constructor(@ApplicationContext context: Context) {
     val isWanted: Boolean
         get() = player?.let { it.playWhenReady && it.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE } == true
 
-    val isAtEnd: Boolean
-        get() {
-            val current = player ?: return true
-            if (current.playbackState == Player.STATE_ENDED) return true
-            val duration = current.duration
-            return !current.playWhenReady && duration != C.TIME_UNSET && current.currentPosition >= duration - END_MS
-        }
-
+    val isAtEnd: Boolean get() = player?.let { it.playbackState == Player.STATE_ENDED } ?: true
     val hasFailed: Boolean get() = player?.let { it.playerError != null } ?: true
 
-    /** Takes the current song to its beginning, in silence. */
-    fun begin() {
-        val current = player ?: return
+    /** Gets [uri] ready in silence, to play it from [fromMs]. */
+    @OptIn(UnstableApi::class)
+    fun begin(uri: String, fromMs: Long) {
         if (!_isActive.value) {
-            wasPlaying = current.playWhenReady
+            hadMusic = music.state.value.isPlaying
             _isActive.value = true
         }
-        current.pause()
-        restoreVolume()
-        current.seekTo(current.currentMediaItemIndex, 0L)
-        if (current.playbackState == Player.STATE_IDLE) current.prepare()
+        music.pause()
+        release()
+        // The place of a second in an MP3 is usually only a guess, and the notes would not match
+        val extractors = DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+        val attributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
+        player = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context, extractors))
+            .setAudioAttributes(attributes, /* handleAudioFocus = */ true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+            .apply {
+                main?.audioSessionId?.takeIf { it > 0 }?.let { audioSessionId = it }
+                setMediaItem(MediaItem.fromUri(uri), fromMs)
+                prepare()
+            }
     }
 
     fun play() {
@@ -84,10 +95,13 @@ class GamePlayer @Inject constructor(@ApplicationContext context: Context) {
         player?.pause()
     }
 
+    fun seekTo(positionMs: Long) {
+        player?.seekTo(positionMs)
+    }
+
     /** The music goes down for a moment, after a mistake. Again from the beginning if it was already low. */
     fun dip() {
         val current = player ?: return
-        if (!_isActive.value) return
         dipJob?.cancel()
         current.volume = LOW
         dipJob = scope.launch {
@@ -100,18 +114,25 @@ class GamePlayer @Inject constructor(@ApplicationContext context: Context) {
     }
 
     private fun restoreVolume() {
-        if (dipJob == null) return
         dipJob?.cancel()
         dipJob = null
         player?.volume = 1f
     }
 
-    /** Leaves everything as it was, and goes on with the music if there was any. */
+    /** Without the song, but the game goes on. */
+    fun release() {
+        dipJob?.cancel()
+        dipJob = null
+        player?.release()
+        player = null
+    }
+
+    /** Leaves the game, and goes on with the music if there was any. */
     fun end() {
+        release()
         if (!_isActive.value) return
-        restoreVolume()
         _isActive.value = false
-        if (wasPlaying) player?.play()
+        if (hadMusic && !music.state.value.isPlaying) music.playPause()
     }
 
     /** Whether it sounds through Bluetooth, which takes longer to be heard. */
@@ -119,7 +140,6 @@ class GamePlayer @Inject constructor(@ApplicationContext context: Context) {
         audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.headsetKind == HeadsetKind.BLUETOOTH }
 
     private companion object {
-        const val END_MS = 300L
         const val LOW = 0.3f
         const val DIP_MS = 140L
         const val STEPS = 6

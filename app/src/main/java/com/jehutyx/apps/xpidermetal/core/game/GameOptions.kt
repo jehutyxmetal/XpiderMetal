@@ -17,7 +17,6 @@ enum class TapArea {
 
 /** How the user likes to play. [breaksNotes] is whether the ones that are touched fall to pieces. */
 data class GameOptions(
-    val instrument: GameInstrument = GameInstrument.ALL,
     val shape: TapShape = TapShape.BAR,
     val size: TapSize = TapSize.LARGE,
     val area: TapArea = TapArea.LANE,

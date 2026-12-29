@@ -30,6 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.core.util.withThousands
 import com.jehutyx.apps.xpidermetal.data.db.GameRecordEntity
 import com.jehutyx.apps.xpidermetal.data.game.CoverRecord
 import com.jehutyx.apps.xpidermetal.data.game.GameRecordsRepository
@@ -101,4 +102,4 @@ fun GameRecordsScreen(viewModel: GameRecordsViewModel, startsWithPuzzle: Boolean
 
 @Composable
 internal fun GameRecordEntity.summary(): String =
-    "$score · ${(accuracy * 100).roundToInt()} % · ${stringResource(R.string.game_best_combo)} $bestCombo"
+    "${score.withThousands()} · ${(accuracy * 100).roundToInt()} % · ${stringResource(R.string.game_best_combo)} ${bestCombo.withThousands()}"

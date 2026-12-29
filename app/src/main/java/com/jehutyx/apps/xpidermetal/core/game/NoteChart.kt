@@ -30,6 +30,9 @@ object NoteChart {
     private const val MAX_REPEATS = 3
     private const val MIN_LONG_MS = 450
 
+    /** To have time to touch the last one. */
+    private const val LAST_TOUCH_MS = 200
+
     /** To lift the finger before the next note. */
     private const val REST_MS = 130
 
@@ -46,6 +49,14 @@ object NoteChart {
             val lane = lanes[index]
             val both = if (index in chords) listOf(lane, (lane + level.lanes / 2) % level.lanes).sorted() else listOf(lane)
             both.map { GameNote(hit.timeMs, it, length) }
+        }
+    }
+
+    /** Only the ones from [fromMs] to [toMs]. A long one ends with that part. */
+    fun part(notes: List<GameNote>, fromMs: Int, toMs: Int): List<GameNote> {
+        val last = toMs - LAST_TOUCH_MS
+        return notes.filter { it.timeMs in fromMs..last }.map { note ->
+            if (note.endMs <= last) note else note.copy(lengthMs = (last - note.timeMs).takeIf { it >= MIN_LONG_MS } ?: 0)
         }
     }
 

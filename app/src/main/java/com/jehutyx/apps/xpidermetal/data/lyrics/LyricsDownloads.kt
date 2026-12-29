@@ -108,7 +108,7 @@ class LyricsDownloads @Inject constructor(
                 detail = if (total > 1) "${strings.get(R.string.task_of, done, total)} · ${status.track.title}" else "",
                 progress = if (total > 1) index.toFloat() / total else null
             )
-            val result = repository.downloadFor(status.track, download.upgradePlainOnly) { set(id, index, it) }
+            val result = repository.downloadFor(status.track, download.upgradePlainOnly, isLenient = total == 1) { set(id, index, it) }
             set(id, index, result)
             // The best ones are saved already. It is only told that there are more, without asking
             if (result.state == AlbumTrackOutcome.SAVED_SYNCED || result.state == AlbumTrackOutcome.SAVED_PLAIN) {

@@ -33,14 +33,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 data class PlaybackUiState(
     val currentTrack: Track? = null,
@@ -308,19 +311,34 @@ class PlayerController @Inject constructor(
         syncStateFromController()
     }
 
-    /** Goes to [track], in silence. The queue stays: the song is put after the current one if it was not there. */
-    fun prepare(track: Track) {
-        val mc = controller ?: return
-        if (state.value.currentTrack?.id == track.id) return
-        // Paused before, because it is not a song that the user skips
-        mc.pause()
-        val known = state.value.queue.indexOfFirst { it.id == track.id }.takeIf { it >= 0 }?.let(::playerIndexOf)
-        val index = known ?: (mc.currentMediaItemIndex + 1).coerceIn(0, mc.mediaItemCount).also {
-            mc.addMediaItem(it, AutoMediaTree.trackToMediaItem(track))
+    /**
+     * Plays [track] without losing the queue. If the player was closed, the last queue comes back first. A song that is not
+     * in the queue is put after the current one.
+     */
+    fun goOnWith(track: Track) {
+        scope.launch {
+            val mc = controller ?: return@launch
+            if (mc.mediaItemCount == 0) {
+                lastQueueStore.requestLast()
+                withTimeoutOrNull(RESTORE_MS) { state.first { it.queue.isNotEmpty() } }
+            }
+            val playback = state.value
+            // The same song can be there several times
+            val index = playback.queue.indices.filter { playback.queue[it].id == track.id }.minByOrNull { abs(it - playback.currentIndex) }
+            when {
+                playback.queue.isEmpty() -> playTracks(listOf(track))
+                index == playback.currentIndex -> if (!playback.isPlaying) playPause()
+                index != null -> playQueueIndex(index)
+                else -> whenReady(listOf(track), track) {
+                    val next = (mc.currentMediaItemIndex + 1).coerceIn(0, mc.mediaItemCount)
+                    mc.addMediaItem(next, AutoMediaTree.trackToMediaItem(track))
+                    mc.seekTo(next, 0L)
+                    mc.prepare()
+                    mc.play()
+                    syncStateFromController()
+                }
+            }
         }
-        mc.seekTo(index, 0L)
-        if (mc.playbackState == Player.STATE_IDLE) mc.prepare()
-        syncStateFromController()
     }
 
     fun playPause() {
@@ -425,5 +443,10 @@ class PlayerController @Inject constructor(
             mc.removeMediaItem(playerIndex)
             syncStateFromController()
         }
+    }
+
+    private companion object {
+        /** For the service to read the last queue. */
+        const val RESTORE_MS = 3_000L
     }
 }

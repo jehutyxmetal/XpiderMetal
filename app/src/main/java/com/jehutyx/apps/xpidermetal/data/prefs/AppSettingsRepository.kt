@@ -48,7 +48,6 @@ import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.ReplayGainMode
 import com.jehutyx.apps.xpidermetal.core.model.ScraperSiteConfig
 import com.jehutyx.apps.xpidermetal.core.model.ShuffleMethod
-import com.jehutyx.apps.xpidermetal.core.game.GameInstrument
 import com.jehutyx.apps.xpidermetal.core.game.GameOptions
 import com.jehutyx.apps.xpidermetal.core.game.TapArea
 import com.jehutyx.apps.xpidermetal.core.game.TapShape
@@ -128,13 +127,13 @@ class AppSettingsRepository @Inject constructor(
         val OWN_BUILDS = stringPreferencesKey(OWN_BUILDS_KEY)
         val NEW_MUSIC_PLACE = stringPreferencesKey("new_music_place")
         val NEW_MUSIC_DESTINATION = stringPreferencesKey("new_music_destination")
+        val NEW_MUSIC_GRID = booleanPreferencesKey("new_music_grid")
         val NEW_MUSIC_LAYOUT = stringPreferencesKey("new_music_layout")
         val PUZZLE_SAVED = stringPreferencesKey("puzzle_saved")
         val PUZZLE_AUTO_SOLVES = intPreferencesKey("puzzle_auto_solves")
         val PUZZLE_NUMBERS = booleanPreferencesKey("puzzle_numbers")
         val GAME_DELAY = intPreferencesKey("game_delay_ms")
         val GAME_DELAY_BLUETOOTH = intPreferencesKey("game_delay_bluetooth_ms")
-        val GAME_INSTRUMENT = stringPreferencesKey("game_instrument")
         val GAME_TAP_SHAPE = stringPreferencesKey("game_tap_shape")
         val GAME_TAP_SIZE = stringPreferencesKey("game_tap_size")
         val GAME_TAP_AREA = stringPreferencesKey("game_tap_area")
@@ -477,6 +476,12 @@ class AppSettingsRepository @Inject constructor(
     val newMusicDestination: Flow<FolderPlace?> =
         context.settingsDataStore.data.map { FolderPlace.decode(it[Keys.NEW_MUSIC_DESTINATION]) }.distinctUntilChanged()
 
+    val newMusicGrid: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.NEW_MUSIC_GRID] ?: true }.distinctUntilChanged()
+
+    suspend fun setNewMusicGrid(isGrid: Boolean) {
+        context.settingsDataStore.edit { it[Keys.NEW_MUSIC_GRID] = isGrid }
+    }
+
     val newMusicLayout: Flow<MoveLayout> =
         context.settingsDataStore.data.map { prefs -> MoveLayout.entries.find { it.name == prefs[Keys.NEW_MUSIC_LAYOUT] } ?: MoveLayout.ARTIST_ALBUM }.distinctUntilChanged()
 
@@ -503,7 +508,6 @@ class AppSettingsRepository @Inject constructor(
     val gameOptions: Flow<GameOptions> = context.settingsDataStore.data.map { prefs ->
         val usual = GameOptions()
         GameOptions(
-            instrument = GameInstrument.entries.find { it.name == prefs[Keys.GAME_INSTRUMENT] } ?: usual.instrument,
             shape = TapShape.entries.find { it.name == prefs[Keys.GAME_TAP_SHAPE] } ?: usual.shape,
             size = TapSize.entries.find { it.name == prefs[Keys.GAME_TAP_SIZE] } ?: usual.size,
             area = TapArea.entries.find { it.name == prefs[Keys.GAME_TAP_AREA] } ?: usual.area,
@@ -522,7 +526,6 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setGameOptions(options: GameOptions) {
         context.settingsDataStore.edit {
-            it[Keys.GAME_INSTRUMENT] = options.instrument.name
             it[Keys.GAME_TAP_SHAPE] = options.shape.name
             it[Keys.GAME_TAP_SIZE] = options.size.name
             it[Keys.GAME_TAP_AREA] = options.area.name
@@ -1090,4 +1093,4 @@ class AppSettingsRepository @Inject constructor(
 }
 
 /** More than are shown, since some may not be in the phone any more. */
-private const val MAX_GAME_RECENT = 20
+private const val MAX_GAME_RECENT = 60

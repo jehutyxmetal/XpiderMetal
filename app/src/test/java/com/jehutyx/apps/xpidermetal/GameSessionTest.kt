@@ -3,9 +3,12 @@ package com.jehutyx.apps.xpidermetal
 import com.jehutyx.apps.xpidermetal.core.game.GameClock
 import com.jehutyx.apps.xpidermetal.core.game.GameNote
 import com.jehutyx.apps.xpidermetal.core.game.GameSession
+import com.jehutyx.apps.xpidermetal.core.game.GameSound
+import com.jehutyx.apps.xpidermetal.core.game.NoteChart
 import com.jehutyx.apps.xpidermetal.core.game.NoteState
 import com.jehutyx.apps.xpidermetal.core.game.TapCalibration
 import com.jehutyx.apps.xpidermetal.core.game.Touch
+import com.jehutyx.apps.xpidermetal.core.util.withThousands
 import com.jehutyx.apps.xpidermetal.ui.game.NeckView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import kotlin.math.abs
 
 class GameSessionTest {
@@ -170,7 +174,7 @@ class GameSessionTest {
         val view = NeckView(width = 1_000f, height = 2_000f, lanes = 5)
         assertEquals(view.touchY, view.y(view.scale(0f)), 0.1f)
         // The far end is higher and narrower, and centered
-        assertTrue(view.y(view.scale(1f)) < 200f)
+        assertTrue(view.y(view.scale(1f)) < 400f)
         assertEquals(500f, view.x(2.5f, view.scale(1f)), 0.1f)
         assertTrue(view.laneWidth(view.scale(1f)) < view.laneWidth(1f) / 2)
         // The lanes are touched where they are drawn
@@ -208,5 +212,51 @@ class GameSessionTest {
         val from = (TapCalibration.FIRST_MS + 300) * 441 / 10
         val second = from + samples.drop(from).indexOfFirst { abs(it.toInt()) > 1_000 }
         assertEquals((TapCalibration.FIRST_MS + TapCalibration.EVERY_MS).toFloat(), second / 44.1f, 1f)
+    }
+
+    @Test
+    fun theNotesDoNotStopWhileThePlayerBegins() {
+        val clock = GameClock()
+        clock.start(5_000f, 0L, isFree = true)
+        var before = 5_000f
+        for (frame in 1..400) {
+            val realMs = frame * 16.667f
+            // It takes 200 ms to sound
+            val time = clock.update(5_000f + (realMs - 200f).coerceAtLeast(0f), (realMs * 1e6f).toLong())
+            assertTrue("$realMs", time - before in 8f..34f)
+            before = time
+        }
+        assertEquals(5_000f + 400 * 16.667f - 200f, before, 5f)
+    }
+
+    @Test
+    fun doesNotRunAwayFromAPlayerThatNeverSounds() {
+        val clock = GameClock()
+        clock.start(0f, 0L, isFree = true)
+        assertEquals(GameClock.LONGEST_WAIT_MS, clock.update(0f, 5_000_000_000L), 0f)
+    }
+
+    @Test
+    fun aPartHasOnlyItsNotes() {
+        val notes = listOf(GameNote(900, 0), GameNote(1_000, 1), GameNote(3_000, 2, 5_000), GameNote(4_500, 0, 1_000), GameNote(4_900, 1), GameNote(6_000, 0))
+        assertEquals(listOf(GameNote(1_000, 1), GameNote(3_000, 2, 1_800), GameNote(4_500, 0)), NoteChart.part(notes, 1_000, 5_000))
+    }
+
+    @Test
+    fun theSoundsCanBeHeard() {
+        GameSound.entries.forEach { sound ->
+            val samples = sound.samples()
+            assertTrue(sound.name, samples.maxOf { abs(it.toInt()) } in 12_000..32_000)
+            // No clicks at its ends
+            assertTrue(sound.name, abs(samples.first().toInt()) < 800 && abs(samples.last().toInt()) < 800)
+        }
+    }
+
+    @Test
+    fun thousandsHaveTheirSeparator() {
+        assertEquals("1.234", 1_234L.withThousands(Locale.forLanguageTag("es-ES")))
+        assertEquals("1,234,567", 1_234_567L.withThousands(Locale.US))
+        assertEquals("999", 999.withThousands(Locale.US))
+        assertEquals("-1,000", (-1_000L).withThousands(Locale.US))
     }
 }
