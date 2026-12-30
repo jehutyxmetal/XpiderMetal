@@ -10,7 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,28 +33,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallMerge
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Mood
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.Style
-import androidx.compose.material.icons.outlined.TheaterComedy
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +78,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,8 +106,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.game.PuzzleSolver
 import com.jehutyx.apps.xpidermetal.core.game.SlidingPuzzle
-import com.jehutyx.apps.xpidermetal.ui.components.BirthdayField
+import com.jehutyx.apps.xpidermetal.ui.components.AppLogoCircle
 import com.jehutyx.apps.xpidermetal.ui.components.ModePicker
+import com.jehutyx.apps.xpidermetal.ui.components.ProfileEditor
 import com.jehutyx.apps.xpidermetal.ui.game.LaneColors
 import com.jehutyx.apps.xpidermetal.ui.game.PuzzleBoard
 import com.jehutyx.apps.xpidermetal.ui.settings.LanguagePicker
@@ -122,29 +131,34 @@ class WelcomePermissions(
     val onAskFiles: () -> Unit
 )
 
-private enum class WelcomePage { LOOK, MUSIC, SURPRISE, VIS, GAMES, AI, PERMISSIONS, MODE }
+/** First what the user chooses, then what the app does, and at the end what it needs for that. */
+private enum class WelcomePage(val isAdvanced: Boolean = false) {
+    LOOK, PROFILE, MODE, MUSIC, RADIO, YOURS, GAMES,
+    TOOLS(isAdvanced = true), AI(isAdvanced = true),
+    PERMISSIONS
+}
 
-/** Once, the first time: what the app does, what it needs and how much of it to show. */
+/** Once, the first time. The simple mode has fewer pages. */
 @Composable
 fun WelcomeScreen(permissions: WelcomePermissions) {
     val viewModel: WelcomeViewModel = hiltViewModel()
     val mode by viewModel.mode.collectAsStateWithLifecycle()
-    val birthday by viewModel.birthday.collectAsStateWithLifecycle()
-    val pager = rememberPagerState { WelcomePage.entries.size }
+    val pages = remember(mode) { WelcomePage.entries.filter { mode.isAdvanced || !it.isAdvanced } }
+    val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val tokens = LocalXpiderTokens.current
-    val isLast = pager.currentPage == WelcomePage.entries.lastIndex
-    var sawPermissions by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(pager.settledPage) { if (pager.settledPage == WelcomePage.PERMISSIONS.ordinal) sawPermissions = true }
+    val isLast = pager.currentPage >= pages.lastIndex
 
     BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.safeDrawingPadding()) {
             Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.End) {
-                // Whoever is in a hurry still chooses the mode
+                // Whoever is in a hurry still chooses the mode and gives the permissions
                 if (!isLast) {
-                    TextButton(onClick = { scope.launch { pager.scrollToPage(WelcomePage.MODE.ordinal) } }) {
+                    val modePage = pages.indexOf(WelcomePage.MODE)
+                    val target = if (pager.currentPage < modePage) modePage else pages.lastIndex
+                    TextButton(onClick = { scope.launch { pager.scrollToPage(target) } }) {
                         Text(stringResource(R.string.welcome_skip).uppercase())
                     }
                 }
@@ -159,9 +173,10 @@ fun WelcomeScreen(permissions: WelcomePermissions) {
                             .padding(horizontal = tokens.spaceLg),
                         verticalArrangement = Arrangement.spacedBy(tokens.spaceMd)
                     ) {
-                        when (WelcomePage.entries[index]) {
+                        when (pages.getOrNull(index)) {
                             WelcomePage.LOOK -> {
                                 val theme by viewModel.theme.collectAsStateWithLifecycle()
+                                AppLogoCircle(96.dp, Modifier.align(Alignment.CenterHorizontally))
                                 Heading(R.string.welcome_look_title, R.string.welcome_look_desc)
                                 Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium)
                                 LanguagePicker(theme.language, viewModel::setLanguage)
@@ -169,25 +184,32 @@ fun WelcomeScreen(permissions: WelcomePermissions) {
                                 ThemePicker(theme, viewModel::setThemeMode, viewModel::setDarkMode, viewModel::setPalette)
                                 Point(Icons.Outlined.Style, R.string.welcome_look_builds)
                             }
-                            WelcomePage.MUSIC -> MusicPage()
-                            WelcomePage.SURPRISE -> SurprisePage()
-                            WelcomePage.VIS -> VisPage()
-                            WelcomePage.GAMES -> GamesPage()
-                            WelcomePage.AI -> AiPage()
-                            WelcomePage.PERMISSIONS -> PermissionsPage(permissions)
+                            WelcomePage.PROFILE -> {
+                                Heading(R.string.profile_title, R.string.welcome_profile_desc)
+                                ProfileEditor()
+                            }
                             WelcomePage.MODE -> {
                                 Heading(R.string.welcome_mode_title, R.string.welcome_mode_desc)
                                 ModePicker(mode, viewModel::setMode)
-                                BirthdayField(birthday, viewModel::setBirthday, Modifier.padding(vertical = tokens.spaceMd))
+                                Point(Icons.Outlined.AccountCircle, R.string.welcome_mode_menu)
                             }
+                            WelcomePage.MUSIC -> MusicPage()
+                            WelcomePage.RADIO -> RadioPage()
+                            WelcomePage.YOURS -> YoursPage()
+                            WelcomePage.GAMES -> GamesPage()
+                            WelcomePage.TOOLS -> ToolsPage()
+                            WelcomePage.AI -> AiPage()
+                            WelcomePage.PERMISSIONS -> PermissionsPage(permissions)
+                            // For a moment, while the mode changes
+                            null -> Unit
                         }
                     }
                 }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(tokens.spaceLg), verticalAlignment = Alignment.CenterVertically) {
-                Dots(pager.currentPage, Modifier.weight(1f))
+                Dots(pager.currentPage, pages.size, Modifier.weight(1f))
                 Button(onClick = {
-                    if (isLast) viewModel.finish(sawPermissions) else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+                    if (isLast) viewModel.finish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
                 }) { Text(stringResource(if (isLast) R.string.welcome_start else R.string.welcome_next).uppercase()) }
             }
         }
@@ -195,10 +217,10 @@ fun WelcomeScreen(permissions: WelcomePermissions) {
 }
 
 @Composable
-private fun Dots(current: Int, modifier: Modifier) {
-    val label = stringResource(R.string.welcome_page, current + 1, WelcomePage.entries.size)
+private fun Dots(current: Int, count: Int, modifier: Modifier) {
+    val label = stringResource(R.string.welcome_page, current + 1, count)
     Row(modifier = modifier.semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        repeat(WelcomePage.entries.size) { index ->
+        repeat(count) { index ->
             val color = if (index == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
             Box(Modifier.size(8.dp).background(color, CircleShape))
         }
@@ -207,20 +229,36 @@ private fun Dots(current: Int, modifier: Modifier) {
 
 @Composable
 private fun MusicPage() {
-    Image(
-        painter = painterResource(R.mipmap.ic_launcher_foreground),
-        contentDescription = null,
-        modifier = Modifier.padding(vertical = 16.dp).size(140.dp).clip(CircleShape).scale(1.64f)
-    )
+    PageIcon(Icons.Outlined.LibraryMusic)
     Heading(R.string.welcome_music_title, R.string.welcome_music_desc)
     Point(Icons.Outlined.Lyrics, R.string.welcome_music_1)
     Point(Icons.Outlined.Equalizer, R.string.welcome_music_2)
     Point(Icons.Outlined.Bedtime, R.string.welcome_music_3)
-    Point(Icons.Outlined.DirectionsCar, R.string.welcome_music_4)
+    Point(Icons.Outlined.Widgets, R.string.welcome_music_4)
+    Point(Icons.Outlined.DirectionsCar, R.string.welcome_music_5)
 }
 
 @Composable
-private fun SurprisePage() {
+private fun RadioPage() {
+    PageIcon(Icons.Outlined.Radio)
+    Heading(R.string.welcome_radio_title, R.string.welcome_radio_desc)
+    Point(Icons.Outlined.Public, R.string.welcome_radio_1)
+    Point(Icons.Outlined.Podcasts, R.string.welcome_radio_2)
+    Point(Icons.Outlined.Translate, R.string.welcome_radio_3)
+    Point(Icons.Outlined.History, R.string.welcome_radio_4)
+}
+
+/** What the app does with the taste of the user: VIS, and Surprise me! */
+@Composable
+private fun YoursPage() {
+    VisScene(
+        songs = emptyList(),
+        mood = null,
+        modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(LocalXpiderTokens.current.radiusCard))
+    )
+    Heading(R.string.vis_title, R.string.welcome_vis_desc)
+    Point(Icons.Outlined.PersonSearch, R.string.welcome_vis_2)
+    Point(Icons.Outlined.PhoneAndroid, R.string.welcome_vis_3)
     // The die rolls to one side and comes back
     val roll by rememberInfiniteTransition(label = "die").animateFloat(
         initialValue = -1f,
@@ -228,34 +266,30 @@ private fun SurprisePage() {
         animationSpec = infiniteRepeatable(tween(1_600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "roll"
     )
-    Box(modifier = Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+    Row(modifier = Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.surprise_me), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
         Icon(
             Icons.Outlined.Casino,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(96.dp).graphicsLayer {
-                translationX = roll * 80.dp.toPx()
+            modifier = Modifier.padding(horizontal = 24.dp).size(48.dp).graphicsLayer {
+                translationX = roll * 16.dp.toPx()
                 rotationZ = roll * 180f
             }
         )
     }
-    Heading(R.string.surprise_me, R.string.welcome_surprise_desc)
-    Point(Icons.Outlined.CalendarMonth, R.string.welcome_surprise_1)
-    Point(Icons.Outlined.Cake, R.string.welcome_surprise_2)
+    Text(stringResource(R.string.welcome_surprise_desc), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun VisPage() {
-    VisScene(
-        songs = emptyList(),
-        mood = null,
-        modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(LocalXpiderTokens.current.radiusCard))
-    )
-    Heading(R.string.vis_title, R.string.welcome_vis_desc)
-    Point(Icons.Outlined.Home, R.string.welcome_vis_1)
-    Point(Icons.Outlined.PersonSearch, R.string.welcome_vis_2)
-    Point(Icons.Outlined.PhoneAndroid, R.string.welcome_vis_3)
-    Point(Icons.Outlined.TheaterComedy, R.string.welcome_vis_4, tint = MaterialTheme.colorScheme.primary)
+private fun ToolsPage() {
+    PageIcon(Icons.Outlined.Build)
+    Heading(R.string.welcome_tools_title, R.string.welcome_tools_desc)
+    Point(Icons.Outlined.GraphicEq, R.string.welcome_tools_1)
+    Point(Icons.Outlined.CreateNewFolder, R.string.welcome_tools_2)
+    Point(Icons.Outlined.SmartDisplay, R.string.welcome_tools_3)
+    Point(Icons.AutoMirrored.Outlined.CallMerge, R.string.welcome_tools_4)
+    Point(Icons.Outlined.Dns, R.string.welcome_tools_5)
 }
 
 @Composable
@@ -270,8 +304,8 @@ private fun GamesPage() {
     Heading(R.string.games_title, R.string.welcome_games_desc)
     Point(Icons.Outlined.MusicNote, R.string.welcome_games_1)
     Point(Icons.Outlined.Extension, R.string.welcome_games_2)
-    Point(Icons.Outlined.PersonSearch, R.string.welcome_games_3)
-    Point(Icons.Outlined.Settings, R.string.welcome_games_4)
+    Point(Icons.AutoMirrored.Outlined.PlaylistPlay, R.string.welcome_games_3)
+    Point(Icons.Outlined.AccountCircle, R.string.welcome_games_4)
 }
 
 /** As in Metal Hero: a note for each lane, one after the other. */
@@ -332,12 +366,7 @@ private const val PICTURE_SIZE = 480
 
 @Composable
 private fun AiPage() {
-    Icon(
-        Icons.Outlined.AutoAwesome,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(vertical = 16.dp).size(80.dp)
-    )
+    PageIcon(Icons.Outlined.AutoAwesome)
     Heading(R.string.welcome_ai_title, R.string.welcome_ai_desc)
     Point(Icons.Outlined.Lyrics, R.string.welcome_ai_1)
     Point(Icons.Outlined.Mood, R.string.welcome_ai_2)
@@ -372,6 +401,11 @@ private fun Permission(icon: ImageVector, @StringRes title: Int, @StringRes reas
             OutlinedButton(onClick = onAsk) { Text(stringResource(R.string.welcome_allow)) }
         }
     }
+}
+
+@Composable
+private fun PageIcon(icon: ImageVector) {
+    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 16.dp).size(80.dp))
 }
 
 @Composable

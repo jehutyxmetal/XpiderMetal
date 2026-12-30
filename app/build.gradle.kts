@@ -19,8 +19,8 @@ android {
         applicationId = "com.jehutyx.apps.xpidermetal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 183
-        versionName = "1.0.93"
+        versionCode = 208
+        versionName = "1.0.118"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

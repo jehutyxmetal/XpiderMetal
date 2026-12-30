@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.jehutyx.apps.xpidermetal.core.game.SavedPuzzle
+import com.jehutyx.apps.xpidermetal.core.model.RadioFilter
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncEngine
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncSettings
 import com.jehutyx.apps.xpidermetal.core.model.AppLanguage
@@ -172,6 +173,11 @@ class AppSettingsRepository @Inject constructor(
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
         val YOUTUBE_FOLDER = stringPreferencesKey("youtube_folder")
         val YTDLP_CHECKED_MS = longPreferencesKey("ytdlp_checked_ms")
+        val RADIO_COUNTRY = stringPreferencesKey("radio_country")
+        val RADIO_LANGUAGE = stringPreferencesKey("radio_language")
+        val RADIO_MIN_KBPS = intPreferencesKey("radio_min_kbps")
+        val PODCAST_SPEED = floatPreferencesKey("podcast_speed")
+        val BROADCAST_DATA_ACCEPTED = booleanPreferencesKey("broadcast_data_accepted")
         val YOUTUBE_VIDEO_QUALITY = stringPreferencesKey("youtube_video_quality")
         val YOUTUBE_AUDIO_QUALITY = stringPreferencesKey("youtube_audio_quality")
         val BAND_CHOICES = stringPreferencesKey("band_choices")
@@ -866,6 +872,32 @@ class AppSettingsRepository @Inject constructor(
             it[Keys.YOUTUBE_VIDEO_QUALITY] = quality.video.name
             it[Keys.YOUTUBE_AUDIO_QUALITY] = quality.audio.name
         }
+    }
+
+    /** Which stations are shown. Everything is empty at first, which is the whole world. */
+    val radioFilter: Flow<RadioFilter> = context.settingsDataStore.data.map { prefs ->
+        RadioFilter(prefs[Keys.RADIO_COUNTRY].orEmpty(), prefs[Keys.RADIO_LANGUAGE].orEmpty(), prefs[Keys.RADIO_MIN_KBPS] ?: 0)
+    }.distinctUntilChanged()
+
+    suspend fun setRadioFilter(filter: RadioFilter) {
+        context.settingsDataStore.edit {
+            it[Keys.RADIO_COUNTRY] = filter.countryCode
+            it[Keys.RADIO_LANGUAGE] = filter.language
+            it[Keys.RADIO_MIN_KBPS] = filter.minKbps
+        }
+    }
+
+    val podcastSpeed: Flow<Float> = context.settingsDataStore.data.map { (it[Keys.PODCAST_SPEED] ?: 1f).coerceIn(0.5f, 3f) }.distinctUntilChanged()
+
+    suspend fun setPodcastSpeed(speed: Float) {
+        context.settingsDataStore.edit { it[Keys.PODCAST_SPEED] = speed }
+    }
+
+    /** Whether the user already said that the radio and the podcasts can use mobile data. */
+    val isBroadcastDataAccepted: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.BROADCAST_DATA_ACCEPTED] ?: false }
+
+    suspend fun setBroadcastDataAccepted() {
+        context.settingsDataStore.edit { it[Keys.BROADCAST_DATA_ACCEPTED] = true }
     }
 
     /** When a newer yt-dlp was looked for. */

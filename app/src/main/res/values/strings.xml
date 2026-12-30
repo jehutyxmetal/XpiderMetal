@@ -259,8 +259,6 @@
 
     <!-- Home, sleep timer and player options -->
     <string name="nav_home">Home</string>
-    <string name="home_last_played">Last played</string>
-    <string name="home_recently_added">Recently added</string>
     <string name="era_anything">Whatever, hit it!</string>
     <string name="era_dinosaur">Dinosaur</string>
     <string name="era_silent">Silent Generation</string>
@@ -535,10 +533,6 @@
     <string name="home_count_local">%1$,d on this phone</string>
     <string name="home_count_jellyfin">%1$,d in Jellyfin</string>
     <string name="home_count_both">%1$,d in both</string>
-    <string name="home_recent_albums">Recently added albums</string>
-    <string name="home_favorite_songs">Favorite songs</string>
-    <string name="home_favorite_albums">Favorite albums</string>
-    <string name="home_favorite_artists">Favorite artists</string>
     <string name="home_no_favorite_songs">Tap the heart of a song to see it here.</string>
     <string name="home_no_favorite_albums">Tap the heart of an album in the library to see it here.</string>
     <string name="home_no_favorite_artists">Tap the heart of an artist in the library to see them here.</string>
@@ -1003,9 +997,9 @@
     <string name="backup_create">Make a backup</string>
     <string name="backup_create_action">Save backup</string>
     <string name="backup_settings">Settings</string>
-    <string name="backup_settings_desc">Look, playback, lyrics, AI and the other options, and the records of the games. Without the accounts of Jellyfin and SFTP or the keys of the lyrics.</string>
+    <string name="backup_settings_desc">Your profile with its photo, look, playback, lyrics, AI and the other options, and the records of the games. Without the accounts of Jellyfin and SFTP or the keys of the lyrics.</string>
     <string name="backup_history">History</string>
-    <string name="backup_history_desc">Songs played, statistics, monthly plays, sleep history and VIS.</string>
+    <string name="backup_history_desc">Songs played, statistics, monthly plays, sleep history, VIS, radio and podcasts.</string>
     <string name="backup_keys">Save the AI keys</string>
     <string name="backup_keys_desc">Those of Gemini, OpenAI, WhisperX and your local AIs.</string>
     <string name="backup_no_keys">There are no AI keys saved in this phone.</string>
@@ -1239,9 +1233,6 @@
     <string name="playback_times">%1$s played, %2$s left, %3$s in total</string>
     <string name="tool_youtube">Download from YouTube</string>
     <string name="tool_youtube_desc">Search a video and save its audio or video</string>
-    <string name="tool_youtube_short">YouTube</string>
-    <string name="tool_missing_short">Locate</string>
-    <string name="tool_backup_short">Backup</string>
     <string name="lyrics_share">Share lyrics</string>
     <string name="lyrics_copy">Copy lyrics</string>
     <string name="youtube_search_or_url">Search or paste a URL</string>
@@ -1344,6 +1335,10 @@
     <string name="song_image_pick">Choose an image from the gallery</string>
 
     <!-- Home, birthday and generations -->
+    <string name="home_continue">Keep listening</string>
+    <string name="home_recent">New in your library</string>
+    <string name="home_favorites">Your favorites</string>
+    <string name="home_rediscover">Rediscover</string>
     <string name="home_edit">Arrange Home</string>
     <string name="home_edit_desc">Drag to change the order. What you switch off is hidden, and you can bring it back whenever you like.</string>
     <string name="home_edit_actions">Buttons, always visible</string>
@@ -1372,16 +1367,13 @@
     <string name="welcome_start">Start</string>
     <string name="welcome_page">Page %1$d of %2$d</string>
     <string name="welcome_music_title">All your music, your way</string>
-    <string name="welcome_music_desc">The songs on this phone and the ones on your Jellyfin server, in a single library.</string>
+    <string name="welcome_music_desc">The songs on this phone, by album, artist, genre, folder or your own playlists.</string>
     <string name="welcome_music_1">Lyrics that follow the song, with translation</string>
-    <string name="welcome_music_2">Equalizer, visualizers and Mix Mode</string>
+    <string name="welcome_music_2">Equalizer and visualizers</string>
     <string name="welcome_music_3">Sleep Mode: it turns off the music for you</string>
-    <string name="welcome_music_4">Android Auto, backups and statistics</string>
+    <string name="welcome_music_4">Widgets and a floating window</string>
     <string name="welcome_surprise_desc">You don\'t know what to play? Choose a generation, from Dinosaur to Beta, and let chance do the rest.</string>
-    <string name="welcome_surprise_1">It uses the year of your songs</string>
-    <string name="welcome_surprise_2">With your date of birth, it points out your generation</string>
     <string name="welcome_vis_desc">Some songs are more than favorites: they are part of you. Mark them with the diamond in Now Playing.</string>
-    <string name="welcome_vis_1">They have their own place in Home and in the library</string>
     <string name="welcome_vis_2">From three songs on, they draw a profile of you</string>
     <string name="welcome_vis_3">The profile is made on your phone, without AI</string>
     <string name="welcome_ai_title">Where AI is used</string>
@@ -1403,10 +1395,10 @@
     <string name="welcome_mode_title">How do you want to use it?</string>
     <string name="welcome_mode_desc">You can change it whenever you like in Settings, and nothing is lost.</string>
     <string name="mode_simple">Simple</string>
-    <string name="mode_simple_desc">A music player and nothing more: library, lyrics, equalizer, Sleep Mode, VIS and Surprise me!</string>
+    <string name="mode_simple_desc">The essential: library, lyrics, radio and podcasts, equalizer, Sleep Mode, VIS, Surprise me! and games, with a short menu.</string>
     <string name="mode_advanced">Advanced</string>
-    <string name="mode_advanced_desc">Everything: AI, Mix and Mood Mode, Jellyfin, YouTube, song merging and the advanced tag editor.</string>
-    <string name="settings_mode">Mode and birthday</string>
+    <string name="mode_advanced_desc">Everything: AI, Mix and Mood Mode, Jellyfin, YouTube, New Music Organizer, song merging and the advanced tag editor.</string>
+    <string name="settings_mode">Simple or advanced mode</string>
     <string name="welcome_again">See the welcome again</string>
     <string name="settings_share">Share the app</string>
     <string name="share_summary">Repository, download and Obtainium</string>
@@ -1535,7 +1527,7 @@
 
     <!-- Favorites and playlists in the backup -->
     <string name="backup_lists">Favorites and playlists</string>
-    <string name="backup_lists_desc">Favorite songs, albums and artists, and your playlists with their order.</string>
+    <string name="backup_lists_desc">Favorite songs, albums and artists, your playlists with their order, your stations and your podcasts.</string>
     <string name="backup_restore_lists_desc">Are added to the current ones. A playlist that is already here gets the songs that it lacks.</string>
     <string name="backup_missing_jellyfin">Connect Jellyfin and restore again to bring back the songs that are only there.</string>
     <string name="vis_comment">What it means to you</string>
@@ -1776,6 +1768,7 @@
     <string name="records_desc">Your best of each song and cover</string>
     <string name="vis_fun_note">This profile is pure fun. Don’t take it seriously: it says nothing real about your personality.</string>
     <string name="vis_play">How you play</string>
+    <string name="vis_play_empty">Play Metal Hero or the cover puzzle, which are in the menu, and here you will see how you play.</string>
     <string name="vis_play_precision">Precision</string>
     <string name="vis_play_focus">Focus</string>
     <string name="vis_play_daring">Daring</string>
@@ -1786,12 +1779,11 @@
     <string name="vis_play_daring_desc">The easy way bores you. You look for the hard level.</string>
     <string name="vis_play_strategy_desc">You think before you move, and few steps are enough for you.</string>
     <string name="vis_play_autonomy_desc">You prefer to get there on your own, even if it takes longer.</string>
-    <string name="welcome_vis_4">It is pure fun: don’t take it seriously</string>
     <string name="welcome_games_desc">Your music is also for playing.</string>
     <string name="welcome_games_1">Metal Hero: hit the notes of your own songs</string>
     <string name="welcome_games_2">Cover Puzzle: put your album covers in order, or let the app solve them</string>
-    <string name="welcome_games_3">Your results add to your profile, only for fun</string>
-    <string name="welcome_games_4">You will find them in Settings, in XpiderGames</string>
+    <string name="welcome_games_3">What you play in Metal Hero is kept in its own playlist, and your results add to your profile</string>
+    <string name="welcome_games_4">You will find them in the side menu</string>
     <plurals name="vis_play_helped">
         <item quantity="one">You let the app solve %1$d puzzle: knowing how to ask for help is also a talent.</item>
         <item quantity="other">You let the app solve %1$d puzzles: knowing how to ask for help is also a talent.</item>
@@ -1845,8 +1837,8 @@
     <string name="build_demo_tape">Demo Tape</string>
     <string name="build_neon_night">Neon Night</string>
     <string name="build_parchment">Parchment</string>
-    <string name="welcome_look_title">Make it yours</string>
-    <string name="welcome_look_desc">Choose the language and the theme. You see the change right away.</string>
+    <string name="welcome_look_title">Welcome to XpiderMetal</string>
+    <string name="welcome_look_desc">Make it yours: choose the language and the theme. You see the change right away.</string>
     <string name="welcome_look_builds">In Settings you have Builds: ready-made looks, and you can create your own</string>
     <string name="vis_share_get">Get the app</string>
 
@@ -2085,4 +2077,197 @@
         <item quantity="one">It will be deleted forever with all that it has, including %,d song. It does not go to the trash, and this can’t be undone.</item>
         <item quantity="other">It will be deleted forever with all that it has, including %,d songs. It does not go to the trash, and this can’t be undone.</item>
     </plurals>
+
+    <!-- Radio and podcasts -->
+    <string name="broadcast_title">Radio and podcasts</string>
+    <string name="broadcast_radio">Radio</string>
+    <string name="broadcast_podcasts">Podcasts</string>
+    <string name="broadcast_history">Radio and podcast history</string>
+    <string name="broadcast_history_empty">What you listen to for a while will be here, apart from the history of your music.</string>
+    <string name="broadcast_history_remove">Remove %s from the history</string>
+    <string name="broadcast_clear_radio">Delete the whole radio history, with the songs that you heard on it? Your stations stay.</string>
+    <string name="broadcast_clear_podcasts">Delete the whole podcast history? Your podcasts, your downloads and where you left each episode stay.</string>
+    <string name="broadcast_heard">%d min listened</string>
+    <string name="broadcast_heard_little">Less than a minute</string>
+    <string name="broadcast_minutes">%d min</string>
+    <string name="broadcast_gone">It is not available anymore.</string>
+    <string name="broadcast_no_answer">The directory did not answer. Check your connection.</string>
+    <string name="broadcast_connecting">Connecting…</string>
+    <string name="broadcast_reconnecting">Reconnecting…</string>
+    <string name="broadcast_rewind">Back 15 seconds</string>
+    <string name="broadcast_forward">Forward 30 seconds</string>
+    <string name="broadcast_back_to_music">Back to my music</string>
+    <string name="broadcast_mobile_data">You are not on Wi-Fi. The radio and the podcasts use mobile data: about 60 MB per hour at 128 kbps. Do you want to play them this way from now on?</string>
+    <string name="radio_search">Search for a station</string>
+    <string name="radio_mine">Your stations</string>
+    <string name="radio_mine_empty">Mark a station with the heart, or add one by its address, to have it here.</string>
+    <string name="radio_genre">Genre</string>
+    <string name="radio_country">Country</string>
+    <string name="radio_language">Language</string>
+    <string name="radio_more_genres">More genres…</string>
+    <string name="radio_whole_world">Whole world</string>
+    <string name="radio_any_language">Any language</string>
+    <string name="radio_any_quality">Any quality</string>
+    <string name="radio_min_quality">%d kbps or more</string>
+    <string name="radio_near">In %s</string>
+    <string name="radio_world">In the rest of the world</string>
+    <string name="radio_popular">The most popular</string>
+    <string name="radio_none">No station like that was found.</string>
+    <string name="radio_group_none">Nothing with that name.</string>
+    <string name="radio_add">Add a station</string>
+    <string name="radio_add_desc">The address of its sound, or of its .m3u or .pls list.</string>
+    <string name="radio_add_name">Name (optional)</string>
+    <string name="radio_add_address">Address</string>
+    <string name="radio_add_failed">No radio was found at that address.</string>
+    <string name="radio_adding">Checking…</string>
+    <string name="radio_delete">Delete this station</string>
+    <string name="radio_delete_question">Delete %s from your stations?</string>
+    <string name="radio_live">Live</string>
+    <string name="radio_stop">Stop</string>
+    <string name="radio_failed">This station does not answer now</string>
+    <string name="radio_find_song">Find in my music</string>
+    <string name="podcast_search">Search for a podcast, or paste its RSS</string>
+    <string name="podcast_open_feed">Open this address</string>
+    <string name="podcast_open">See the podcast</string>
+    <string name="podcast_latest">The most recent</string>
+    <string name="podcast_mine">Your podcasts</string>
+    <string name="podcast_mine_empty">Follow a podcast to see its most recent episode here.</string>
+    <string name="podcast_downloaded">Downloaded</string>
+    <string name="podcast_explore">Explore</string>
+    <string name="podcast_none">No podcast like that was found.</string>
+    <string name="podcast_no_episodes">It has no episodes to listen to.</string>
+    <string name="podcast_refresh">Look for new episodes</string>
+    <string name="podcast_subscribe">Follow</string>
+    <string name="podcast_unsubscribe">Stop following</string>
+    <string name="podcast_failed">This episode could not be played</string>
+    <string name="podcast_speed">Speed %s×</string>
+    <string name="podcast_music">Music</string>
+    <string name="podcast_comedy">Comedy</string>
+    <string name="podcast_true_crime">True crime</string>
+    <string name="podcast_news">News</string>
+    <string name="podcast_society">Society and culture</string>
+    <string name="podcast_history">History</string>
+    <string name="podcast_science">Science</string>
+    <string name="podcast_technology">Technology</string>
+    <string name="podcast_education">Education</string>
+    <string name="podcast_arts">Arts</string>
+    <string name="podcast_tv_film">TV and film</string>
+    <string name="podcast_fiction">Fiction</string>
+    <string name="podcast_sports">Sports</string>
+    <string name="podcast_leisure">Leisure</string>
+    <string name="podcast_health">Health</string>
+    <string name="podcast_business">Business</string>
+    <string name="podcast_kids">Kids and family</string>
+    <string name="podcast_religion">Religion</string>
+    <string name="podcast_government">Government</string>
+    <string name="task_episode">Episode download</string>
+    <string name="episode_new">New</string>
+    <string name="episode_played">Played</string>
+    <string name="episode_progress">%d %% heard</string>
+    <string name="episode_place">Position in the episode</string>
+    <string name="episode_options">Options of %s</string>
+    <string name="episode_description">Description</string>
+    <string name="episode_download">Download</string>
+    <string name="episode_downloading">Downloading %d %%</string>
+    <string name="episode_downloaded">Downloaded</string>
+    <string name="episode_download_failed">The episode could not be downloaded.</string>
+    <string name="episode_delete_download">Delete the download</string>
+    <string name="episode_mark_played">Mark as played</string>
+    <string name="episode_mark_unplayed">Mark as not played</string>
+    <string name="broadcast_play">Play %s</string>
+    <string name="broadcast_open_site">Open its website</string>
+    <string name="radio_station">Station</string>
+    <string name="radio_listen">Listen live</string>
+    <string name="radio_song_now">Playing now</string>
+    <string name="radio_quality">Quality</string>
+    <string name="radio_popularity">Popularity</string>
+    <string name="radio_popularity_value">%1$s plays in the last day · %2$s votes</string>
+    <string name="radio_songs_here">Songs you heard here</string>
+    <string name="podcast_categories">Categories</string>
+    <string name="episode_title">Episode</string>
+    <string name="episode_go_on">Go on from %s</string>
+    <string name="episode_date">Published</string>
+    <string name="episode_duration">Duration</string>
+    <string name="menu_open">Open the menu</string>
+    <string name="menu_listen">Listen</string>
+    <string name="menu_yours">Your activity</string>
+    <string name="broadcast_options">Options</string>
+    <string name="broadcast_import">Import from a file</string>
+    <string name="broadcast_export">Export to a file</string>
+    <string name="broadcast_exported">Exported: %s.</string>
+    <string name="broadcast_imported">Added: %s.</string>
+    <string name="broadcast_import_nothing">There was nothing new in that file.</string>
+    <string name="broadcast_import_failed">That file could not be read. It has to be an OPML.</string>
+    <string name="broadcast_export_failed">The file could not be saved.</string>
+    <plurals name="broadcast_stations">
+        <item quantity="one">%d station</item>
+        <item quantity="other">%d stations</item>
+    </plurals>
+    <plurals name="broadcast_podcast_count">
+        <item quantity="one">%d podcast</item>
+        <item quantity="other">%d podcasts</item>
+    </plurals>
+    <plurals name="radio_songs">
+        <item quantity="one">%d song heard</item>
+        <item quantity="other">%d songs heard</item>
+    </plurals>
+    <plurals name="podcast_episodes">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <plurals name="podcast_refresh_failed">
+        <item quantity="one">%d podcast did not answer.</item>
+        <item quantity="other">%d podcasts did not answer.</item>
+    </plurals>
+
+    <!-- The profile of the user, and what is new in the welcome -->
+    <string name="profile_title">Your profile</string>
+    <string name="profile_summary">Your photo, your name and your birthday</string>
+    <string name="profile_photo_choose">Choose a photo</string>
+    <string name="profile_photo_change">Change the photo</string>
+    <string name="profile_photo_remove">Remove the photo</string>
+    <string name="profile_photo_failed">That photo could not be opened. Try another one.</string>
+    <string name="profile_name">Your name</string>
+    <string name="profile_private">The photo and the name are optional. They stay on this phone and in your backups.</string>
+    <string name="welcome_profile_desc">Your photo opens the side menu. Without one, the logo of the app does it.</string>
+    <string name="welcome_mode_menu">The side menu adapts too: short in the simple mode, with every module in the advanced one</string>
+    <string name="welcome_music_5">Android Auto, backups and statistics</string>
+    <string name="welcome_radio_title">Radio and podcasts</string>
+    <string name="welcome_radio_desc">They have their own tab, apart from your music. Rock and metal come first.</string>
+    <string name="welcome_radio_1">Stations of the whole world, by genre, by country or near you</string>
+    <string name="welcome_radio_2">Follow podcasts, download episodes and go on where you left off</string>
+    <string name="welcome_radio_3">Descriptions translated on your phone</string>
+    <string name="welcome_radio_4">Their own history, and lists that you can import and export</string>
+    <string name="welcome_tools_title">Tools for your collection</string>
+    <string name="welcome_tools_desc">The advanced mode adds all of this. You find it in the side menu.</string>
+    <string name="welcome_tools_1">Mix Mode joins your songs, and Mood Mode chooses them by how you feel</string>
+    <string name="welcome_tools_2">New Music Organizer puts the music you download in its folders</string>
+    <string name="welcome_tools_3">YouTube downloads</string>
+    <string name="welcome_tools_4">Joining songs and editing all their tags</string>
+    <string name="welcome_tools_5">Your Jellyfin server, in the same library</string>
+
+    <!-- New versions of the app -->
+    <string name="update_available">New version: %1$s</string>
+    <string name="update_chip">%1$s available</string>
+    <string name="update_ready">XpiderMetal %1$s is ready</string>
+    <string name="update_notice_new">Touch to see what is new and install it.</string>
+    <string name="update_notice_ready">Touch to install it.</string>
+    <string name="update_channel">New versions of the app</string>
+    <string name="update_none">You have the latest version</string>
+    <string name="update_checked">Checked: %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_download">Download and install (%1$s)</string>
+    <string name="update_downloading">Downloading: %1$d %%</string>
+    <string name="update_install">Install</string>
+    <string name="update_hint">Android asks you before it installs it. The first time, it also asks you to allow this app to install others. Your music and settings are kept.</string>
+    <string name="update_notes">See what is new</string>
+    <string name="update_notes_hide">Hide what is new</string>
+    <string name="update_page">Open it in GitHub</string>
+    <string name="update_no_installer">The installer of Android could not be opened.</string>
+    <string name="update_failed_check">GitHub did not answer. Check your connection and try again.</string>
+    <string name="update_failed_download">The download was interrupted. Try again: it goes on from where it was.</string>
+    <string name="update_failed_damaged">The file arrived damaged and was deleted. Try again.</string>
+    <string name="update_automatic">Check once a day</string>
+    <string name="update_automatic_desc">When you open the app, it asks GitHub if there is a new version and notifies you.</string>
 </resources>

@@ -140,6 +140,8 @@ class PlayerController @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // Their own player tells it, once it has given up
+            if (controller?.currentMediaItem.isBroadcast) return
             scope.launch {
                 // The service may be trying again in another way
                 delay(1_500L)
@@ -296,6 +298,8 @@ class PlayerController @Inject constructor(
 
     fun addToQueue(track: Track) = whenReady(listOf(track), track) {
         val mc = controller ?: return@whenReady
+        // The queue waits for the radio to end, and a station has no end
+        if (mc.currentMediaItem.isBroadcast && lastQueueStore.add(track.id, isNext = false)) return@whenReady
         mc.addMediaItem(AutoMediaTree.trackToMediaItem(track))
         if (mc.mediaItemCount == 1) {
             mc.prepare()
@@ -306,6 +310,7 @@ class PlayerController @Inject constructor(
 
     fun playNext(track: Track) = whenReady(listOf(track), track) {
         val mc = controller ?: return@whenReady
+        if (mc.currentMediaItem.isBroadcast && lastQueueStore.add(track.id, isNext = true)) return@whenReady
         val insertIndex = (mc.currentMediaItemIndex + 1).coerceIn(0, mc.mediaItemCount)
         mc.addMediaItem(insertIndex, AutoMediaTree.trackToMediaItem(track))
         syncStateFromController()
@@ -318,8 +323,8 @@ class PlayerController @Inject constructor(
     fun goOnWith(track: Track) {
         scope.launch {
             val mc = controller ?: return@launch
-            if (mc.mediaItemCount == 0) {
-                lastQueueStore.requestLast()
+            if (mc.mediaItemCount == 0 || mc.currentMediaItem.isBroadcast) {
+                lastQueueStore.requestLast(replacesBroadcast = true)
                 withTimeoutOrNull(RESTORE_MS) { state.first { it.queue.isNotEmpty() } }
             }
             val playback = state.value
@@ -359,6 +364,15 @@ class PlayerController @Inject constructor(
 
     /** Puts back what was playing the last time, without starting it. */
     fun showLast() = lastQueueStore.requestLast()
+
+    /** From the radio or a podcast to the music that was playing before. */
+    fun goBackToMusic() {
+        scope.launch {
+            lastQueueStore.requestLast(replacesBroadcast = true)
+            withTimeoutOrNull(RESTORE_MS) { state.first { it.queue.isNotEmpty() } } ?: return@launch
+            if (!state.value.isPlaying) playPause()
+        }
+    }
 
     /** Stops and empties the queue, so there is no current song anymore. */
     fun close() {

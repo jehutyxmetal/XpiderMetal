@@ -18,6 +18,18 @@ data class LastQueue(
     /** Indices of [trackIds] in the order they play while shuffled. */
     val shuffleOrder: List<Int> = emptyList()
 ) {
+    /** With one more song, at the end or after the current one. */
+    fun with(trackId: Long, isNext: Boolean): LastQueue {
+        val added = trackIds.size
+        // At its end in the list, and in its place in the order. Without shuffling both are the same
+        if (!isShuffled || shuffleOrder.size != trackIds.size) {
+            val place = if (isNext) (index + 1).coerceAtMost(added) else added
+            return copy(trackIds = trackIds.take(place) + trackId + trackIds.drop(place), shuffleOrder = emptyList())
+        }
+        val place = if (isNext) shuffleOrder.indexOf(index) + 1 else added
+        return copy(trackIds = trackIds + trackId, shuffleOrder = shuffleOrder.take(place) + added + shuffleOrder.drop(place))
+    }
+
     /** Without the songs that no longer exist. If that was the current one, the next one takes its place. */
     fun keeping(existing: Set<Long>): LastQueue? {
         val kept = trackIds.indices.filter { trackIds[it] in existing }
@@ -39,13 +51,20 @@ class LastQueueStore @Inject constructor(@ApplicationContext context: Context) {
     // Lazy: the first read goes to the disk
     private val prefs by lazy { context.getSharedPreferences("last_queue", Context.MODE_PRIVATE) }
 
-    private val _requests = Channel<Unit>(Channel.CONFLATED)
+    private val _requests = Channel<Boolean>(Channel.CONFLATED)
 
-    /** To put it in the player again, for the service. */
-    val requests: Flow<Unit> = _requests.receiveAsFlow()
+    /** To put it in the player again, for the service. With true, also in place of a station or an episode. */
+    val requests: Flow<Boolean> = _requests.receiveAsFlow()
 
-    fun requestLast() {
-        _requests.trySend(Unit)
+    fun requestLast(replacesBroadcast: Boolean = false) {
+        _requests.trySend(replacesBroadcast)
+    }
+
+    /** For a song that is added while the queue waits for the radio to end. False if there is no queue. */
+    fun add(trackId: Long, isNext: Boolean): Boolean {
+        val queue = load()?.with(trackId, isNext) ?: return false
+        saveTracks(queue.trackIds, queue.shuffleOrder)
+        return true
     }
 
     /** Whether the last pause came from a headset that was disconnected. */

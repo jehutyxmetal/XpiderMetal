@@ -99,26 +99,33 @@ class SleepTimerViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setSleepSettings(settings) }
     }
 
-    fun start() {
-        settings.value?.let(starter::start)
-    }
+    fun start(settings: SleepSettings) = starter.start(settings)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SleepTimerSheet(onStarted: () -> Unit, onOpenHistory: () -> Unit, onDismiss: () -> Unit) {
+fun SleepTimerSheet(
+    onStarted: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onDismiss: () -> Unit,
+    /** The radio has no songs to count or to wait for: only the time is chosen. */
+    isBroadcast: Boolean = false
+) {
     val viewModel: SleepTimerViewModel = hiltViewModel()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val chosen = settings ?: return
+    val saved = settings ?: return
+    val chosen = if (isBroadcast) saved.copy(bySongs = false, finishesSong = false) else saved
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         SleepTimerControls(
             settings = chosen,
-            onChange = viewModel::change,
+            isBroadcast = isBroadcast,
+            // What was chosen for the music stays as it was
+            onChange = { viewModel.change(if (isBroadcast) it.copy(bySongs = saved.bySongs, finishesSong = saved.finishesSong) else it) },
             onStart = {
-                viewModel.start()
+                viewModel.start(chosen)
                 onStarted()
             },
             onOpenHistory = onOpenHistory,
@@ -135,6 +142,7 @@ fun SleepTimerSheet(onStarted: () -> Unit, onOpenHistory: () -> Unit, onDismiss:
 @Composable
 private fun SleepTimerControls(
     settings: SleepSettings,
+    isBroadcast: Boolean,
     onChange: (SleepSettings) -> Unit,
     onStart: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -160,7 +168,7 @@ private fun SleepTimerControls(
             }
         }
 
-        Choice(listOf(R.string.sleep_by_time, R.string.sleep_by_songs), if (settings.bySongs) 1 else 0) {
+        if (!isBroadcast) Choice(listOf(R.string.sleep_by_time, R.string.sleep_by_songs), if (settings.bySongs) 1 else 0) {
             onChange(settings.copy(bySongs = it == 1))
         }
 
@@ -194,7 +202,7 @@ private fun SleepTimerControls(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)) {
+        if (!isBroadcast) Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)) {
             Text(
                 text = stringResource(R.string.sleep_ending).uppercase(),
                 style = MaterialTheme.typography.labelMedium,

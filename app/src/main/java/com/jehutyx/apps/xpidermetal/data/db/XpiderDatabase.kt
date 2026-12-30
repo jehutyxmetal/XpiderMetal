@@ -26,9 +26,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SongSkipEntity::class,
         YouTubeDownloadEntity::class,
         GameRecordEntity::class,
-        PuzzleRecordEntity::class
+        PuzzleRecordEntity::class,
+        RadioStationEntity::class,
+        PodcastEntity::class,
+        PodcastEpisodeEntity::class,
+        BroadcastHistoryEntity::class,
+        BroadcastSongEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -45,6 +50,9 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun songSkipDao(): SongSkipDao
     abstract fun youTubeDownloadDao(): YouTubeDownloadDao
     abstract fun gameRecordDao(): GameRecordDao
+    abstract fun radioDao(): RadioDao
+    abstract fun podcastDao(): PodcastDao
+    abstract fun broadcastHistoryDao(): BroadcastHistoryDao
 
     companion object {
         /** Every schema change needs a migration here: there is no destructive fallback on purpose. */
@@ -195,6 +203,39 @@ abstract class XpiderDatabase : RoomDatabase() {
                             "album TEXT NOT NULL, artist TEXT NOT NULL, timeMs INTEGER NOT NULL, moves INTEGER NOT NULL, " +
                             "playedAtMs INTEGER NOT NULL, PRIMARY KEY(albumId, size))"
                     )
+                }
+            },
+            object : Migration(13, 14) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS radio_stations (id TEXT NOT NULL, name TEXT NOT NULL, streamUrl TEXT NOT NULL, " +
+                            "coverUrl TEXT, tags TEXT NOT NULL, country TEXT NOT NULL, countryCode TEXT NOT NULL, codec TEXT NOT NULL, " +
+                            "bitrateKbps INTEGER NOT NULL, isHls INTEGER NOT NULL, isOwn INTEGER NOT NULL, isFavorite INTEGER NOT NULL, " +
+                            "addedAtMs INTEGER NOT NULL, PRIMARY KEY(id))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS podcasts (feedUrl TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, " +
+                            "coverUrl TEXT, description TEXT NOT NULL, isSubscribed INTEGER NOT NULL, addedAtMs INTEGER NOT NULL, " +
+                            "refreshedAtMs INTEGER NOT NULL, PRIMARY KEY(feedUrl))"
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS podcast_episodes (id TEXT NOT NULL, feedUrl TEXT NOT NULL, title TEXT NOT NULL, " +
+                            "description TEXT NOT NULL, audioUrl TEXT NOT NULL, coverUrl TEXT, publishedAtMs INTEGER NOT NULL, " +
+                            "durationMs INTEGER NOT NULL, positionMs INTEGER NOT NULL, isPlayed INTEGER NOT NULL, filePath TEXT, " +
+                            "PRIMARY KEY(id))"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_podcast_episodes_feedUrl ON podcast_episodes (feedUrl)")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS broadcast_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, itemId TEXT NOT NULL, " +
+                            "isPodcast INTEGER NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL, coverUrl TEXT, " +
+                            "startedAtMs INTEGER NOT NULL, lastAtMs INTEGER NOT NULL, listenedMs INTEGER NOT NULL)"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_broadcast_history_lastAtMs ON broadcast_history (lastAtMs)")
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS broadcast_songs (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                            "historyId INTEGER NOT NULL, title TEXT NOT NULL, heardAtMs INTEGER NOT NULL)"
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_broadcast_songs_historyId ON broadcast_songs (historyId)")
                 }
             }
         )

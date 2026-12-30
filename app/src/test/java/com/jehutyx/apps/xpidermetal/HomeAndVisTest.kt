@@ -44,17 +44,33 @@ class HomeAndVisTest {
 
     @Test
     fun aNewSectionGoesToItsPlaceAndAnOldOneIsForgotten() {
-        val layout = HomeLayout.decode("SEARCH,GONE|TOTALS,LAST_PLAYED,-PODCASTS,TOOLS")
+        val layout = HomeLayout.decode("SEARCH,GONE|TOTALS,CONTINUE,-PODCASTS,FAVORITES")
         assertEquals(HomeAction.entries.size, layout.actions.size)
         assertEquals(HomeSection.entries.size, layout.sections.size)
-        assertEquals(HomeSection.VIS, layout.sections[2])
+        assertEquals(HomeSection.VIS, layout.sections[1])
         assertEquals(emptySet<HomeSection>(), layout.hidden)
+    }
+
+    @Test
+    fun theOldSectionsKeepWhatTheUserDidWithThem() {
+        val all = "TOTALS,LAST_PLAYED,VIS,MODES,BROADCAST,RECENT_ALBUMS,RECENTLY_ADDED,NEVER_PLAYED,SKIPPED,FAVORITE_SONGS,FAVORITE_ALBUMS,FAVORITE_ARTISTS,TOOLS"
+        // Only hidden, never moved: the order of now
+        val hidden = all.replace("NEVER_PLAYED,SKIPPED", "-NEVER_PLAYED,-SKIPPED").replace("FAVORITE_ALBUMS", "-FAVORITE_ALBUMS")
+        assertEquals(HomeLayout(hidden = setOf(HomeSection.REDISCOVER)), HomeLayout.decode("|$hidden"))
+
+        val moved = HomeLayout.decode("SLEEP|FAVORITE_ARTISTS,VIS,-TOOLS,-TOTALS,SKIPPED,LAST_PLAYED,MODES,BROADCAST,RECENTLY_ADDED,NEVER_PLAYED,FAVORITE_SONGS")
+        assertEquals(
+            listOf(HomeSection.FAVORITES, HomeSection.VIS, HomeSection.TOTALS, HomeSection.REDISCOVER, HomeSection.CONTINUE, HomeSection.MODES, HomeSection.RECENT),
+            moved.sections
+        )
+        assertEquals(setOf(HomeSection.TOTALS), moved.hidden)
+        assertEquals(moved, HomeLayout.decode(moved.encode()))
     }
 
     @Test
     fun theSimpleModeKeepsThePlaceOfWhatItDoesntShow() {
         val shown = HomeLayout().shown(AppMode.SIMPLE)
-        assertFalse(HomeSection.MODES in shown || HomeSection.TOOLS in shown)
+        assertFalse(HomeSection.MODES in shown)
         val layout = HomeLayout().reordered(shown.reversed(), AppMode.SIMPLE)
         assertEquals(shown.reversed(), layout.shown(AppMode.SIMPLE))
         assertEquals(HomeSection.MODES.ordinal, layout.sections.indexOf(HomeSection.MODES))

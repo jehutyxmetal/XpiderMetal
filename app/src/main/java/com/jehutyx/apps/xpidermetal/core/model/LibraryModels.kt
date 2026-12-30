@@ -40,7 +40,9 @@ data class Playlist(
     val id: Long,
     val name: String,
     val createdAtMs: Long,
-    val trackCount: Int
+    val trackCount: Int,
+    /** The one that Metal Hero fills. It can't be deleted. */
+    val isOfGames: Boolean = false
 )
 
 data class HistoryEntry(

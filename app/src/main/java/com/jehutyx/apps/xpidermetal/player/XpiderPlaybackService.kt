@@ -10,6 +10,9 @@ import com.jehutyx.apps.xpidermetal.widget.PlayerWidgets
 import com.jehutyx.apps.xpidermetal.data.tags.CoverVersions
 import com.jehutyx.apps.xpidermetal.core.util.SongSkip
 import com.jehutyx.apps.xpidermetal.data.audio.PlayingSongs
+import com.jehutyx.apps.xpidermetal.data.broadcast.BroadcastHttp
+import com.jehutyx.apps.xpidermetal.data.broadcast.BroadcastRepository
+import com.jehutyx.apps.xpidermetal.data.lyrics.HttpHeaders
 import com.jehutyx.apps.xpidermetal.data.repository.SkipRepository
 import com.jehutyx.apps.xpidermetal.data.repository.VisRepository
 import com.jehutyx.apps.xpidermetal.ui.components.appLogoCover
@@ -80,6 +83,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.guava.future
@@ -115,6 +120,9 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var surpriseWidgets: SurpriseWidgets
     @Inject lateinit var lyricsRepository: LyricsRepository
     @Inject lateinit var queueShuffler: QueueShuffler
+    @Inject lateinit var broadcastSession: BroadcastSession
+    @Inject lateinit var broadcastHttp: BroadcastHttp
+    @Inject lateinit var broadcastRepository: BroadcastRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val replayGainProcessor = ReplayGainAudioProcessor()
@@ -153,6 +161,9 @@ class XpiderPlaybackService : MediaLibraryService() {
 
     /** For the buttons of the notification and of the car. */
     private val currentTrackId = MutableStateFlow<Long?>(null)
+
+    /** The station or the episode, if that is what plays. */
+    private val currentBroadcast = MutableStateFlow<String?>(null)
     private val isShuffled = MutableStateFlow(false)
     private var isCurrentVis = false
     private var isCurrentFavorite = false
@@ -193,7 +204,9 @@ class XpiderPlaybackService : MediaLibraryService() {
 
         // Files of the phone, and the server through its own client
         val dataSources = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(jellyfinHttp.client))
-        val mediaSources = JellyfinMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(dataSources, playingSongs)), jellyfinStreaming)
+        val songSources = JellyfinMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(dataSources, playingSongs)), jellyfinStreaming)
+        val broadcastData = OkHttpDataSource.Factory(broadcastHttp.client).setUserAgent(HttpHeaders.APP_USER_AGENT)
+        val mediaSources = BroadcastSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, broadcastData)), songSources)
 
         val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSources)
@@ -235,7 +248,8 @@ class XpiderPlaybackService : MediaLibraryService() {
                 }
         }
 
-        sleepTimerManager.setPauseCallback(isPlaying = { exoPlayer.isPlaying }) {
+        // A station has no end to wait for
+        sleepTimerManager.setPauseCallback(isPlaying = { exoPlayer.isPlaying && !exoPlayer.currentMediaItem.isStation }) {
             // Between two songs it is already paused, about to go on
             trackGapJob?.cancel()
             exoPlayer.pause()
@@ -243,6 +257,7 @@ class XpiderPlaybackService : MediaLibraryService() {
         sleepTimerManager.addEndListener(onSleepEnded)
         sleepVolume.restoreIfForgotten()
 
+        broadcastSession.attach(exoPlayer, serviceScope, onSong = sleepTimerManager::onTrackFinished)
         exoPlayer.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 if (events.containsAny(*WIDGET_EVENTS)) refreshWidgets()
@@ -306,7 +321,7 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) sleepTimerManager.onQueueEnded()
+                if (playbackState == Player.STATE_ENDED && !exoPlayer.currentMediaItem.isStation) sleepTimerManager.onQueueEnded()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -327,6 +342,8 @@ class XpiderPlaybackService : MediaLibraryService() {
                 historyCounter.reset()
                 sleepHistory.onNewSong()
                 currentTrackId.value = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
+                currentBroadcast.value = mediaItem?.mediaId?.takeIf(BroadcastId::isBroadcast)
+                if (mediaItem.isBroadcast) return replayGainProcessor.setGainDb(0f)
                 if (isRestoring) return
                 savePlace(exoPlayer)
                 if (isMixing || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
@@ -374,11 +391,22 @@ class XpiderPlaybackService : MediaLibraryService() {
             val isFavorite = combine(currentTrackId, libraryRepository.favorites) { trackId, _ -> trackId }
                 .mapLatest { trackId -> trackId?.let { libraryRepository.getTrackById(it) }?.isFavorite == true }
             val isVis = combine(currentTrackId, visRepository.ids) { trackId, ids -> trackId in ids }
-            combine(isVis, isFavorite, isShuffled, ::Triple).distinctUntilChanged().collect { (isVis, isFavorite, isShuffled) ->
+            val station = currentBroadcast.flatMapLatest { id -> BroadcastId.stationId(id)?.let(broadcastRepository::observeStation) ?: flowOf(null) }
+            val ofSong = combine(isVis, isFavorite, isShuffled, ::Triple)
+            val ofBroadcast = combine(currentBroadcast, station.map { it?.isFavorite == true }, ::Pair)
+            combine(ofSong, ofBroadcast, ::Pair).distinctUntilChanged().collect { (song, broadcast) ->
+                val (isVis, isFavorite, isShuffled) = song
+                val (broadcastId, isFavoriteStation) = broadcast
                 isCurrentVis = isVis
-                isCurrentFavorite = isFavorite
+                isCurrentFavorite = if (broadcastId == null) isFavorite else isFavoriteStation
                 refreshWidgets()
-                mediaLibrarySession?.setCustomLayout(PlayerButtons.of(isVis, isFavorite, isShuffled, strings))
+                mediaLibrarySession?.setCustomLayout(
+                    when {
+                        broadcastId == null -> PlayerButtons.of(isVis, isFavorite, isShuffled, strings)
+                        BroadcastId.stationId(broadcastId) != null -> PlayerButtons.ofStation(isFavoriteStation, strings)
+                        else -> PlayerButtons.ofEpisode(strings)
+                    }
+                )
                 // Media3 only looks after its own notification
                 if (exoPlayer.playbackState == Player.STATE_IDLE && exoPlayer.mediaItemCount > 0) updateNotification()
             }
@@ -396,7 +424,10 @@ class XpiderPlaybackService : MediaLibraryService() {
         serviceScope.launch {
             // Android also starts the service by itself, and a closed player must not come back because of that
             if (!lastQueueStore.isClosed) showLastQueue(exoPlayer)
-            lastQueueStore.requests.collect { showLastQueue(exoPlayer) }
+            lastQueueStore.requests.collect { replacesBroadcast ->
+                if (replacesBroadcast) leaveBroadcast(exoPlayer)
+                showLastQueue(exoPlayer)
+            }
         }
         serviceScope.launch {
             CoverVersions.versions.drop(1).collectLatest { refreshCovers(exoPlayer) }
@@ -612,6 +643,10 @@ class XpiderPlaybackService : MediaLibraryService() {
             val player = player ?: return@launch
             val track = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)?.let { libraryRepository.getTrackById(it) }
             lyricsJob?.cancel()
+            player.currentMediaItem?.takeIf { it.isBroadcast }?.let { item ->
+                lyricsWidgets.redraw()
+                return@launch playerWidgets.show(broadcastForWidget(item, player))
+            }
             // Once closed, the last song stays: the widget can go on with it
             if (track == null) {
                 playerWidgets.showStopped()
@@ -636,9 +671,35 @@ class XpiderPlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun broadcastForWidget(item: MediaItem, player: Player) = WidgetSong(
+        title = item.mediaMetadata.title?.toString().orEmpty(),
+        artist = item.mediaMetadata.artist?.toString().orEmpty(),
+        coverUri = item.mediaMetadata.artworkUri?.let(CarCovers::originalOf)?.toString()?.takeIf { it.isNotEmpty() },
+        durationMs = player.duration.takeIf { it != C.TIME_UNSET && !item.isStation } ?: 0L,
+        positionMs = if (item.isStation) 0L else player.currentPosition,
+        isPlaying = player.isPlaying,
+        isShuffled = player.shuffleModeEnabled,
+        isFavorite = isCurrentFavorite,
+        isVis = false
+    )
+
+    /** Empties the player without counting it as closed by the user, because the music comes back right away. */
+    private fun leaveBroadcast(player: ExoPlayer) {
+        if (!player.currentMediaItem.isBroadcast) return
+        isRestoring = true
+        try {
+            player.pause()
+            player.stop()
+            player.clearMediaItems()
+        } finally {
+            isRestoring = false
+        }
+    }
+
     /** False if there is nothing to play. */
     private suspend fun restoreQueue(player: ExoPlayer, evenIfClosed: Boolean = false): Boolean {
         if (player.mediaItemCount == 0 && (evenIfClosed || !lastQueueStore.isClosed)) showLastQueue(player)
+        if (player.currentMediaItem.isBroadcast) return true
         val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return false
         if (libraryRepository.getTrackById(trackId)?.isStreamed != true) return true
         return try {
@@ -693,7 +754,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     private fun saveQueue(player: Player) {
         // Once closed, the last one is kept to show it another time
         lastQueueStore.isClosed = player.mediaItemCount == 0
-        if (player.mediaItemCount == 0) return
+        // The music that was playing stays there for later
+        if (player.mediaItemCount == 0 || player.currentMediaItem.isBroadcast) return
         val timeline = player.currentTimeline
         val order = generateSequence(timeline.getFirstWindowIndex(true)) { timeline.getNextWindowIndex(it, Player.REPEAT_MODE_OFF, true) }
             .takeWhile { it != C.INDEX_UNSET }
@@ -705,7 +767,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     }
 
     private fun savePlace(player: Player) {
-        if (isRestoring || player.mediaItemCount == 0) return
+        if (isRestoring || player.mediaItemCount == 0 || player.currentMediaItem.isBroadcast) return
         lastQueueStore.savePlace(
             player.currentMediaItemIndex, player.currentPosition, player.shuffleModeEnabled, player.repeatMode
         )
@@ -725,6 +787,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     }
 
     private fun runHeadsetAction(player: Player, action: HeadsetAction) {
+        if (player.currentMediaItem.isEpisode && action == HeadsetAction.NEXT) return seekBy(player, EPISODE_FORWARD_MS)
+        if (player.currentMediaItem.isEpisode && action == HeadsetAction.PREVIOUS) return seekBy(player, -EPISODE_REWIND_MS)
         when (action) {
             HeadsetAction.NEXT -> player.seekToNextMediaItem()
             HeadsetAction.PREVIOUS -> player.seekToPrevious()
@@ -737,6 +801,10 @@ class XpiderPlaybackService : MediaLibraryService() {
     }
 
     private suspend fun toggleFavorite(player: Player): Boolean {
+        BroadcastId.stationId(player.currentMediaItem?.mediaId)?.let { id ->
+            broadcastRepository.toggleFavorite(broadcastRepository.station(id) ?: return false)
+            return true
+        }
         val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId) ?: return false
         val track = libraryRepository.getTrackById(trackId) ?: return false
         libraryRepository.toggleFavorite(track.id, track.isFavorite)
@@ -750,6 +818,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     }
 
     private fun seekBy(player: Player, offsetMs: Long) {
+        if (player.currentMediaItem.isStation) return
         val end = player.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
         player.seekTo((player.currentPosition + offsetMs).coerceIn(0L, end))
     }
@@ -760,6 +829,7 @@ class XpiderPlaybackService : MediaLibraryService() {
         while (currentCoroutineContext().isActive) {
             delay(1_000L)
             val now = SystemClock.elapsedRealtime()
+            (player as? ExoPlayer)?.let { broadcastSession.onListening(it, now - last, serviceScope) }
             val trackId = player.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
             val isPlay = playCounter.listen(now - last, player.duration)
             val isHeard = historyCounter.listen(now - last, player.duration)
@@ -809,6 +879,7 @@ class XpiderPlaybackService : MediaLibraryService() {
 
     @OptIn(UnstableApi::class)
     private fun refreshShuffleOrder(player: ExoPlayer) {
+        if (player.currentMediaItem.isBroadcast) return
         shuffleJob?.cancel()
         shuffleJob = serviceScope.launch {
             fun queue() = (0 until player.mediaItemCount).map { index ->
@@ -928,6 +999,8 @@ class XpiderPlaybackService : MediaLibraryService() {
         private const val TRACK_GAP_MS = 700L
         private const val CONNECT_SETTLE_MS = 1_000L
         private const val SEEK_STEP_MS = 10_000L
+        private const val EPISODE_REWIND_MS = 15_000L
+        private const val EPISODE_FORWARD_MS = 30_000L
         private const val ACTION_FAVORITE = "com.jehutyx.apps.xpidermetal.TOGGLE_FAVORITE"
         private const val ACTION_CLOSE = "com.jehutyx.apps.xpidermetal.CLOSE_PLAYER"
         private const val ACTION_RESUME = "com.jehutyx.apps.xpidermetal.RESUME_ON_CONNECT"
@@ -949,6 +1022,8 @@ class XpiderPlaybackService : MediaLibraryService() {
                 .add(PlayerButtons.FAVORITE)
                 .add(PlayerButtons.CLOSE)
                 .add(PlayerButtons.SHUFFLE)
+                .add(PlayerButtons.REWIND)
+                .add(PlayerButtons.FORWARD)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
         }
@@ -962,6 +1037,14 @@ class XpiderPlaybackService : MediaLibraryService() {
             val isDone = when (customCommand) {
                 PlayerButtons.VIS -> toggleVis(session.player)
                 PlayerButtons.FAVORITE -> toggleFavorite(session.player)
+                PlayerButtons.REWIND -> {
+                    seekBy(session.player, -EPISODE_REWIND_MS)
+                    true
+                }
+                PlayerButtons.FORWARD -> {
+                    seekBy(session.player, EPISODE_FORWARD_MS)
+                    true
+                }
                 PlayerButtons.CLOSE -> {
                     closePlayer()
                     true
@@ -1026,7 +1109,8 @@ class XpiderPlaybackService : MediaLibraryService() {
             if (track != null) {
                 LibraryResult.ofItem(AutoMediaTree.trackToMediaItem(track), null)
             } else {
-                LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+                autoMediaTree.resolveMediaItems(listOf(MediaItem.Builder().setMediaId(mediaId).build())).firstOrNull { it.isBroadcast }
+                    ?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
             }
         }
 
@@ -1047,6 +1131,13 @@ class XpiderPlaybackService : MediaLibraryService() {
             startPositionMs: Long
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
             mixMode.onNewQueue()
+            mediaItems.singleOrNull()?.takeIf { it.isBroadcast }?.let { item ->
+                // The music goes on from here when the user comes back to it
+                savePlace(mediaSession.player)
+                val place = if (startPositionMs != C.TIME_UNSET) startPositionMs
+                else BroadcastId.episodeId(item.mediaId)?.let { broadcastRepository.placeOf(it) }?.takeIf { it > 0L } ?: C.TIME_UNSET
+                return@future MediaSession.MediaItemsWithStartPosition(autoMediaTree.resolveMediaItems(listOf(item)), 0, place)
+            }
             val queue = mediaItems.singleOrNull()?.let { autoMediaTree.queueFor(it) }
             if (queue != null) {
                 MediaSession.MediaItemsWithStartPosition(queue.items, queue.startIndex, startPositionMs)

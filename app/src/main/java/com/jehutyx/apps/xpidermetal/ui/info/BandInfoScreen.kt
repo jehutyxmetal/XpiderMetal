@@ -105,6 +105,7 @@ fun BandInfoScreen(
     onOpenBandcampAlbum: (BandcampRelease) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val translations by viewModel.translations.state.collectAsStateWithLifecycle()
     var showChooser by rememberSaveable { mutableStateOf(false) }
     InfoScaffold(title = state.artist.ifBlank { stringResource(R.string.band_info) }, onBack = onBack, onOpenNowPlaying = onOpenNowPlaying) {
         if (state.options.values.any { it.isNotEmpty() }) {
@@ -117,8 +118,8 @@ fun BandInfoScreen(
         }
         state.wikipedia.found()?.let { article ->
             SourceCard(BandSource.WIKIPEDIA, article.description ?: article.title, listOfNotNull(article.imageUrl)) {
-                WikipediaContent(article, state.translations[article.extract]) {
-                    viewModel.toggleTranslation(article.extract, article.language)
+                WikipediaContent(article, translations[article.extract]) {
+                    viewModel.translations.toggle(article.extract, article.language)
                 }
             }
         }
@@ -130,16 +131,16 @@ fun BandInfoScreen(
         state.bandcamp.found()?.let { band ->
             val detail = listOfNotNull(band.ref.location, band.ref.tags.firstOrNull()).joinToString(" · ")
             SourceCard(BandSource.BANDCAMP, detail.ifEmpty { band.ref.name }, listOfNotNull(band.ref.imageUrl)) {
-                BandcampContent(band, band.biography?.let(state.translations::get), onOpenBandcampAlbum) {
-                    viewModel.toggleTranslation(band.biography.orEmpty(), null)
+                BandcampContent(band, band.biography?.let(translations::get), onOpenBandcampAlbum) {
+                    viewModel.translations.toggle(band.biography.orEmpty(), null)
                 }
             }
         }
         state.audioDb.found()?.let { artist ->
             val detail = listOfNotNull(artist.genre, artist.formedYear).joinToString(" · ")
             SourceCard(BandSource.AUDIO_DB, detail.ifEmpty { artist.name }, artist.photos.take(1).map { it.imageUrl }) {
-                AudioDbContent(artist, artist.biography?.let(state.translations::get)) {
-                    viewModel.toggleTranslation(artist.biography.orEmpty(), artist.language)
+                AudioDbContent(artist, artist.biography?.let(translations::get)) {
+                    viewModel.translations.toggle(artist.biography.orEmpty(), artist.language)
                 }
             }
         }
@@ -289,7 +290,7 @@ private fun BandcampContent(
     InfoRow(R.string.info_genre, band.ref.tags.joinToString(", "))
     band.biography?.let {
         Spacer(Modifier.height(12.dp))
-        TranslatableText(it, null, translation, onTranslate)
+        TranslatableText(it, null, translation, onTranslate = onTranslate)
     }
     if (band.releases.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
@@ -353,7 +354,7 @@ private fun WikipediaContent(article: WikipediaArticle, translation: TextTransla
         Text(it.replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
     }
-    TranslatableText(article.extract, article.language, translation, onTranslate)
+    TranslatableText(article.extract, article.language, translation, onTranslate = onTranslate)
     Spacer(Modifier.height(8.dp))
     Text(
         text = stringResource(R.string.band_wikipedia_license),
@@ -369,7 +370,7 @@ private fun AudioDbContent(artist: AudioDbArtist, translation: TextTranslation?,
     InfoRow(R.string.band_formed, artist.formedYear)
     artist.biography?.let {
         Spacer(Modifier.height(12.dp))
-        TranslatableText(it, artist.language, translation, onTranslate)
+        TranslatableText(it, artist.language, translation, onTranslate = onTranslate)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OpenPageButton(artist.pageUrl)
@@ -378,15 +379,21 @@ private fun AudioDbContent(artist: AudioDbArtist, translation: TextTranslation?,
 }
 
 @Composable
-private fun TranslatableText(text: String, language: String?, translation: TextTranslation?, onTranslate: () -> Unit) {
-    val translated = (translation as? TextTranslation.Ready)?.text
+internal fun TranslatableText(
+    text: String,
+    language: String?,
+    translation: TextTranslation?,
     // Biographies can be very long
+    collapsedLines: Int = 14,
+    onTranslate: () -> Unit
+) {
+    val translated = (translation as? TextTranslation.Ready)?.text
     var isExpanded by rememberSaveable(text) { mutableStateOf(false) }
     var isCut by remember(text) { mutableStateOf(false) }
     Text(
         text = translated ?: text,
         style = MaterialTheme.typography.bodyLarge,
-        maxLines = if (isExpanded) Int.MAX_VALUE else 14,
+        maxLines = if (isExpanded) Int.MAX_VALUE else collapsedLines,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (it.hasVisualOverflow) isCut = true }
     )

@@ -203,7 +203,7 @@ interface PlaylistDao {
         FROM playlists p
         LEFT JOIN playlist_tracks pt ON p.id = pt.playlistId
         GROUP BY p.id
-        ORDER BY p.createdAtMs DESC
+        ORDER BY p.id = ${PlaylistEntity.GAMES_ID} DESC, p.createdAtMs DESC
         """
     )
     fun observePlaylists(): Flow<List<PlaylistWithCountRow>>
@@ -231,8 +231,31 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
-    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    @Query("DELETE FROM playlists WHERE id = :playlistId AND id != ${PlaylistEntity.GAMES_ID}")
     suspend fun deletePlaylist(playlistId: Long)
+
+    /** Returns -1 if it was there already. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(playlist: PlaylistEntity): Long
+
+    @Query("SELECT trackId FROM game_records GROUP BY trackId ORDER BY MIN(playedAtMs)")
+    suspend fun getFinishedInGame(): List<Long>
+
+    @Query("SELECT id FROM tracks WHERE id IN (:ids)")
+    suspend fun getKnown(ids: List<Long>): List<Long>
+
+    /**
+     * Puts a song that is played in Metal Hero in its playlist, once. The first time, also those that were finished
+     * or begun before, which are [earlier]. What the user takes out only comes back when it is played again.
+     */
+    @Transaction
+    suspend fun addPlayedInGame(trackId: Long, earlier: List<Long>) {
+        val isNew = insertIfMissing(PlaylistEntity.ofGames()) != -1L
+        val songs = if (isNew) (getFinishedInGame() + earlier + trackId).distinct() else listOf(trackId)
+        // Some may have been deleted since then
+        val known = getKnown(songs).toSet()
+        songs.filter { it in known }.forEach { addTrackToPlaylist(PlaylistEntity.GAMES_ID, it) }
+    }
 
     @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun getMaxPosition(playlistId: Long): Int

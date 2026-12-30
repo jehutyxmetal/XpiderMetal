@@ -27,7 +27,6 @@ import com.jehutyx.apps.xpidermetal.data.band.WikipediaArticle
 import com.jehutyx.apps.xpidermetal.data.band.WikipediaBandSource
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
 import com.jehutyx.apps.xpidermetal.data.translate.TextTranslator
-import com.jehutyx.apps.xpidermetal.data.translate.TranslationException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,12 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-sealed interface TextTranslation {
-    data class Working(val isDownloading: Boolean = false) : TextTranslation
-    data class Ready(val text: String) : TextTranslation
-    data object Failed : TextTranslation
-}
-
 /** A null lookup is still loading, and so is a null list. */
 data class BandInfoUiState(
     val artist: String = "",
@@ -64,9 +57,7 @@ data class BandInfoUiState(
     val chosen: Map<BandSource, String> = emptyMap(),
     val photos: List<BandPhoto>? = null,
     val videos: List<BandVideo>? = null,
-    val similar: List<SimilarArtist>? = null,
-    /** By the original text, for those that the user asked to translate. */
-    val translations: Map<String, TextTranslation> = emptyMap()
+    val similar: List<SimilarArtist>? = null
 ) {
     fun lookupOf(source: BandSource): BandLookup<*>? = when (source) {
         BandSource.WIKIPEDIA -> wikipedia
@@ -87,12 +78,14 @@ class BandInfoViewModel @Inject constructor(
     private val bandcampLinks: BandcampLinks,
     private val settingsRepository: AppSettingsRepository,
     private val mediaSource: BandMediaSource,
-    private val translator: TextTranslator,
+    translator: TextTranslator,
     private val strings: AppStrings
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BandInfoUiState())
     val uiState: StateFlow<BandInfoUiState> = _uiState.asStateFlow()
+
+    val translations = TextTranslations(translator, viewModelScope)
 
     private var track: Track? = null
     private val jobs = mutableMapOf<BandSource, Job>()
@@ -217,29 +210,6 @@ class BandInfoViewModel @Inject constructor(
                 val similar = withContext(Dispatchers.Default) { SimilarArtists.find(artist, library, recommended) }
                 _uiState.update { it.copy(similar = similar) }
             }
-    }
-
-    /** Shows the original again if it was already translated. */
-    fun toggleTranslation(text: String, language: String?) {
-        if (_uiState.value.translations[text] is TextTranslation.Working) return
-        if (_uiState.value.translations[text] is TextTranslation.Ready) {
-            _uiState.update { it.copy(translations = it.translations - text) }
-            return
-        }
-        fun show(translation: TextTranslation) = _uiState.update { it.copy(translations = it.translations + (text to translation)) }
-        show(TextTranslation.Working())
-        viewModelScope.launch {
-            try {
-                // The bands of Bandcamp write in any language
-                val from = language ?: translator.languageOf(text) ?: "en"
-                val translated = translator.translate(listOf(text), from, to = if (from == "es") "en" else "es") {
-                    show(TextTranslation.Working(isDownloading = true))
-                }
-                show(TextTranslation.Ready(translated.single()))
-            } catch (_: TranslationException) {
-                show(TextTranslation.Failed)
-            }
-        }
     }
 
     private fun <T> BandLookup<T>?.found(): T? = (this as? BandLookup.Found)?.value

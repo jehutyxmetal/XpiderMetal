@@ -8,6 +8,7 @@ enum class TaskKind(@StringRes val label: Int) {
     LYRICS(R.string.task_lyrics),
     VIDEO(R.string.task_video),
     AUDIO(R.string.task_audio),
+    EPISODE(R.string.task_episode),
     SONG_DOWNLOAD(R.string.task_song_download),
     JELLYFIN_SYNC(R.string.task_jellyfin_sync),
     SONG_UPLOAD(R.string.task_song_upload),

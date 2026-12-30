@@ -1,8 +1,10 @@
 package com.jehutyx.apps.xpidermetal.ui.settings
 
+import com.jehutyx.apps.xpidermetal.ui.navigation.MenuButton
 import com.jehutyx.apps.xpidermetal.widget.GameShortcut
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AddToHomeScreen
 import android.widget.Toast
 import androidx.annotation.StringRes
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.BuildConfig
 import com.jehutyx.apps.xpidermetal.R
@@ -69,6 +72,8 @@ import com.jehutyx.apps.xpidermetal.core.model.AppMode
 import com.jehutyx.apps.xpidermetal.data.tasks.BackgroundTask
 import com.jehutyx.apps.xpidermetal.glyph.GlyphScreen
 import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
+import com.jehutyx.apps.xpidermetal.ui.components.LocalUserProfile
+import com.jehutyx.apps.xpidermetal.ui.components.ProfileEditor
 import com.jehutyx.apps.xpidermetal.ui.components.OptionRow
 import com.jehutyx.apps.xpidermetal.ui.components.Stepper
 import com.jehutyx.apps.xpidermetal.ui.library.tabLabel
@@ -100,6 +105,7 @@ enum class SettingsSection(
     /** Whether the simple mode leaves it out. */
     val isAdvanced: Boolean = false
 ) {
+    PROFILE(SettingsGroup.INTERFACE, R.string.profile_title, Icons.Outlined.AccountCircle),
     LANGUAGE(SettingsGroup.INTERFACE, R.string.settings_language, Icons.Outlined.Translate),
     APPEARANCE(SettingsGroup.INTERFACE, R.string.settings_theme_section, Icons.Outlined.Palette),
     BUILDS(SettingsGroup.INTERFACE, R.string.builds_title, Icons.Outlined.Style),
@@ -137,8 +143,9 @@ enum class SettingsSection(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, tasks: List<BackgroundTask>, onOpenSection: (SettingsSection) -> Unit) {
+    val update by hiltViewModel<UpdateViewModel>().updater.state.collectAsStateWithLifecycle()
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.settings_title)) })
+        TopAppBar(title = { Text(stringResource(R.string.settings_title)) }, navigationIcon = { MenuButton() })
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -158,6 +165,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, tasks: List<BackgroundTask>, on
                         detail = if (section == SettingsSection.TASKS) tasksSummary(tasks) else sectionSummary(section, viewModel),
                         value = if (activeTasks > 0) "$activeTasks" else null,
                         valueColor = MaterialTheme.colorScheme.primary,
+                        chip = update.release?.takeIf { section == SettingsSection.ABOUT }?.let { stringResource(R.string.update_chip, it.version) },
                         onClick = { onOpenSection(section) }
                     )
                 }
@@ -202,6 +210,7 @@ fun SettingsSectionScreen(
                 SettingsSection.TOOLS -> ToolsContent(viewModel, onOpenYouTube, onOpenMerge, onOpenSkipped, onOpenMissing, onOpenLyricsZip, onOpenNewMusic, onOpenBackup = { onOpenSection(SettingsSection.BACKUP) })
                 SettingsSection.BUILDS -> BuildsSettings(viewModel)
                 SettingsSection.GAMES -> GamesContent(onOpenGame, onOpenPuzzle, onOpenRecords)
+                SettingsSection.PROFILE -> ProfileEditor()
                 SettingsSection.MODE -> ModeSettings(viewModel)
                 SettingsSection.HOME -> HomeLayoutSettings(viewModel)
                 SettingsSection.SHARE -> ShareContent()
@@ -373,6 +382,7 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
             val own by viewModel.ownBuilds.collectAsStateWithLifecycle()
             look?.let { nameOf(it, own) } ?: stringResource(R.string.builds_summary)
         }
+        SettingsSection.PROFILE -> LocalUserProfile.current.name.ifEmpty { stringResource(R.string.profile_summary) }
         SettingsSection.GAMES -> stringResource(R.string.games_summary)
         SettingsSection.MODE -> stringResource(if (LocalAppMode.current.isAdvanced) R.string.mode_advanced else R.string.mode_simple)
         SettingsSection.HOME -> stringResource(R.string.settings_home_summary)

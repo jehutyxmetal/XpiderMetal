@@ -53,8 +53,8 @@ import kotlinx.coroutines.withContext
 /** Finds a song and plays it. The other results come after it, as in the library. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongSearchSheet(tracks: List<Track>, onPlay: (results: List<Track>, index: Int) -> Unit, onDismiss: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+fun SongSearchSheet(tracks: List<Track>, onPlay: (results: List<Track>, index: Int) -> Unit, onDismiss: () -> Unit, startingQuery: String = "") {
+    var query by rememberSaveable { mutableStateOf(startingQuery) }
     var search by remember { mutableStateOf<SongSearch?>(null) }
     // Null until there is an answer, so that it doesn't say that there is nothing too soon
     var results by remember { mutableStateOf<List<Track>?>(null) }
@@ -68,7 +68,8 @@ fun SongSearchSheet(tracks: List<Track>, onPlay: (results: List<Track>, index: I
     val tokens = LocalXpiderTokens.current
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        // With something already written, the results are what matters
+        LaunchedEffect(Unit) { if (startingQuery.isEmpty()) focus.requestFocus() }
         Column(modifier = Modifier.fillMaxHeight().imePadding()) {
             OutlinedTextField(
                 value = query,

@@ -125,7 +125,7 @@ class GameViewModel @Inject constructor(
     private val sounds: GameSoundPlayer,
     private val songHits: SongHitsRepository,
     private val records: GameRecordsRepository,
-    libraryRepository: LibraryRepository,
+    private val libraryRepository: LibraryRepository,
     private val settingsRepository: AppSettingsRepository,
     savedState: SavedStateHandle
 ) : ViewModel() {
@@ -302,6 +302,8 @@ class GameViewModel @Inject constructor(
                 phase = GamePhase.EmptyPart
                 return@launch
             }
+            // The last one comes first there
+            libraryRepository.addPlayedInGame(song.id, earlier = settingsRepository.gameRecent.first().asReversed())
             settingsRepository.addGameRecent(song.id)
             bursts.clear()
             isBluetooth.value = gamePlayer.isBluetooth()

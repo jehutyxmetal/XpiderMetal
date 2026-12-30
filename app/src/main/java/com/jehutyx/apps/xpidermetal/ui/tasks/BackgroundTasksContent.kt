@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -198,6 +199,7 @@ private val TaskKind.icon: ImageVector
         TaskKind.LYRICS -> Icons.Outlined.Lyrics
         TaskKind.VIDEO -> Icons.Outlined.SmartDisplay
         TaskKind.AUDIO -> Icons.Outlined.AudioFile
+        TaskKind.EPISODE -> Icons.Outlined.Podcasts
         TaskKind.SONG_DOWNLOAD -> Icons.Outlined.CloudDownload
         TaskKind.JELLYFIN_SYNC -> Icons.Outlined.Sync
         TaskKind.SONG_UPLOAD, TaskKind.LYRICS_UPLOAD -> Icons.Outlined.CloudUpload

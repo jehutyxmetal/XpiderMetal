@@ -1,5 +1,13 @@
 package com.jehutyx.apps.xpidermetal.ui.home
 
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Stop
+import com.jehutyx.apps.xpidermetal.data.db.BroadcastHistoryEntity
+import com.jehutyx.apps.xpidermetal.ui.broadcast.isOf
+import com.jehutyx.apps.xpidermetal.ui.info.WebPicture
+import com.jehutyx.apps.xpidermetal.ui.library.SelectableChip
+import com.jehutyx.apps.xpidermetal.data.repository.SkippedSong
+import com.jehutyx.apps.xpidermetal.ui.navigation.MenuButton
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -28,7 +36,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import com.jehutyx.apps.xpidermetal.ui.library.CoverMark
 import com.jehutyx.apps.xpidermetal.ui.components.DownloadedIcon
 import com.jehutyx.apps.xpidermetal.ui.components.SongTitle
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,19 +57,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.CallMerge
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Podcasts
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SettingsBackupRestore
-import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -85,10 +88,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -96,7 +96,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jehutyx.apps.xpidermetal.ui.broadcast.OnAirViewModel
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Album
 import com.jehutyx.apps.xpidermetal.core.model.FavoriteKind
@@ -104,7 +106,6 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.ShortNumber
 import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
-import com.jehutyx.apps.xpidermetal.ui.components.grouped
 import com.jehutyx.apps.xpidermetal.ui.components.sleepTimerLabel
 import com.jehutyx.apps.xpidermetal.ui.equalizer.label
 import com.jehutyx.apps.xpidermetal.ui.library.CoverCard
@@ -129,14 +130,10 @@ fun HomeScreen(
     onOpenMix: () -> Unit,
     onOpenMood: () -> Unit,
     onOpenRecap: (YearMonth) -> Unit,
-    onOpenYouTube: () -> Unit,
-    onOpenMerge: () -> Unit,
-    onOpenMissing: () -> Unit,
-    onOpenLyricsZip: () -> Unit,
-    onOpenBackup: () -> Unit,
     onOpenLibrary: (LibraryTarget) -> Unit,
     onOpenVis: () -> Unit,
     onOpenSkipped: () -> Unit,
+    onOpenHeard: (BroadcastHistoryEntity) -> Unit,
     onEditHome: () -> Unit
 ) {
     if (!hasAudioPermission) {
@@ -236,17 +233,14 @@ fun HomeScreen(
         sections.drop(if (startsWithTotals) 1 else 0).forEach { section ->
             when (section) {
                 HomeSection.TOTALS -> LibraryTotals(state)
-                HomeSection.LAST_PLAYED ->
-                    state.lastPlayed?.let { track ->
-                        SectionLabel(stringResource(R.string.home_last_played))
-                        LastPlayedRow(
-                            track = track,
-                            onClick = {
-                                viewModel.playLast()
-                                onOpenNowPlaying()
-                            }
-                        )
-                    }
+                HomeSection.CONTINUE -> ContinueSection(
+                    track = state.lastPlayed,
+                    onPlay = {
+                        viewModel.playLast()
+                        onOpenNowPlaying()
+                    },
+                    onOpenHeard = onOpenHeard
+                )
                 HomeSection.VIS -> if (hasLibrary) {
                     VisSection(vis, onOpenVis) { index ->
                         viewModel.play(vis.songs, index)
@@ -277,70 +271,9 @@ fun HomeScreen(
                         )
                     }
                 }
-                HomeSection.TOOLS -> {
-                    SectionLabel(stringResource(R.string.home_tools))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = tokens.spaceMd)
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(tokens.spaceSm)
-                    ) {
-                        ActionCard(
-                            icon = Icons.Outlined.SmartDisplay,
-                            title = stringResource(R.string.tool_youtube_short),
-                            onClick = onOpenYouTube
-                        )
-                        ActionCard(
-                            icon = Icons.AutoMirrored.Outlined.CallMerge,
-                            title = stringResource(R.string.merge_title),
-                            onClick = onOpenMerge
-                        )
-                        ActionCard(
-                            icon = Icons.Outlined.ImageSearch,
-                            title = stringResource(R.string.tool_missing_short),
-                            onClick = onOpenMissing
-                        )
-                    }
-                    Spacer(Modifier.height(tokens.spaceSm))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = tokens.spaceMd)
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(tokens.spaceSm)
-                    ) {
-                        ActionCard(
-                            icon = Icons.Outlined.SettingsBackupRestore,
-                            title = stringResource(R.string.tool_backup_short),
-                            onClick = onOpenBackup
-                        )
-                        ActionCard(
-                            icon = Icons.Outlined.FolderZip,
-                            title = stringResource(R.string.lyrics_zip_title),
-                            onClick = onOpenLyricsZip
-                        )
-                        ActionCard(
-                            icon = Icons.Outlined.BarChart,
-                            title = stringResource(R.string.stats_title),
-                            value = grouped(state.totalPlays),
-                            onClick = onOpenStats
-                        )
-                    }
-                }
-                HomeSection.SKIPPED -> if (skipped.isNotEmpty()) {
-                    SectionLabel(stringResource(R.string.skipped_title), onSeeAll = onOpenSkipped)
-                    CardRow(skipped, key = { it.track.id }) { _, song ->
-                        CoverCard(
-                            title = song.track.title,
-                            detail = pluralStringResource(R.plurals.skipped_times, song.count, song.count),
-                            coverUri = song.track.albumArtUri,
-                            placeholder = null,
-                            onClick = onOpenSkipped
-                        )
-                    }
-                }
-                else -> if (hasLibrary) LibraryRow(section, state, viewModel, onOpenStats, onOpenLibrary)
+                HomeSection.RECENT -> if (hasLibrary) RecentSection(state, viewModel, onOpenLibrary)
+                HomeSection.FAVORITES -> if (hasLibrary) FavoritesSection(state, viewModel, onOpenLibrary)
+                HomeSection.REDISCOVER -> if (hasLibrary) RediscoverSection(state.neverPlayed, skipped, viewModel, onOpenStats, onOpenSkipped)
             }
         }
         Spacer(Modifier.height(tokens.spaceMd))
@@ -386,111 +319,140 @@ fun HomeScreen(
     }
 }
 
-/** Albums, songs or artists of the library, in a row that moves sideways. */
+/** The last song, and what was heard last of the radio and the podcasts. */
 @Composable
-private fun LibraryRow(
-    section: HomeSection,
-    state: HomeUiState,
+private fun ContinueSection(track: Track?, onPlay: () -> Unit, onOpenHeard: (BroadcastHistoryEntity) -> Unit) {
+    val onAirVm: OnAirViewModel = hiltViewModel()
+    val heard by onAirVm.lastHeard.collectAsStateWithLifecycle()
+    val onAir by onAirVm.onAir.collectAsStateWithLifecycle()
+    if (track == null && heard == null) return
+    SectionLabel(stringResource(R.string.home_continue))
+    track?.let { LastPlayedRow(track = it, onClick = onPlay) }
+    heard?.let { entry ->
+        LastHeardRow(
+            entry = entry,
+            isOn = onAir?.let { it.isOn && it.isOf(entry) } == true,
+            onOpen = { onOpenHeard(entry) },
+            // Its screen says that it is not there anymore
+            onToggle = { onAirVm.toggle(entry, onGone = { onOpenHeard(entry) }) }
+        )
+    }
+}
+
+@Composable
+private fun RecentSection(state: HomeUiState, viewModel: HomeViewModel, onOpenLibrary: (LibraryTarget) -> Unit) {
+    var showsSongs by rememberSaveable { mutableStateOf(false) }
+    SectionLabel(stringResource(R.string.home_recent))
+    SectionChips(listOf(R.string.tab_albums, R.string.tab_songs), if (showsSongs) 1 else 0) { showsSongs = it == 1 }
+    if (showsSongs) TrackCards(state.recentlyAdded, viewModel) else AlbumCards(state.recentAlbums, onOpenLibrary)
+}
+
+@Composable
+private fun FavoritesSection(state: HomeUiState, viewModel: HomeViewModel, onOpenLibrary: (LibraryTarget) -> Unit) {
+    var chosen by rememberSaveable { mutableStateOf(FavoriteKind.SONGS) }
+    val kinds = listOf(FavoriteKind.SONGS, FavoriteKind.ALBUMS, FavoriteKind.ARTISTS)
+    val isEmpty = when (chosen) {
+        FavoriteKind.SONGS -> state.favoriteTracks.isEmpty()
+        FavoriteKind.ALBUMS -> state.favoriteAlbums.isEmpty()
+        FavoriteKind.ARTISTS -> state.favoriteArtists.isEmpty()
+    }
+    SectionLabel(stringResource(R.string.home_favorites), onSeeAll = { onOpenLibrary(LibraryTarget.Favorites(chosen)) }.takeIf { !isEmpty })
+    SectionChips(listOf(R.string.tab_songs, R.string.tab_albums, R.string.tab_artists), kinds.indexOf(chosen)) { chosen = kinds[it] }
+    when (chosen) {
+        FavoriteKind.SONGS -> if (isEmpty) EmptyHint(R.string.home_no_favorite_songs) else TrackCards(state.favoriteTracks, viewModel)
+        FavoriteKind.ALBUMS -> if (isEmpty) EmptyHint(R.string.home_no_favorite_albums) else AlbumCards(state.favoriteAlbums, onOpenLibrary)
+        FavoriteKind.ARTISTS -> if (isEmpty) EmptyHint(R.string.home_no_favorite_artists) else CardRow(state.favoriteArtists, key = { it.name }) { _, artist ->
+            CoverCard(
+                title = artist.name,
+                detail = pluralStringResource(R.plurals.songs, artist.trackCount, artist.trackCount),
+                coverUri = artist.sampleArtUri,
+                placeholder = Icons.Outlined.Person,
+                shape = CircleShape,
+                onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.ArtistDetail(artist))) }
+            )
+        }
+    }
+}
+
+/** Nothing if there is nothing to look at again. */
+@Composable
+private fun RediscoverSection(
+    neverPlayed: List<Track>,
+    skipped: List<SkippedSong>,
     viewModel: HomeViewModel,
     onOpenStats: () -> Unit,
-    onOpenLibrary: (LibraryTarget) -> Unit
+    onOpenSkipped: () -> Unit
 ) {
-    val trackCards: @Composable (List<Track>) -> Unit = { tracks ->
-        CardRow(tracks, key = { it.id }) { index, track ->
-            CoverCard(
-                title = track.title,
-                detail = track.artist,
-                coverUri = track.albumArtUri,
-                placeholder = null,
-                onClick = { viewModel.play(tracks, index) },
-                overlay = if (track.isDownloaded) {
-                    { CoverMark(Modifier.align(Alignment.BottomEnd)) { DownloadedIcon(track) } }
-                } else {
-                    null
-                }
-            )
-        }
+    if (neverPlayed.isEmpty() && skipped.isEmpty()) return
+    var wantsSkipped by rememberSaveable { mutableStateOf(false) }
+    val showsSkipped = skipped.isNotEmpty() && (wantsSkipped || neverPlayed.isEmpty())
+    SectionLabel(stringResource(R.string.home_rediscover), onSeeAll = if (showsSkipped) onOpenSkipped else onOpenStats)
+    // Also with only one of them, so that it is known which one it is
+    val shown = listOfNotNull(
+        R.string.stats_never_played.takeIf { neverPlayed.isNotEmpty() },
+        R.string.skipped_title.takeIf { skipped.isNotEmpty() }
+    )
+    SectionChips(shown, shown.indexOf(if (showsSkipped) R.string.skipped_title else R.string.stats_never_played)) {
+        wantsSkipped = shown[it] == R.string.skipped_title
     }
-    val albumCards: @Composable (List<Album>) -> Unit = { albums ->
-        CardRow(albums, key = { it.id }) { _, album ->
-            CoverCard(
-                title = album.name,
-                detail = album.artist,
-                coverUri = album.albumArtUri,
-                placeholder = null,
-                onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.AlbumDetail(album))) }
-            )
-        }
+    if (!showsSkipped) return TrackCards(neverPlayed, viewModel)
+    CardRow(skipped, key = { it.track.id }) { _, song ->
+        CoverCard(
+            title = song.track.title,
+            detail = pluralStringResource(R.plurals.skipped_times, song.count, song.count),
+            coverUri = song.track.albumArtUri,
+            placeholder = null,
+            onClick = onOpenSkipped
+        )
     }
+}
 
-    val openFavorites = { kind: FavoriteKind -> onOpenLibrary(LibraryTarget.Favorites(kind)) }
-    when (section) {
-        HomeSection.RECENT_ALBUMS -> {
-            SectionLabel(stringResource(R.string.home_recent_albums))
-            albumCards(state.recentAlbums)
+/** What a section shows, when it has several things. */
+@Composable
+private fun SectionChips(labels: List<Int>, selected: Int, onSelect: (Int) -> Unit) = LazyRow(
+    contentPadding = PaddingValues(horizontal = 16.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    modifier = Modifier.padding(bottom = 8.dp)
+) {
+    itemsIndexed(labels) { index, label -> SelectableChip(index == selected, stringResource(label)) { onSelect(index) } }
+}
+
+@Composable
+private fun TrackCards(tracks: List<Track>, viewModel: HomeViewModel) = CardRow(tracks, key = { it.id }) { index, track ->
+    CoverCard(
+        title = track.title,
+        detail = track.artist,
+        coverUri = track.albumArtUri,
+        placeholder = null,
+        onClick = { viewModel.play(tracks, index) },
+        overlay = if (track.isDownloaded) {
+            { CoverMark(Modifier.align(Alignment.BottomEnd)) { DownloadedIcon(track) } }
+        } else {
+            null
         }
-        HomeSection.RECENTLY_ADDED -> {
-            SectionLabel(stringResource(R.string.home_recently_added))
-            trackCards(state.recentlyAdded)
-        }
-        HomeSection.NEVER_PLAYED -> {
-            if (state.neverPlayed.isNotEmpty()) {
-                SectionLabel(stringResource(R.string.stats_never_played), onSeeAll = onOpenStats)
-                trackCards(state.neverPlayed)
-            }
-        }
-        HomeSection.FAVORITE_SONGS -> {
-            SectionLabel(
-                stringResource(R.string.home_favorite_songs),
-                onSeeAll = { openFavorites(FavoriteKind.SONGS) }.takeIf { state.favoriteTracks.isNotEmpty() }
-            )
-            if (state.favoriteTracks.isEmpty()) EmptyHint(R.string.home_no_favorite_songs) else trackCards(state.favoriteTracks)
-        }
-        HomeSection.FAVORITE_ALBUMS -> {
-            SectionLabel(
-                stringResource(R.string.home_favorite_albums),
-                onSeeAll = { openFavorites(FavoriteKind.ALBUMS) }.takeIf { state.favoriteAlbums.isNotEmpty() }
-            )
-            if (state.favoriteAlbums.isEmpty()) EmptyHint(R.string.home_no_favorite_albums) else albumCards(state.favoriteAlbums)
-        }
-        HomeSection.FAVORITE_ARTISTS -> {
-            SectionLabel(
-                stringResource(R.string.home_favorite_artists),
-                onSeeAll = { openFavorites(FavoriteKind.ARTISTS) }.takeIf { state.favoriteArtists.isNotEmpty() }
-            )
-            if (state.favoriteArtists.isEmpty()) EmptyHint(R.string.home_no_favorite_artists)
-            CardRow(state.favoriteArtists, key = { it.name }) { _, artist ->
-                CoverCard(
-                    title = artist.name,
-                    detail = pluralStringResource(R.plurals.songs, artist.trackCount, artist.trackCount),
-                    coverUri = artist.sampleArtUri,
-                    placeholder = Icons.Outlined.Person,
-                    shape = CircleShape,
-                    onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.ArtistDetail(artist))) }
-                )
-            }
-        }
-        else -> Unit
-    }
+    )
+}
+
+@Composable
+private fun AlbumCards(albums: List<Album>, onOpenLibrary: (LibraryTarget) -> Unit) = CardRow(albums, key = { it.id }) { _, album ->
+    CoverCard(
+        title = album.name,
+        detail = album.artist,
+        coverUri = album.albumArtUri,
+        placeholder = null,
+        onClick = { onOpenLibrary(LibraryTarget.Detail(LibraryDrillDown.AlbumDetail(album))) }
+    )
 }
 
 @Composable
 private fun AppHeader(onEdit: () -> Unit) {
     val tokens = LocalXpiderTokens.current
     Row(
-        modifier = Modifier.padding(start = tokens.spaceMd, end = tokens.spaceMd, top = tokens.spaceMd),
+        modifier = Modifier.padding(start = tokens.spaceXs, end = tokens.spaceMd, top = tokens.spaceMd),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // The launcher art leaves an empty margin around the circle, so it is scaled to fill it
-        Image(
-            painter = painterResource(R.mipmap.ic_launcher_foreground),
-            contentDescription = null,
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .scale(1.64f)
-        )
-        Spacer(Modifier.width(12.dp))
+        MenuButton()
+        Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleLarge,
@@ -769,6 +731,44 @@ private fun <T> CardRow(items: List<T>, key: (T) -> Any, card: @Composable (Int,
     ) {
         itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
             Box(Modifier.width(120.dp)) { card(index, item) }
+        }
+    }
+}
+
+/** Opens its information, as in the lists of the radio and the podcasts. Its button plays it. */
+@Composable
+private fun LastHeardRow(entry: BroadcastHistoryEntity, isOn: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
+    val tokens = LocalXpiderTokens.current
+    val kind = stringResource(if (entry.isPodcast) R.string.broadcast_podcasts else R.string.broadcast_radio)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(start = tokens.spaceMd, end = tokens.spaceXs, top = tokens.spaceXs, bottom = tokens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WebPicture(
+            listOfNotNull(entry.coverUrl), if (entry.isPodcast) Icons.Outlined.Podcasts else Icons.Outlined.Radio,
+            RoundedCornerShape(tokens.radiusAlbumArt), Modifier.size(72.dp)
+        )
+        Spacer(Modifier.width(tokens.spaceMd))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(entry.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = listOf(kind, entry.subtitle).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(onClick = onToggle) {
+            Icon(
+                if (!isOn) Icons.Outlined.PlayArrow else if (entry.isPodcast) Icons.Outlined.Pause else Icons.Outlined.Stop,
+                contentDescription = if (!isOn) stringResource(R.string.broadcast_play, entry.title)
+                else stringResource(if (entry.isPodcast) R.string.pause else R.string.radio_stop),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
         }
     }
 }

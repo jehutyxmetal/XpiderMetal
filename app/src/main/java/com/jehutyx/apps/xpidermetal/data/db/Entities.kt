@@ -120,7 +120,17 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val createdAtMs: Long = System.currentTimeMillis()
-)
+) {
+    companion object {
+        /** The one with the songs that were played in Metal Hero. It can't be deleted. No other one gets a negative id. */
+        const val GAMES_ID = -100L
+
+        /** The same one in all phones: the backups tell the playlists apart by their moment. */
+        const val GAMES_CREATED_MS = 1L
+
+        fun ofGames() = PlaylistEntity(GAMES_ID, "Xpider Metal Hero", GAMES_CREATED_MS)
+    }
+}
 
 @Entity(
     tableName = "playlist_tracks",

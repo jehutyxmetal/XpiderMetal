@@ -55,7 +55,6 @@ data class HomeUiState(
     val favoriteArtists: List<Artist> = emptyList(),
     /** Some of them, always the same ones until the app is opened again. */
     val neverPlayed: List<Track> = emptyList(),
-    val totalPlays: Int = 0,
     val eraCounts: Map<SurpriseEra, Int> = emptyMap()
 )
 
@@ -100,7 +99,6 @@ class HomeViewModel @Inject constructor(
             favoriteArtists = marked.markArtists(UnifiedLibrary.artists(tracks)).filter { it.isFavorite },
             // Each song keeps its place when others leave
             neverPlayed = stats.neverPlayed.sortedBy { (it.id xor seed) * SCRAMBLE }.take(CARDS),
-            totalPlays = stats.totalPlays,
             lastPlayed = history.firstOrNull(),
             recentlyAdded = tracks
                 .sortedWith(compareByDescending<Track> { it.dateAddedSec }.thenByDescending { it.id })

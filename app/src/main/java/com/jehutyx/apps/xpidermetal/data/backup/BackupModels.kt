@@ -42,6 +42,8 @@ data class BackupContent(
     val removedSongs: List<BackupSong> = emptyList(),
     /** The best of the games. They go with the settings. */
     val games: BackupGames? = null,
+    /** The one of the user, which goes with the settings. */
+    val photo: String? = null,
     /** The keys of the AIs by the name of their Secret. */
     val keys: Map<String, String>? = null
 ) {
@@ -93,7 +95,8 @@ data class BackupHistory(
     val vis: List<BackupVis> = emptyList(),
     val visComments: List<BackupVisComment> = emptyList(),
     val skips: List<BackupSkip> = emptyList(),
-    val youTube: List<BackupYouTube> = emptyList()
+    val youTube: List<BackupYouTube> = emptyList(),
+    val broadcasts: BackupBroadcasts = BackupBroadcasts()
 )
 
 /** What the user marked as favorite, and the playlists. The songs are told by their place in [songs], as in the history. */
@@ -103,7 +106,9 @@ data class BackupLists(
     val favorites: List<Int> = emptyList(),
     val albums: List<BackupAlbum> = emptyList(),
     val artists: List<BackupArtist> = emptyList(),
-    val playlists: List<BackupPlaylist> = emptyList()
+    val playlists: List<BackupPlaylist> = emptyList(),
+    val stations: List<BackupStation> = emptyList(),
+    val podcasts: List<BackupPodcast> = emptyList()
 )
 
 @Serializable
