@@ -41,6 +41,11 @@
         <package android:name="app.llmhub" />
         <package android:name="com.llmhub.llmhub" />
         <package android:name="com.bandcamp.android" />
+        <!-- Xpider Metal Trve Hero, see TrveHero -->
+        <intent>
+            <action android:name="com.jehutyx.apps.trvehero.action.PLAY_SONG" />
+            <data android:scheme="content" android:mimeType="audio/*" />
+        </intent>
     </queries>
 
     <application

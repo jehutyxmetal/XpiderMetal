@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreensViewModel
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -80,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +112,7 @@ import com.jehutyx.apps.xpidermetal.ui.game.GameRecordsScreen
 import com.jehutyx.apps.xpidermetal.ui.game.GameScreen
 import com.jehutyx.apps.xpidermetal.ui.game.GameViewModel
 import com.jehutyx.apps.xpidermetal.ui.game.PuzzleScreen
+import com.jehutyx.apps.xpidermetal.ui.game.TrveHero
 import com.jehutyx.apps.xpidermetal.ui.download.SongDownloadViewModel
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.jehutyx.apps.xpidermetal.data.db.PodcastEntity
@@ -404,6 +407,7 @@ fun XpiderNavGraph(
     val openRecap = { month: YearMonth -> navController.navigate(Routes.recap(month)) { launchSingleTop = true } }
     val openGemini = { page: GeminiPage -> navController.navigate(Routes.geminiWeb(page)) { launchSingleTop = true } }
     val openMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } }
+    val gameScope = rememberCoroutineScope()
     val openGame = { navController.navigate(Routes.game()) { launchSingleTop = true } }
     val openPuzzle = { navController.navigate(Routes.PUZZLE) { launchSingleTop = true } }
     val openRecords = { ofPuzzle: Boolean -> navController.navigate(Routes.gameRecords(ofPuzzle)) { launchSingleTop = true } }
@@ -660,7 +664,11 @@ fun XpiderNavGraph(
                             onOpenSleepHistory = openSleepHistory,
                             onUploadLyrics = { track -> lyricsUploads.open(listOf(track)) },
                             onDownloadSong = { track -> songDownloads.download(listOf(track)) },
-                            onOpenGame = { track -> navController.navigate(Routes.game(track.id)) { launchSingleTop = true } },
+                            onOpenGame = { track ->
+                                val trveHero = TrveHero.intentFor(context, track)
+                                if (trveHero != null) gameScope.launch { TrveHero.open(context, trveHero, playerController) }
+                                else navController.navigate(Routes.game(track.id)) { launchSingleTop = true }
+                            },
                             onRequestAddSafFolder = onRequestFileAccess,
                             savedLyricsMessage = savedLyrics,
                             onSavedLyricsShown = { entry.savedStateHandle[SAVED_LYRICS] = null }
