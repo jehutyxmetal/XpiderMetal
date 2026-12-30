@@ -3,6 +3,11 @@ package com.jehutyx.apps.xpidermetal.data.broadcast
 import com.jehutyx.apps.xpidermetal.data.band.lenientJson
 import com.jehutyx.apps.xpidermetal.data.band.textOrNull
 import com.jehutyx.apps.xpidermetal.data.db.PodcastEntity
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,12 +46,40 @@ class PodcastDirectory @Inject constructor(private val http: BroadcastHttp) {
         }
     }
 
+    /** About music and in Spanish. The directory doesn't know the language of a podcast, so each one is asked for it. */
+    @Throws(IOException::class)
+    suspend fun inSpanish(term: String, countryCode: String): List<PodcastEntity> = remember("spanish $countryCode $term") {
+        // Some are there several times, each with its own feed
+        val found = search(term, countryCode, onlyMusic = true).distinctBy { it.title.lowercase() }.take(ASKED)
+        val turns = Semaphore(AT_ONCE)
+        val languages = coroutineScope {
+            found.map { podcast ->
+                async {
+                    turns.withPermit {
+                        try {
+                            Result.success(PodcastFeed.languageOf(http.start(podcast.feedUrl, FEED_START)))
+                        } catch (e: IOException) {
+                            Result.failure(e)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (found.isNotEmpty() && languages.all { it.isFailure }) throw IOException(languages.first().exceptionOrNull())
+        found.filterIndexed { index, _ -> languages[index].getOrNull() == "es" }
+    }
+
     private suspend fun remember(key: String, load: suspend () -> List<PodcastEntity>): List<PodcastEntity> =
         answers[key] ?: load().also { if (it.isNotEmpty()) answers[key] = it }
 
     companion object {
         private const val RESULTS = 100
         private const val TOP = 50
+        private const val ASKED = 40
+        private const val AT_ONCE = 8
+
+        /** The language goes before the episodes, almost always in the first two or three thousand. */
+        private const val FEED_START = 16 * 1024
 
         private fun url() = HttpUrl.Builder().scheme("https").host("itunes.apple.com")
 

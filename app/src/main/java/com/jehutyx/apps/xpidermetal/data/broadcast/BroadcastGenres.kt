@@ -8,16 +8,17 @@ import com.jehutyx.apps.xpidermetal.R
  *
  * @property radioTag what the stations write. The directory also finds it inside a longer one: "metal" has all kinds of metal
  * @property podcastTerm what is searched for. Null where there are too few podcasts about it
+ * @property spanishTerm what finds podcasts in Spanish about it. Null where there is too little in Spanish
  */
-enum class HeavyGenre(val label: String, val radioTag: String, val podcastTerm: String?) {
-    METAL("Metal", "metal", "metal music"),
-    HEAVY_METAL("Heavy Metal", "heavy metal", "heavy metal"),
-    ROCK("Rock", "rock", "rock music"),
-    HARD_ROCK("Hard Rock", "hard rock", "hard rock"),
+enum class HeavyGenre(val label: String, val radioTag: String, val podcastTerm: String?, val spanishTerm: String? = null) {
+    METAL("Metal", "metal", "metal music", "metal en español"),
+    HEAVY_METAL("Heavy Metal", "heavy metal", "heavy metal", "heavy metal español"),
+    ROCK("Rock", "rock", "rock music", "historia del rock"),
+    HARD_ROCK("Hard Rock", "hard rock", "hard rock", "hard rock español"),
     CLASSIC_ROCK("Classic Rock", "classic rock", "classic rock"),
-    THRASH("Thrash Metal", "thrash", null),
-    DEATH("Death Metal", "death metal", "death metal"),
-    BLACK("Black Metal", "black metal", "black metal"),
+    THRASH("Thrash Metal", "thrash", null, "thrash metal español"),
+    DEATH("Death Metal", "death metal", "death metal", "death metal español"),
+    BLACK("Black Metal", "black metal", "black metal", "black metal español"),
     POWER("Power Metal", "power metal", null),
     PROGRESSIVE("Progressive", "progressive", "progressive rock"),
     DOOM("Doom Metal", "doom", null),
@@ -27,16 +28,17 @@ enum class HeavyGenre(val label: String, val radioTag: String, val podcastTerm: 
     FOLK_METAL("Folk Metal", "folk metal", null),
     INDUSTRIAL("Industrial", "industrial", null),
     STONER("Stoner Rock", "stoner", null),
-    ALTERNATIVE("Alternative Rock", "alternative rock", "alternative rock"),
+    ALTERNATIVE("Alternative Rock", "alternative rock", "alternative rock", "rock alternativo español"),
     GRUNGE("Grunge", "grunge", "grunge"),
-    PUNK("Punk", "punk", "punk rock"),
-    ROCK_EN_ESPANOL("Rock en español", "rock en español", "rock en español"),
+    PUNK("Punk", "punk", "punk rock", "punk rock español"),
+    ROCK_EN_ESPANOL("Rock en español", "rock en español", "rock en español", "rock en español"),
     METAL_EN_ESPANOL("Metal en español", "metal en español", "metal en español");
 
     companion object {
         /** All but the last ones, which the stations hardly write. */
         val ofRadio: List<HeavyGenre> = entries - METAL_EN_ESPANOL
         val ofPodcasts: List<HeavyGenre> = entries.filter { it.podcastTerm != null }
+        val inSpanish: List<HeavyGenre> = entries.filter { it.spanishTerm != null }
     }
 }
 

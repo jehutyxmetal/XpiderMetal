@@ -136,6 +136,24 @@ class BroadcastTest {
     }
 
     @Test
+    fun theLanguageOfAFeedIsReadFromItsBeginning() {
+        fun languageOf(text: String) = PodcastFeed.languageOf(text.toByteArray())
+        assertEquals("es", languageOf("<rss><channel><title>A</title><language>es-MX</language><item><tit"))
+        assertEquals("es", languageOf("<channel><language>\n <![CDATA[ES]]></language>"))
+        assertEquals("en", languageOf("<channel><dc:language>en_US</dc:language>"))
+        // Three letters are another language, and what an episode says is not about the podcast
+        assertNull(languageOf("<channel><language>est</language>"))
+        assertNull(languageOf("<channel><item><language>es</language></item>"))
+        assertNull(languageOf("<channel><langu"))
+    }
+
+    @Test
+    fun theStationsInSpanishAreAskedForByTheirLanguage() {
+        val url = RadioDirectory.searchUrl("x.api.radio-browser.info", StationQuery(tag = "metal", language = RadioDirectory.SPANISH), 60, 0)
+        assertEquals(listOf("metal", "spanish", null), listOf("tag", "language", "countrycode").map(url::queryParameter))
+    }
+
+    @Test
     fun aBroadcastIsNeverTakenForASong() {
         listOf(BroadcastId.ofStation("12"), BroadcastId.ofEpisode("34")).forEach {
             assertTrue(BroadcastId.isBroadcast(it))
