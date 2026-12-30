@@ -22,6 +22,7 @@ class HttpStatusException(val code: Int) : IOException("HTTP $code")
 @Singleton
 class BroadcastHttp @Inject constructor(client: OkHttpClient) {
     val client: OkHttpClient = client.newBuilder().readTimeout(25, TimeUnit.SECONDS).build()
+    private val hasty: OkHttpClient = this.client.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
 
     /** The body of [url], which can't be longer than [maxBytes]. */
     @Throws(IOException::class)
@@ -29,9 +30,19 @@ class BroadcastHttp @Inject constructor(client: OkHttpClient) {
         open(url).use { response -> response.readUpTo(maxBytes) ?: throw IOException("Too long") }
     }
 
+    /** Only the first [bytes] of [url], or all of it if it is shorter. It doesn't wait long, as it is for asking many at once. */
+    @Throws(IOException::class)
+    suspend fun start(url: String, bytes: Int): ByteArray = runInterruptible(Dispatchers.IO) {
+        open(url, hasty).use { response ->
+            val source = response.body?.source() ?: return@use ByteArray(0)
+            source.request(bytes.toLong())
+            source.buffer.readByteArray(minOf(bytes.toLong(), source.buffer.size))
+        }
+    }
+
     /** The caller closes it. */
     @Throws(IOException::class)
-    fun open(url: String): Response {
+    fun open(url: String, client: OkHttpClient = this.client): Response {
         val request = try {
             Request.Builder().url(url).header("User-Agent", HttpHeaders.APP_USER_AGENT).build()
         } catch (e: IllegalArgumentException) {

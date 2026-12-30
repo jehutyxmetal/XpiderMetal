@@ -115,6 +115,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import com.jehutyx.apps.xpidermetal.data.db.PodcastEntity
 import com.jehutyx.apps.xpidermetal.ui.broadcast.BroadcastHistoryScreen
 import com.jehutyx.apps.xpidermetal.ui.broadcast.BroadcastScreen
+import com.jehutyx.apps.xpidermetal.ui.broadcast.BroadcastTab
 import com.jehutyx.apps.xpidermetal.ui.broadcast.EpisodeInfoViewModel
 import com.jehutyx.apps.xpidermetal.ui.broadcast.EpisodeScreen
 import com.jehutyx.apps.xpidermetal.ui.broadcast.StationScreen
@@ -418,9 +419,9 @@ fun XpiderNavGraph(
     val openSection = { section: SettingsSection -> navController.navigate(Routes.settingsSection(section)) { launchSingleTop = true } }
     val open = { route: String -> navController.navigate(route) { launchSingleTop = true } }
 
-    var showsPodcasts by rememberSaveable { mutableStateOf(false) }
+    var broadcastTab by rememberSaveable { mutableStateOf(BroadcastTab.RADIO) }
     val openBroadcast = { isPodcast: Boolean ->
-        showsPodcasts = isPodcast
+        broadcastTab = if (isPodcast) BroadcastTab.PODCASTS else BroadcastTab.RADIO
         openTopLevel(Routes.BROADCAST)
     }
 
@@ -594,8 +595,8 @@ fun XpiderNavGraph(
                     }
                     composable(Routes.BROADCAST) {
                         BroadcastScreen(
-                            showsPodcasts = showsPodcasts,
-                            onShowPodcasts = { showsPodcasts = it },
+                            tab = broadcastTab,
+                            onShowTab = { broadcastTab = it },
                             onOpenHistory = { navController.navigate(Routes.BROADCAST_HISTORY) { launchSingleTop = true } },
                             onOpenStation = openStation,
                             onOpenPodcast = openPodcast,

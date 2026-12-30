@@ -111,6 +111,8 @@ class RadioDirectory @Inject constructor(private val http: BroadcastHttp) {
     }
 
     companion object {
+        /** As the directory names it. */
+        const val SPANISH = "spanish"
         private const val ANY_SERVER = "all.api.radio-browser.info"
         private const val MAX_TRIES = 3
         private val FALLBACK = listOf("de1.api.radio-browser.info", "fi1.api.radio-browser.info", ANY_SERVER)

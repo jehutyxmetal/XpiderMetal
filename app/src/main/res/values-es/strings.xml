@@ -2114,6 +2114,7 @@
     <string name="broadcast_title">Radio y podcasts</string>
     <string name="broadcast_radio">Radio</string>
     <string name="broadcast_podcasts">Podcasts</string>
+    <string name="broadcast_spanish">En español</string>
     <string name="broadcast_history">Historial de radio y podcasts</string>
     <string name="broadcast_history_empty">Aquí quedará lo que escuches por un rato, aparte del historial de tu música.</string>
     <string name="broadcast_history_remove">Quitar %s del historial</string>

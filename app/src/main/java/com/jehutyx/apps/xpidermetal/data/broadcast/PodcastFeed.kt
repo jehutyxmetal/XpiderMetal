@@ -17,6 +17,7 @@ import java.util.Locale
 
 /** Reads the RSS of a podcast. */
 object PodcastFeed {
+    private val LANGUAGE = Regex("""<(?:dc:)?language>\s*(?:<!\[CDATA\[)?\s*([a-z]{2})(?![a-z])""", RegexOption.IGNORE_CASE)
     class Content(
         val podcast: PodcastEntity,
         val episodes: List<PodcastEpisodeEntity>,
@@ -65,6 +66,10 @@ object PodcastFeed {
                 .joinToString(", ").ifEmpty { null }
         )
     }
+
+    /** The two letters of its language, from the beginning of a feed. Null if it doesn't say it there. */
+    internal fun languageOf(start: ByteArray): String? =
+        LANGUAGE.find(String(start).substringBefore("<item"))?.groupValues?.get(1)?.lowercase()
 
     private fun episodeOf(feedUrl: String, item: Element): PodcastEpisodeEntity? {
         val sound = item.children().find { it.tagName().equals("enclosure", ignoreCase = true) && isSound(it) } ?: return null

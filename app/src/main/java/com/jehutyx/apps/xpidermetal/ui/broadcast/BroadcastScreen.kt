@@ -2,6 +2,7 @@ package com.jehutyx.apps.xpidermetal.ui.broadcast
 
 import com.jehutyx.apps.xpidermetal.ui.navigation.MenuButton
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,18 +91,21 @@ private val QUALITIES = listOf(0, 96, 128, 192, 320)
 private const val FIRST_ROWS = 4
 private const val NEW_MS = 7 * DateUtils.DAY_IN_MILLIS
 
+enum class BroadcastTab(@StringRes val label: Int) {
+    RADIO(R.string.broadcast_radio), PODCASTS(R.string.broadcast_podcasts), SPANISH(R.string.broadcast_spanish)
+}
+
 /** The radio and the podcasts, apart from the music. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BroadcastScreen(
-    showsPodcasts: Boolean,
-    onShowPodcasts: (Boolean) -> Unit,
+    tab: BroadcastTab,
+    onShowTab: (BroadcastTab) -> Unit,
     onOpenHistory: () -> Unit,
     onOpenStation: (String) -> Unit,
     onOpenPodcast: (PodcastEntity) -> Unit,
     onOpenEpisode: (String) -> Unit
 ) {
-    val tab = if (showsPodcasts) 1 else 0
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.broadcast_title)) },
@@ -113,16 +117,20 @@ fun BroadcastScreen(
                 BroadcastFileMenu(hiltViewModel())
             }
         )
-        TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-            listOf(R.string.broadcast_radio, R.string.broadcast_podcasts).forEachIndexed { index, label ->
+        TabRow(selectedTabIndex = tab.ordinal, containerColor = MaterialTheme.colorScheme.background) {
+            BroadcastTab.entries.forEach { one ->
                 Tab(
-                    selected = tab == index,
-                    onClick = { onShowPodcasts(index == 1) },
-                    text = { Text(stringResource(label).uppercase(), style = MaterialTheme.typography.labelLarge) }
+                    selected = tab == one,
+                    onClick = { onShowTab(one) },
+                    text = { Text(stringResource(one.label).uppercase(), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
                 )
             }
         }
-        if (tab == 0) RadioTab(hiltViewModel(), onOpenStation) else PodcastsTab(hiltViewModel(), onOpenPodcast, onOpenEpisode)
+        when (tab) {
+            BroadcastTab.RADIO -> RadioTab(hiltViewModel(), onOpenStation)
+            BroadcastTab.PODCASTS -> PodcastsTab(hiltViewModel(), onOpenPodcast, onOpenEpisode)
+            BroadcastTab.SPANISH -> SpanishTab(hiltViewModel(), onOpenStation, onOpenPodcast)
+        }
     }
 }
 
@@ -341,7 +349,7 @@ private fun AddStationDialog(isAdding: Boolean, onAdd: (String, String, (Int?) -
 }
 
 @Composable
-private fun StationRow(station: RadioStationEntity, isOnAir: Boolean, isFavorite: Boolean, onClick: () -> Unit, onPlay: () -> Unit, onFavorite: () -> Unit) = ItemRow(
+internal fun StationRow(station: RadioStationEntity, isOnAir: Boolean, isFavorite: Boolean, onClick: () -> Unit, onPlay: () -> Unit, onFavorite: () -> Unit) = ItemRow(
     title = station.name,
     detail = listOfNotNull(
         station.countryText.takeIf { it.isNotEmpty() },
@@ -550,7 +558,7 @@ private fun Cards(content: LazyListScope.() -> Unit) =
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
 
 @Composable
-private fun Chips(content: LazyListScope.() -> Unit) =
+internal fun Chips(content: LazyListScope.() -> Unit) =
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 
 @Composable
