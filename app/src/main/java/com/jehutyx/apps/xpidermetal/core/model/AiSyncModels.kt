@@ -12,16 +12,32 @@ enum class AiSyncEngine(@StringRes val nameRes: Int, @StringRes val subtitleRes:
     LOCAL_ON_DEVICE(R.string.engine_local, R.string.engine_local_desc)
 }
 
+data class LocalAiModelFile(
+    val name: String,
+    val url: String,
+    /** If it is known, a file that is not exactly the expected one is not installed. */
+    val sha256: String? = null,
+    val sizeBytes: Long? = null
+)
+
 data class LocalAiModelSpec(
     val id: String,
     val displayName: String,
     val approxSizeMb: Int,
     @StringRes val descriptionRes: Int,
-    val downloadUrl: String,
-    val fileName: String
+    val files: List<LocalAiModelFile>
 ) {
     companion object {
         const val SILERO_VAD_ID = "silero_vad_v5"
+        const val TINY_ASR_ID = "tinyasr_en_es_it_pt"
+        const val TINY_ASR_ENCODER = "tinyasr_encoder.int4.onnx"
+        const val TINY_ASR_DECODER = "tinyasr_decoder.int4.onnx"
+        const val TINY_ASR_JOINER = "tinyasr_joiner.int4.onnx"
+        const val TINY_ASR_TOKENS = "tinyasr_tokens.json"
+
+        /** Always the same version, which is the one that the app knows how to use. */
+        private const val TINY_ASR_URL =
+            "https://huggingface.co/istupakov/tinyasr-onnx/resolve/86d0678ca1338824e6229c982fe08586fa0dc9db/en-es-it-pt"
 
         /**
          * On-demand downloadable quantized ONNX models stored in app internal storage (`filesDir/ai_models/`)
@@ -34,8 +50,36 @@ data class LocalAiModelSpec(
                 approxSizeMb = 2,
                 descriptionRes = R.string.model_silero_desc,
                 // Pinned: the inputs the app sends are the ones this version expects
-                downloadUrl = "https://github.com/snakers4/silero-vad/raw/v5.1.2/src/silero_vad/data/silero_vad.onnx",
-                fileName = "silero_vad_v5.onnx"
+                files = listOf(
+                    LocalAiModelFile(
+                        name = "silero_vad_v5.onnx",
+                        url = "https://github.com/snakers4/silero-vad/raw/v5.1.2/src/silero_vad/data/silero_vad.onnx"
+                    )
+                )
+            ),
+            LocalAiModelSpec(
+                id = TINY_ASR_ID,
+                displayName = "TinyASR",
+                approxSizeMb = 47,
+                descriptionRes = R.string.model_tinyasr_desc,
+                files = listOf(
+                    LocalAiModelFile(
+                        TINY_ASR_ENCODER, "$TINY_ASR_URL/encoder.int4.onnx",
+                        "5bedde8ca40dfc3d89088d703a093bddfd95fa8470a99584963779bc44f869a0", 42_566_985
+                    ),
+                    LocalAiModelFile(
+                        TINY_ASR_DECODER, "$TINY_ASR_URL/decoder.int4.onnx",
+                        "f774b87357e47877a2e50aa7138149f5cdd176782087a0927b10535b4cbf5868", 2_400_814
+                    ),
+                    LocalAiModelFile(
+                        TINY_ASR_JOINER, "$TINY_ASR_URL/joiner.int4.onnx",
+                        "fe8ee2bb7cc35ed28dadae3dfa564c506fde9a0e5013fdd9d776a8b74150e77d", 2_152_402
+                    ),
+                    LocalAiModelFile(
+                        TINY_ASR_TOKENS, "$TINY_ASR_URL/tokens.json",
+                        "cc4e4f55f92782678576ee99898a2fe25e55600481f00598aa5e147254223d37", 44_997
+                    )
+                )
             )
         )
     }

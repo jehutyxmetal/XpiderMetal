@@ -202,8 +202,9 @@
     <string name="engine_whisperx">Servidor propio WhisperX</string>
     <string name="engine_whisperx_desc">Tu PC/servidor local con WhisperX/Demucs (HTTP multipart)</string>
     <string name="engine_local">Local On-Device (Offline)</string>
-    <string name="engine_local_desc">Reparte tu letra según los tramos con voz detectados, sin internet</string>
+    <string name="engine_local_desc">Coloca tu letra según las palabras o la voz que encuentra en la canción, sin internet</string>
     <string name="model_silero_desc">Ayuda al motor local con voces claras. Si casi no detecta voz, como suele pasar con guturales, se usa el método sin modelo.</string>
+    <string name="model_tinyasr_desc">Reconoce algunas de las palabras cantadas y coloca tu letra con ellas, mucho mejor que los otros métodos sin conexión si la voz es clara. Inglés, español, italiano y portugués. Con guturales casi no reconoce nada y se usa otro método.</string>
     <string name="model_download_http_error">HTTP %1$d al descargar %2$s</string>
     <string name="model_download_error">Error al descargar el modelo</string>
     <string name="ai_error_gemini_key">Configura tu Gemini API Key en Ajustes → Inteligencia artificial.</string>
@@ -224,6 +225,7 @@
     <string name="ai_note_aligned">Alineado con %1$s (%2$,d líneas).</string>
     <string name="ai_note_aligned_offline">Alineado offline con %1$s (%2$,d líneas). Ajusta el offset si hace falta.</string>
     <string name="ai_detail_silero">Silero VAD</string>
+    <string name="ai_detail_tinyasr">palabras reconocidas por TinyASR</string>
     <string name="ai_detail_envelope">envolvente vocal</string>
     <string name="ai_detail_envelope_no_voice">envolvente vocal (Silero VAD casi no detectó voz)</string>
     <string name="ai_detail_envelope_fallback">envolvente vocal (Silero VAD falló)</string>
@@ -912,7 +914,7 @@
     <string name="engine_openai_notice">Usa inteligencia artificial. OpenAI recibe el audio de la canción y parte de su letra. Puede equivocarse.</string>
     <string name="engine_ollama_notice">Usa inteligencia artificial. Tu servidor Ollama recibe el audio de la canción. Si eliges un modelo en la nube, ese servidor lo pasa a los servidores de Ollama. Puede equivocarse.</string>
     <string name="engine_whisperx_notice">Usa inteligencia artificial. Tu servidor WhisperX recibe el audio de la canción y su letra. Puede equivocarse.</string>
-    <string name="engine_local_notice">Nada sale del teléfono. Si instalas el modelo de voz, una IA pequeña busca dónde se canta. Puede equivocarse.</string>
+    <string name="engine_local_notice">Nada sale del teléfono. Si instalas un modelo de voz, una IA pequeña busca las palabras o dónde se canta. Puede equivocarse.</string>
     <string name="ollama_url">Dirección de tu servidor Ollama</string>
     <string name="ollama_url_desc">Por ejemplo 192.168.1.20. El puerto 11434 se agrega solo. Para que el teléfono lo alcance, esa computadora necesita OLLAMA_HOST=0.0.0.0 y estar en la misma red.</string>
     <string name="ollama_connect">Conectar y buscar modelos</string>
@@ -1392,6 +1394,7 @@
     <string name="welcome_ai_2">Mood Mode, si la prefieres a la estimación del teléfono</string>
     <string name="welcome_ai_3">Crear una imagen para una canción</string>
     <string name="welcome_ai_4">Gemini y OpenAI reciben lo que les consultas. PocketPal AI, Ollama, llama.cpp y LLM Hub pueden trabajar en tus propios equipos</string>
+    <string name="welcome_ai_5">Con TinyASR, las letras se sincronizan en tu teléfono, sin internet: reconoce palabras de la canción y las coloca. Se descarga en Ajustes y funciona mejor con voces claras</string>
     <string name="welcome_permissions_title">Lo que la app necesita</string>
     <string name="welcome_permissions_desc">Solo el primero es indispensable. Puedes cambiarlos después en los ajustes de Android.</string>
     <string name="welcome_audio">Música y audio</string>
@@ -1692,16 +1695,6 @@
         <item quantity="many">%1$d con comentarios</item>
         <item quantity="other">%1$d con comentarios</item>
     </plurals>
-    <string name="glyph_title">Glyph Toys</string>
-    <string name="glyph_summary">Para las luces de la parte trasera del teléfono</string>
-    <string name="glyph_desc">Tres toys para la Glyph Matrix. Actívalos en los ajustes del teléfono, pasa de uno a otro con toques cortos del botón Glyph y úsalos con uno largo.</string>
-    <string name="glyph_surprise_desc">Un dado. Mantén el botón para lanzarlo y reproducir algo inesperado.</string>
-    <string name="glyph_cover">Portada</string>
-    <string name="glyph_cover_desc">La portada de lo que suena. Mantén el botón para pausar o continuar.</string>
-    <string name="glyph_vis">VIS</string>
-    <string name="glyph_vis_desc">Tus Very Important Songs alrededor de su diamante. Mantén el botón para reproducirlas.</string>
-    <string name="glyph_open">Elegir los Glyph Toys</string>
-    <string name="glyph_missing">El teléfono no abrió esa pantalla. Busca Glyph Toys en los ajustes de Glyph Interface.</string>
 
     <!-- Game -->
     <string name="game_choose_level">Elige un nivel</string>

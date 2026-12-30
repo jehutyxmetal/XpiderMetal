@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BlurCircular
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Dns
@@ -70,7 +69,6 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.AppLanguage
 import com.jehutyx.apps.xpidermetal.core.model.AppMode
 import com.jehutyx.apps.xpidermetal.data.tasks.BackgroundTask
-import com.jehutyx.apps.xpidermetal.glyph.GlyphScreen
 import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
 import com.jehutyx.apps.xpidermetal.ui.components.LocalUserProfile
 import com.jehutyx.apps.xpidermetal.ui.components.ProfileEditor
@@ -122,7 +120,6 @@ enum class SettingsSection(
     FOLDERS(SettingsGroup.MUSIC, R.string.settings_folders, Icons.Outlined.FolderOpen),
     JELLYFIN(SettingsGroup.MUSIC, R.string.settings_jellyfin, Icons.Outlined.Dns, isAdvanced = true),
     YOUTUBE(SettingsGroup.MUSIC, R.string.youtube_downloads, Icons.Outlined.SmartDisplay, isAdvanced = true),
-    GLYPH(SettingsGroup.MUSIC, R.string.glyph_title, Icons.Outlined.BlurCircular),
     LYRICS(SettingsGroup.LYRICS, R.string.settings_lyrics, Icons.Outlined.Lyrics),
     LYRICS_FONT(SettingsGroup.LYRICS, R.string.lyrics_style, Icons.Outlined.TextFields),
     AI_SYNC(SettingsGroup.LYRICS, R.string.settings_ai, Icons.Outlined.AutoAwesome, isAdvanced = true),
@@ -133,8 +130,7 @@ enum class SettingsSection(
     companion object {
         internal fun byGroup(mode: AppMode): List<Pair<Int, List<SettingsSection>>> = SettingsGroup.entries.map { group ->
             group.title to entries.filter {
-                // Only the Phone (3) has the lights for them
-                it.group == group && (mode.isAdvanced || !it.isAdvanced) && (it != GLYPH || GlyphScreen.isSupported)
+                it.group == group && (mode.isAdvanced || !it.isAdvanced)
             }
         }
     }
@@ -227,7 +223,6 @@ fun SettingsSectionScreen(
                     tabs?.let { LibraryTabsEditor(tabs = it, onChange = viewModel::setLibraryTabs) }
                 }
                 SettingsSection.PIP -> PipSettings(viewModel)
-                SettingsSection.GLYPH -> GlyphSettings()
                 SettingsSection.LANGUAGE -> LanguageSettings(viewModel)
                 SettingsSection.PLAYBACK -> {
                     val effect by viewModel.progressEffect.collectAsStateWithLifecycle()
@@ -413,7 +408,6 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
             visualizer?.let { stringResource(it.frame.label) }.orEmpty()
         }
         SettingsSection.HEADSET -> stringResource(R.string.headset_summary)
-        SettingsSection.GLYPH -> stringResource(R.string.glyph_summary)
         SettingsSection.LYRICS_FONT -> {
             val font by viewModel.lyricsFont.collectAsStateWithLifecycle()
             stringResource(font.label)

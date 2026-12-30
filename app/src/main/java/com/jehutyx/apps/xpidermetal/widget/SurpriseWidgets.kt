@@ -39,8 +39,7 @@ class SurpriseWidgets @Inject constructor(
     private val counts: Flow<Map<SurpriseEra, Int>> = libraryRepository.allTracks
         .map { tracks -> SurpriseEra.entries.associateWith { era -> tracks.count(era::matches) } }.distinctUntilChanged()
 
-    /** Whatever, if there is no widget where the generation can be seen and changed: the Glyph Toy also plays with it. */
-    val era: SurpriseEra get() = if (ids.isEmpty()) SurpriseEra.ANYTHING else _era.value
+    val era: SurpriseEra get() = _era.value
 
     override val content: Flow<SurpriseChoice> = combine(_era, counts) { era, counts -> SurpriseChoice(era, counts[era] ?: 0) }
 

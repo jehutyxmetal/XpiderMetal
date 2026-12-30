@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,11 +59,16 @@ class LocalModelManager @Inject constructor(
         _statuses.value = buildCurrentStatuses()
     }
 
-    fun getInstalledModelFile(modelId: String): File? {
-        val spec = LocalAiModelSpec.Catalog.firstOrNull { it.id == modelId } ?: return null
-        val file = File(modelsDir, spec.fileName)
-        return file.takeIf { it.exists() && it.length() > 10_000L }
-    }
+    /** All its files, in the order of the catalog, or null if any is missing. */
+    fun getInstalledModelFiles(modelId: String): List<File>? =
+        LocalAiModelSpec.Catalog.firstOrNull { it.id == modelId }?.let { installedFiles(it) }
+
+    fun getInstalledModelFile(modelId: String): File? = getInstalledModelFiles(modelId)?.firstOrNull()
+
+    private fun installedFiles(spec: LocalAiModelSpec): List<File>? =
+        spec.files.map { File(modelsDir, it.name) to it.sizeBytes }
+            .takeIf { files -> files.all { (file, size) -> if (size != null) file.length() == size else file.length() > 10_000L } }
+            ?.map { it.first }
 
     /** In the background: it is a big file. */
     fun startDownload(modelId: String) {
@@ -75,75 +81,85 @@ class LocalModelManager @Inject constructor(
         }
     }
 
-    private suspend fun downloadModel(modelId: String, onProgress: (Float) -> Unit): Result<File> = withContext(Dispatchers.IO) {
+    private suspend fun downloadModel(modelId: String, onProgress: (Float) -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
         val spec = LocalAiModelSpec.Catalog.firstOrNull { it.id == modelId }
             ?: return@withContext Result.failure(IllegalArgumentException("Unknown model: $modelId"))
 
         updateStatus(modelId) { it.copy(isDownloading = true, downloadProgress = 0f, error = null) }
 
-        val finalFile = File(modelsDir, spec.fileName)
-        val partFile = File(modelsDir, "${spec.fileName}.part")
+        val partFiles = spec.files.map { File(modelsDir, "${it.name}.part") }
+        val knownBytes = spec.files.mapNotNull { it.sizeBytes }.takeIf { it.size == spec.files.size }?.sum()
 
         try {
-            val req = Request.Builder()
-                .url(spec.downloadUrl)
-                .header("User-Agent", "XpiderMetal/0.4.0")
-                .build()
+            var downloaded = 0L
+            var shown = -1
+            spec.files.zip(partFiles).forEach { (wanted, partFile) ->
+                val req = Request.Builder()
+                    .url(wanted.url)
+                    .header("User-Agent", "XpiderMetal/0.4.0")
+                    .build()
+                val digest = MessageDigest.getInstance("SHA-256")
 
-            okHttpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    error(strings.get(R.string.model_download_http_error, resp.code, spec.displayName))
-                }
-                val body = resp.body ?: error(strings.get(R.string.model_download_error))
-                val totalBytes = body.contentLength()
-                var downloaded = 0L
+                okHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        error(strings.get(R.string.model_download_http_error, resp.code, spec.displayName))
+                    }
+                    val body = resp.body ?: error(strings.get(R.string.model_download_error))
+                    val totalBytes = knownBytes ?: body.contentLength()
 
-                body.byteStream().use { input ->
-                    partFile.outputStream().use { output ->
-                        val buf = ByteArray(16_384)
-                        var read: Int
-                        var shown = -1
-                        while (input.read(buf).also { read = it } != -1) {
-                            ensureActive()
-                            output.write(buf, 0, read)
-                            downloaded += read
-                            if (totalBytes > 0L) {
-                                val pct = (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                                // Whole percents: the screen draws each change
-                                if ((pct * 100).toInt() != shown) {
-                                    shown = (pct * 100).toInt()
-                                    updateStatus(modelId) { it.copy(downloadProgress = pct) }
-                                    onProgress(pct)
+                    body.byteStream().use { input ->
+                        partFile.outputStream().use { output ->
+                            val buf = ByteArray(16_384)
+                            var read: Int
+                            while (input.read(buf).also { read = it } != -1) {
+                                ensureActive()
+                                output.write(buf, 0, read)
+                                digest.update(buf, 0, read)
+                                downloaded += read
+                                if (totalBytes > 0L) {
+                                    val pct = (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                    // Whole percents: the screen draws each change
+                                    if ((pct * 100).toInt() != shown) {
+                                        shown = (pct * 100).toInt()
+                                        updateStatus(modelId) { it.copy(downloadProgress = pct) }
+                                        onProgress(pct)
+                                    }
                                 }
                             }
+                            output.flush()
                         }
-                        output.flush()
                     }
                 }
+                val found = digest.digest().joinToString("") { "%02x".format(it) }
+                if (wanted.sha256 != null && wanted.sha256 != found) error(strings.get(R.string.model_download_error))
             }
 
-            if (finalFile.exists()) finalFile.delete()
-            if (!partFile.renameTo(finalFile)) {
-                partFile.copyTo(finalFile, overwrite = true)
-                partFile.delete()
+            // Only when all of them are here, so that half a model is never installed
+            val finalFiles = spec.files.map { File(modelsDir, it.name) }
+            partFiles.zip(finalFiles).forEach { (partFile, finalFile) ->
+                if (finalFile.exists()) finalFile.delete()
+                if (!partFile.renameTo(finalFile)) {
+                    partFile.copyTo(finalFile, overwrite = true)
+                    partFile.delete()
+                }
             }
 
             updateStatus(modelId) {
                 it.copy(
                     isInstalled = true,
-                    installedSizeBytes = finalFile.length(),
+                    installedSizeBytes = finalFiles.sumOf { file -> file.length() },
                     isDownloading = false,
                     downloadProgress = 1f,
                     error = null
                 )
             }
-            Result.success(finalFile)
+            Result.success(Unit)
         } catch (e: CancellationException) {
-            partFile.delete()
+            partFiles.forEach { it.delete() }
             updateStatus(modelId) { it.copy(isDownloading = false, downloadProgress = 0f) }
             throw e
         } catch (e: Exception) {
-            partFile.delete()
+            partFiles.forEach { it.delete() }
             val msg = e.localizedMessage ?: strings.get(R.string.model_download_error)
             updateStatus(modelId) {
                 it.copy(isDownloading = false, downloadProgress = 0f, error = msg)
@@ -154,19 +170,20 @@ class LocalModelManager @Inject constructor(
 
     fun deleteModel(modelId: String) {
         val spec = LocalAiModelSpec.Catalog.firstOrNull { it.id == modelId } ?: return
-        File(modelsDir, spec.fileName).delete()
-        File(modelsDir, "${spec.fileName}.part").delete()
+        spec.files.forEach {
+            File(modelsDir, it.name).delete()
+            File(modelsDir, "${it.name}.part").delete()
+        }
         refresh()
     }
 
     private fun buildCurrentStatuses(): List<LocalModelStatus> =
         LocalAiModelSpec.Catalog.map { spec ->
-            val file = File(modelsDir, spec.fileName)
-            val exists = file.exists() && file.length() > 10_000L
+            val files = installedFiles(spec)
             LocalModelStatus(
                 spec = spec,
-                isInstalled = exists,
-                installedSizeBytes = if (exists) file.length() else 0L
+                isInstalled = files != null,
+                installedSizeBytes = files.orEmpty().sumOf { it.length() }
             )
         }
 

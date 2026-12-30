@@ -70,6 +70,9 @@ class AudioPcmDecoder @Inject constructor(
             val outSamples = FloatArrayBuilder(initialCapacity = TARGET_SAMPLE_RATE * 60)
             val ratio = srcRate.toDouble() / TARGET_SAMPLE_RATE.toDouble()
             var resampleAcc = 0.0
+            // The mean of the samples that become one: skipping them would add noise from the cymbals
+            var sum = 0f
+            var summed = 0
             var inputDone = false
             var outputDone = false
 
@@ -105,10 +108,17 @@ class AudioPcmDecoder @Inject constructor(
                             }
                             mono /= channels
 
+                            sum += mono
+                            summed++
                             resampleAcc += 1.0
-                            while (resampleAcc >= ratio && outSamples.size < MAX_SAMPLES) {
-                                outSamples.add(mono)
-                                resampleAcc -= ratio
+                            if (resampleAcc >= ratio) {
+                                val mean = sum / summed
+                                sum = 0f
+                                summed = 0
+                                while (resampleAcc >= ratio && outSamples.size < MAX_SAMPLES) {
+                                    outSamples.add(mean)
+                                    resampleAcc -= ratio
+                                }
                             }
                         }
                     }

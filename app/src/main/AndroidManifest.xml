@@ -35,18 +35,12 @@
     <!-- To hand a new version of this app to the installer of Android, which asks the user -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- The lights of the Phone (3). Their library asks for Android 13, and GlyphScreen doesn't touch it before that -->
-    <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
-    <uses-sdk tools:overrideLibrary="com.nothing.thirdparty" />
-
-    <!-- Google Drive keeps the backups, LLM Hub makes the images of the songs, Bandcamp opens the pages of the bands,
-         and the last one draws on the lights of the phones of Nothing -->
+    <!-- Google Drive keeps the backups, LLM Hub makes the images of the songs, and Bandcamp opens the pages of the bands -->
     <queries>
         <package android:name="com.google.android.apps.docs" />
         <package android:name="app.llmhub" />
         <package android:name="com.llmhub.llmhub" />
         <package android:name="com.bandcamp.android" />
-        <package android:name="com.nothing.thirdparty" />
     </queries>
 
     <application
@@ -89,67 +83,6 @@
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
-        </service>
-        <!-- Glyph Toys: the system of the Phone (3) finds them by their action -->
-        <service
-            android:name=".glyph.SurpriseGlyphToy"
-            android:exported="true"
-            tools:ignore="ExportedService">
-            <intent-filter>
-                <action android:name="com.nothing.glyph.TOY" />
-            </intent-filter>
-            <meta-data
-                android:name="com.nothing.glyph.toy.name"
-                android:resource="@string/surprise_me" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.image"
-                android:resource="@drawable/glyph_surprise" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.summary"
-                android:resource="@string/glyph_surprise_desc" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.longpress"
-                android:value="1" />
-        </service>
-        <service
-            android:name=".glyph.CoverGlyphToy"
-            android:exported="true"
-            tools:ignore="ExportedService">
-            <intent-filter>
-                <action android:name="com.nothing.glyph.TOY" />
-            </intent-filter>
-            <meta-data
-                android:name="com.nothing.glyph.toy.name"
-                android:resource="@string/glyph_cover" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.image"
-                android:resource="@drawable/glyph_cover" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.summary"
-                android:resource="@string/glyph_cover_desc" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.longpress"
-                android:value="1" />
-        </service>
-        <service
-            android:name=".glyph.VisGlyphToy"
-            android:exported="true"
-            tools:ignore="ExportedService">
-            <intent-filter>
-                <action android:name="com.nothing.glyph.TOY" />
-            </intent-filter>
-            <meta-data
-                android:name="com.nothing.glyph.toy.name"
-                android:resource="@string/glyph_vis" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.image"
-                android:resource="@drawable/glyph_vis" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.summary"
-                android:resource="@string/glyph_vis_desc" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.longpress"
-                android:value="1" />
         </service>
         <!-- Only the system can send it -->
         <receiver

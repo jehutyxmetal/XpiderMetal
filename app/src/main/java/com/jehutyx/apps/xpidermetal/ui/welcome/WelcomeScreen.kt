@@ -369,6 +369,7 @@ private fun AiPage() {
     PageIcon(Icons.Outlined.AutoAwesome)
     Heading(R.string.welcome_ai_title, R.string.welcome_ai_desc)
     Point(Icons.Outlined.Lyrics, R.string.welcome_ai_1)
+    Point(Icons.Outlined.PhoneAndroid, R.string.welcome_ai_5)
     Point(Icons.Outlined.Mood, R.string.welcome_ai_2)
     Point(Icons.Outlined.Brush, R.string.welcome_ai_3)
     Point(Icons.Outlined.PrivacyTip, R.string.welcome_ai_4)

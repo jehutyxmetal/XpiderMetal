@@ -25,9 +25,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,11 +52,9 @@ class PlayerWidgets @Inject constructor(@ApplicationContext private val context:
     private val saved = context.getSharedPreferences("player_widgets", Context.MODE_PRIVATE)
     private val drawing = Mutex()
 
-    private val _songs = MutableStateFlow(load())
-
     /** What the player has now, or the last thing that it had. */
-    val songs: StateFlow<WidgetSong?> = _songs.asStateFlow()
-    private var song: WidgetSong? by _songs::value
+    @Volatile
+    private var song: WidgetSong? = load()
     private var cover: Pair<String?, Bitmap>? = null
 
     /** Set by the player while it is alive, to draw what only it knows. */
@@ -90,9 +85,6 @@ class PlayerWidgets @Inject constructor(@ApplicationContext private val context:
         if (idsOf(SimplePlayerWidget::class.java).isEmpty() && idsOf(AdvancedPlayerWidget::class.java).isEmpty()) return@withLock
         draw(coverOf(song?.coverUri))
     }
-
-    /** The logo of the app if there is none. */
-    suspend fun currentCover(): Bitmap = drawing.withLock { coverOf(song?.coverUri) }
 
     /** Only the bar: the clock goes on by itself. */
     fun showProgress(positionMs: Long, durationMs: Long) {

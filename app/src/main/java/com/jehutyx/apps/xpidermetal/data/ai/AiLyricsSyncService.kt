@@ -10,6 +10,7 @@ import ai.onnxruntime.OrtEnvironment
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import android.util.Log
 import com.jehutyx.apps.xpidermetal.core.audio.VoicePieces
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncEngine
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncSettings
@@ -21,7 +22,9 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.LrcParser
 import com.jehutyx.apps.xpidermetal.core.util.LyricsCues
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
+import com.jehutyx.apps.xpidermetal.data.translate.TextTranslator
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -64,7 +67,7 @@ data class AiSyncResult(
  * - [AiSyncEngine.OPENAI_WHISPER]: Whisper verbose_json word timestamps + Needleman-Wunsch forced alignment
  * - [AiSyncEngine.OLLAMA]: the Ollama server of the user, which tells the words of short pieces + forced alignment
  * - [AiSyncEngine.WHISPERX_SERVER]: Self-hosted WhisperX HTTP endpoint + forced alignment
- * - [AiSyncEngine.LOCAL_ON_DEVICE]: Offline 16kHz PCM decode + ONNX Runtime Silero VAD / acoustic envelope alignment
+ * - [AiSyncEngine.LOCAL_ON_DEVICE]: Offline 16kHz PCM decode + the words of [TinyAsr], or Silero VAD / acoustic envelope alignment
  */
 @Singleton
 class AiLyricsSyncService @Inject constructor(
@@ -73,6 +76,8 @@ class AiLyricsSyncService @Inject constructor(
     private val settingsRepository: AppSettingsRepository,
     private val pcmDecoder: AudioPcmDecoder,
     private val localModelManager: LocalModelManager,
+    private val tinyAsr: TinyAsr,
+    private val translator: TextTranslator,
     private val ollama: OllamaClient,
     private val geminiUsage: GeminiUsageTracker,
     private val strings: AppStrings
@@ -412,6 +417,8 @@ class AiLyricsSyncService @Inject constructor(
         }
 
         val decoded = pcmDecoder.decodeToMono16k(Uri.parse(track.contentUri))
+        alignWithTinyAsr(decoded, track, knownPlainLyrics, settings)?.let { return it }
+
         val frameSamples = SileroVadInput.FRAME_SAMPLES // 32 ms @ 16 kHz
         val frameStepMs = 32
 
@@ -441,6 +448,41 @@ class AiLyricsSyncService @Inject constructor(
             lines = aligned,
             engineUsed = AiSyncEngine.LOCAL_ON_DEVICE,
             note = strings.get(R.string.ai_note_aligned_offline, engineDetail, aligned.size)
+        )
+    }
+
+    /** Null if the model is not installed, doesn't know the language or gets too few words, as with harsh vocals. */
+    private suspend fun alignWithTinyAsr(
+        decoded: DecodedAudio16k,
+        track: Track,
+        knownPlainLyrics: String,
+        settings: AiSyncSettings
+    ): AiSyncResult? {
+        if (!tinyAsr.isInstalled) return null
+        val languageId = TinyAsrDecoding.languageId(translator.languageOf(knownPlainLyrics) ?: "en") ?: return null
+        val words = try {
+            tinyAsr.recognize(decoded.samples, languageId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("TinyAsr", "It could not listen to the song", e)
+            null
+        } ?: return null
+        val recognized = ForcedLyricsAligner.recognizedFraction(knownPlainLyrics, words)
+        Log.i("TinyAsr", "${words.size} words, ${(recognized * 100).toInt()} % of the lyrics")
+        if (!TinyAsrDecoding.recognizedEnough(recognized)) return null
+
+        val aligned = ForcedLyricsAligner.alignTranscriptToKnownLyrics(
+            knownPlainLyrics = knownPlainLyrics,
+            timedWords = words,
+            trackDurationMs = decoded.durationMs.coerceAtLeast(track.durationMs),
+            produceEnhancedLrc = settings.generateEnhancedWordTimings
+        )
+        if (aligned.isEmpty()) return null
+        return AiSyncResult(
+            lines = aligned,
+            engineUsed = AiSyncEngine.LOCAL_ON_DEVICE,
+            note = strings.get(R.string.ai_note_aligned_offline, strings.get(R.string.ai_detail_tinyasr), aligned.size)
         )
     }
 

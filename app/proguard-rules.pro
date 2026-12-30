@@ -40,6 +40,3 @@
 -dontwarn org.apache.commons.compress.**
 -dontwarn org.tukaani.xz.**
 -dontwarn java.beans.**
-
-# The library of the lights of the phones of Nothing talks to their system
--keep class com.nothing.** { *; }

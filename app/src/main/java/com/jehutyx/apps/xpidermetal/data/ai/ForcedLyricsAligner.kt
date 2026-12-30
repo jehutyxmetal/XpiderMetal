@@ -70,18 +70,8 @@ object ForcedLyricsAligner {
             return distributeUniformly(rawLines, trackDurationMs)
         }
 
-        // Flatten known lyric words with line indices
-        val knownRefs = mutableListOf<LyricWordRef>()
-        val lineWordLists = rawLines.mapIndexed { lineIdx, line ->
-            val tokens = line.split(Regex("""\s+""")).filter { it.isNotBlank() }
-            tokens.forEachIndexed { wIdx, token ->
-                val norm = normalizeWord(token)
-                if (norm.isNotEmpty()) {
-                    knownRefs.add(LyricWordRef(lineIdx, wIdx, token, norm))
-                }
-            }
-            tokens
-        }
+        val lineWordLists = rawLines.map(::wordsOf)
+        val knownRefs = wordRefs(lineWordLists)
 
         val asrNorm = timedWords.map { normalizeWord(it.text) }
         val anchorsByKnownIdx = needlemanWunschAnchor(knownRefs, asrNorm)
@@ -132,6 +122,23 @@ object ForcedLyricsAligner {
             )
         }
     }
+
+    /** How much of the lyrics, from 0 to 1, is among the recognized words and in the same order. */
+    fun recognizedFraction(knownPlainLyrics: String, timedWords: List<TimedWord>): Float {
+        val known = wordRefs(knownPlainLyrics.lines().map(::wordsOf))
+        if (known.isEmpty()) return 0f
+        return needlemanWunschAnchor(known, timedWords.map { normalizeWord(it.text) }).size / known.size.toFloat()
+    }
+
+    private fun wordsOf(line: String): List<String> = line.split(Regex("""\s+""")).filter { it.isNotBlank() }
+
+    /** The words of all the lines, one after the other, with their place. */
+    private fun wordRefs(lines: List<List<String>>): List<LyricWordRef> =
+        lines.flatMapIndexed { lineIndex, words ->
+            words.mapIndexedNotNull { wordIndex, word ->
+                normalizeWord(word).takeIf { it.isNotEmpty() }?.let { LyricWordRef(lineIndex, wordIndex, word, it) }
+            }
+        }
 
     /**
      * Offline vocal-activity forced alignment:

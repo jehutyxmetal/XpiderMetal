@@ -54,7 +54,7 @@ Las canciones, bandas y portadas de las capturas son inventadas.
 * **Autosincronización con IA:**
   * **Nube / Servidor propio:** Gemini Audio API (alineación forzada multimodal), OpenAI Whisper API, **Ollama** (con un modelo que acepte audio, como `gemma4:e2b`) y servidor propio WhisperX. En Ajustes se elige el modo y solo aparece lo que ese necesita.
   * **Uso de tokens de Gemini:** entrada, salida y total de cada petición, y un acumulado en Ajustes. El crédito restante solo se ve en Google AI Studio, que se abre dentro de la app.
-  * **On-Device (Offline):** descarga bajo demanda de modelos cuantizados ONNX (**ONNX Runtime Android**) + alineación forzada por envolvente vocal.
+  * **On-Device (Offline):** descarga bajo demanda de modelos cuantizados ONNX (**ONNX Runtime Android**). **TinyASR** reconoce palabras sueltas en inglés, español, italiano o portugués y coloca con ellas la letra; si reconoce muy pocas, como suele pasar con guturales, alineación forzada por envolvente vocal.
 * **Temas personalizables:** AMOLED + colores dinámicos de carátula, Material You, Oscuro Metálico Fijo y creador de paletas personalizadas (con tokens aislados en `ui/theme/DesignTokens.kt`).
 * **Modos y herramientas**:
   * **Mix Mode**: tus canciones como un set de DJ, con fundido de 3 a 12 s y tempo ajustado cuando dos canciones se parecen.
@@ -79,10 +79,6 @@ Cada push a `main` ejecuta las pruebas unitarias y compila el APK automáticamen
 
 El APK generado se encuentra en `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Glyph Toys (Nothing Phone (3))
-
-La app incluye tres Glyph Toys: **Surprise me!**, **Portada** y **VIS**. Se activan en **Ajustes → Glyph Toys**, que solo aparece en ese teléfono. Gradle descarga el [Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit) la primera vez que se compila.
-
 ## Licencias de terceros
 
-Las descargas de YouTube usan [youtubedl-android](https://github.com/yausername/youtubedl-android), con licencia **GPL-3.0**: tenlo en cuenta si distribuyes la app. El Glyph Matrix SDK de Nothing es de código cerrado y **no permite el uso comercial** sin su permiso. Las demás están en **Ajustes → Acerca de**.
+Las descargas de YouTube usan [youtubedl-android](https://github.com/yausername/youtubedl-android), con licencia **GPL-3.0**: tenlo en cuenta si distribuyes la app. Las demás están en **Ajustes → Acerca de**.
