@@ -11,6 +11,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 import com.jehutyx.apps.xpidermetal.core.model.Track
+import com.jehutyx.apps.xpidermetal.data.broadcast.BroadcastRepository
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -24,6 +25,8 @@ import javax.inject.Singleton
 @Singleton
 class AutoMediaTree @Inject constructor(
     private val libraryRepository: LibraryRepository,
+    private val broadcasts: BroadcastRepository,
+    private val broadcastItems: BroadcastItems,
     private val strings: AppStrings
 ) {
     companion object {
@@ -36,6 +39,8 @@ class AutoMediaTree @Inject constructor(
         const val PLAYLISTS_ID = "xpider_playlists"
         const val FAVORITES_ID = "xpider_favorites"
         const val MORE_ID = "xpider_more"
+        const val RADIO_ID = "xpider_radio"
+        const val PODCASTS_ID = "xpider_podcasts"
 
         const val PREFIX_TRACK = "track:"
         const val PREFIX_ALBUM = "album:"
@@ -97,8 +102,13 @@ class AutoMediaTree @Inject constructor(
         parentId == MORE_ID -> listOf(
             browsableItem(SONGS_ID, strings.get(R.string.tab_songs), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
             browsableItem(GENRES_ID, strings.get(R.string.tab_genres), MediaMetadata.MEDIA_TYPE_FOLDER_GENRES),
-            browsableItem(FOLDERS_ID, strings.get(R.string.tab_folders), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+            browsableItem(FOLDERS_ID, strings.get(R.string.tab_folders), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED),
+            browsableItem(RADIO_ID, strings.get(R.string.broadcast_radio), MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS),
+            browsableItem(PODCASTS_ID, strings.get(R.string.broadcast_podcasts), MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS)
         )
+        // Only those of the user: looking for others is for when the car is parked
+        parentId == RADIO_ID -> (broadcasts.favoriteStations.first() + broadcasts.ownStations.first()).distinctBy { it.id }.map(broadcastItems::of)
+        parentId == PODCASTS_ID -> (broadcasts.latestEpisodes.first() + broadcasts.downloads.first()).distinctBy { it.episode.id }.map(broadcastItems::of)
         parentId == ALBUMS_ID -> libraryRepository.albums.first().map { album ->
             browsableItem(
                 id = "$PREFIX_ALBUM${album.id}",
@@ -193,6 +203,8 @@ class AutoMediaTree @Inject constructor(
         val ids = requested.filter { it.localConfiguration == null }.mapNotNull { trackIdOf(it) }
         val tracks = libraryRepository.getTracksByIds(ids).associateBy { it.id }
         return requested.mapNotNull { item ->
+            // Their address is lost on the way here
+            if (item.isBroadcast) return@mapNotNull item.takeIf { it.localConfiguration != null } ?: broadcastItems.find(item.mediaId)
             val trackId = trackIdOf(item)
             if (item.localConfiguration != null || trackId == null) item else tracks[trackId]?.let(::trackToMediaItem)
         }

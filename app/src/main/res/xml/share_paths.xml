@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="shared" path="shared/" />
+    <!-- For the installer of Android -->
+    <cache-path name="updates" path="updates/" />
 </paths>

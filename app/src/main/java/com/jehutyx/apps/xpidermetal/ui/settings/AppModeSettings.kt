@@ -28,7 +28,6 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.HomeAction
 import com.jehutyx.apps.xpidermetal.core.model.HomeLayout
 import com.jehutyx.apps.xpidermetal.core.model.HomeSection
-import com.jehutyx.apps.xpidermetal.ui.components.BirthdayField
 import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
 import com.jehutyx.apps.xpidermetal.ui.components.ModePicker
 import com.jehutyx.apps.xpidermetal.ui.components.OptionRow
@@ -38,9 +37,7 @@ private const val LATEST_RELEASE = "$REPOSITORY/releases/latest"
 
 @Composable
 internal fun ModeSettings(viewModel: SettingsViewModel) {
-    val birthday by viewModel.birthday.collectAsStateWithLifecycle()
     ModePicker(LocalAppMode.current, viewModel::setAppMode)
-    BirthdayField(birthday, viewModel::setBirthday)
     OutlinedButton(onClick = viewModel::repeatWelcome, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.welcome_again)) }
 }
 
@@ -81,18 +78,13 @@ private fun labelOf(action: HomeAction): String = stringResource(
 @Composable
 private fun labelOf(section: HomeSection): String = stringResource(
     when (section) {
-        HomeSection.TOTALS -> R.string.home_totals
-        HomeSection.LAST_PLAYED -> R.string.home_last_played
+        HomeSection.CONTINUE -> R.string.home_continue
         HomeSection.VIS -> R.string.vis_title
         HomeSection.MODES -> R.string.home_modes
-        HomeSection.RECENT_ALBUMS -> R.string.home_recent_albums
-        HomeSection.RECENTLY_ADDED -> R.string.home_recently_added
-        HomeSection.NEVER_PLAYED -> R.string.stats_never_played
-        HomeSection.SKIPPED -> R.string.skipped_title
-        HomeSection.FAVORITE_SONGS -> R.string.home_favorite_songs
-        HomeSection.FAVORITE_ALBUMS -> R.string.home_favorite_albums
-        HomeSection.FAVORITE_ARTISTS -> R.string.home_favorite_artists
-        HomeSection.TOOLS -> R.string.home_tools
+        HomeSection.RECENT -> R.string.home_recent
+        HomeSection.FAVORITES -> R.string.home_favorites
+        HomeSection.REDISCOVER -> R.string.home_rediscover
+        HomeSection.TOTALS -> R.string.home_totals
     }
 )
 

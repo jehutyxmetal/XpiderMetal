@@ -45,7 +45,6 @@ import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
 import com.jehutyx.apps.xpidermetal.data.scanner.ManualScan
 import com.jehutyx.apps.xpidermetal.player.PlayerController
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -418,13 +417,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setAppMode(mode: AppMode) {
         viewModelScope.launch { settingsRepository.setAppMode(mode) }
-    }
-
-    val birthday: StateFlow<LocalDate?> = settingsRepository.birthday
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun setBirthday(day: LocalDate?) {
-        viewModelScope.launch { settingsRepository.setBirthday(day) }
     }
 
     /** Null until it is read. */

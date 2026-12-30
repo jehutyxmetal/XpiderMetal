@@ -37,7 +37,7 @@ class PipController(private val activity: ComponentActivity) {
         activity.addOnPictureInPictureModeChangedListener { isInPip = it.isInPictureInPictureMode }
         activity.lifecycleScope.launch {
             // Leaving a game pauses it
-            combine(settings.isPipOn, player.state.map { it.isPlaying }, game.isActive) { isOn, isPlaying, isGame ->
+            combine(settings.isPipOn, player.state.map { it.isPlaying && it.currentTrack != null }, game.isActive) { isOn, isPlaying, isGame ->
                 isOn && isPlaying && !isGame
             }.distinctUntilChanged().collect {
                 isWanted = it

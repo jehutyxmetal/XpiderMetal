@@ -126,6 +126,17 @@ class AndroidAutoTest {
     )
 
     @Test
+    fun theRadioAndThePodcastsAreUnderMore() {
+        val more = children(AutoMediaTree.MORE_ID).map { it.mediaId }
+        assertEquals(listOf(AutoMediaTree.RADIO_ID, AutoMediaTree.PODCASTS_ID), more.takeLast(2))
+        // Only what the user has, which may be nothing
+        val station = children(AutoMediaTree.RADIO_ID).firstOrNull() ?: return
+        controller.transportControls.playFromMediaId(station.mediaId, Bundle.EMPTY)
+        waitFor("The station") { controller.metadata?.description?.mediaId == station.mediaId }
+        controller.transportControls.pause()
+    }
+
+    @Test
     fun aSongPlaysWithTheRestOfItsAlbum() {
         val songs = albumSongs()
         val titles = songs.map { it.description.title.toString() }

@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -24,7 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
-/** A row that opens something else, with its current [value] at the end or a [detail] below. */
+/** A row that opens something else, with its current [value] at the end or a [detail] below. [chip] is for what is new in it. */
 @Composable
 fun OptionRow(
     icon: ImageVector,
@@ -33,6 +35,7 @@ fun OptionRow(
     detail: String? = null,
     value: String? = null,
     valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    chip: String? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp)
 ) {
     Row(
@@ -56,6 +59,18 @@ fun OptionRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+        if (chip != null) {
+            Text(
+                text = chip,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimary,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
         }
         if (value != null) {
             Text(value.uppercase(), style = MaterialTheme.typography.labelMedium, color = valueColor)

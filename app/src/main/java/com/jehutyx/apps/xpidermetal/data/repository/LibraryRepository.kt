@@ -166,7 +166,7 @@ class LibraryRepository @Inject constructor(
 
     val playlists: Flow<List<Playlist>> =
         playlistDao.observePlaylists().map { rows ->
-            rows.map { Playlist(it.id, it.name, it.createdAtMs, it.trackCount) }
+            rows.map { Playlist(it.id, it.name, it.createdAtMs, it.trackCount, isOfGames = it.id == PlaylistEntity.GAMES_ID) }
         }
 
     val safFolders: Flow<List<SafFolder>> = safFolderManager.observeSafFolders()
@@ -352,6 +352,9 @@ class LibraryRepository @Inject constructor(
     suspend fun addTrackToPlaylist(playlistId: Long, trackId: Long) {
         playlistDao.addTrackToPlaylist(playlistId, trackId)
     }
+
+    /** [earlier] are the songs that were played in the game before, for the first time that its playlist is made. */
+    suspend fun addPlayedInGame(trackId: Long, earlier: List<Long>) = playlistDao.addPlayedInGame(trackId, earlier)
 
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long) {
         playlistDao.removeTrackFromPlaylist(playlistId, trackId)

@@ -587,6 +587,8 @@ internal fun AboutContent() {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(Modifier.height(16.dp))
+        UpdateSection()
         Spacer(Modifier.height(24.dp))
         ComponentList()
     }

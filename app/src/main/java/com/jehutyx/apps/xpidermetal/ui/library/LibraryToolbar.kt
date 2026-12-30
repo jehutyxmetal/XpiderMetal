@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.library
 
+import com.jehutyx.apps.xpidermetal.ui.navigation.MenuButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,10 +74,12 @@ internal fun LibraryToolbar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(TOOLBAR_HEIGHT)
-                    .padding(start = if (onBack == null) tokens.spaceMd else tokens.spaceXs, end = tokens.spaceXs),
+                    .padding(horizontal = tokens.spaceXs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (onBack != null) {
+                if (onBack == null) {
+                    MenuButton()
+                } else {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
                     }

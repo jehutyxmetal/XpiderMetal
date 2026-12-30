@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -64,8 +66,8 @@ import com.jehutyx.apps.xpidermetal.core.model.ShuffleMethod
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
 /**
- * Plays all of the section, in order or shuffled, maybe in another way with [onChooseShuffle]. The button says which way
- * is the one of now if there is a [shuffleMethod]. [trailing] is at the other end of the row.
+ * Plays all of the section, in order or shuffled, maybe in another way with [onChooseShuffle]. The icon of the button
+ * is the one of the [shuffleMethod], if there is one. [trailing] is at the other end of the row.
  */
 @Composable
 internal fun SectionActions(
@@ -95,21 +97,12 @@ internal fun SectionActions(
 
 @Composable
 private fun PlayButton(icon: ImageVector, label: Int, isEnabled: Boolean, detail: Int? = null, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = isEnabled) {
+    // Only the icon shows it: this is for whoever can't see it
+    val spoken = detail?.let { stringResource(it) }
+    TextButton(onClick = onClick, enabled = isEnabled, modifier = Modifier.semantics { spoken?.let { stateDescription = it } }) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Column {
-            Text(stringResource(label).uppercase(), style = MaterialTheme.typography.labelMedium)
-            if (detail != null) {
-                Text(
-                    text = stringResource(detail),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        Text(stringResource(label).uppercase(), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
     }
 }
 

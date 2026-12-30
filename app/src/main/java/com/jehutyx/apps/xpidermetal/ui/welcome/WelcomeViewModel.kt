@@ -14,14 +14,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
 class WelcomeViewModel @Inject constructor(private val settingsRepository: AppSettingsRepository) : ViewModel() {
     val mode: StateFlow<AppMode> = settingsRepository.appMode.stateIn(viewModelScope, SharingStarted.Eagerly, AppMode.ADVANCED)
-    val birthday: StateFlow<LocalDate?> = settingsRepository.birthday.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     val theme: StateFlow<ThemeConfig> = settingsRepository.themeConfig.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeConfig())
 
     fun setLanguage(language: AppLanguage) {
@@ -44,14 +41,10 @@ class WelcomeViewModel @Inject constructor(private val settingsRepository: AppSe
         viewModelScope.launch { settingsRepository.setAppMode(mode) }
     }
 
-    fun setBirthday(day: LocalDate?) {
-        viewModelScope.launch { settingsRepository.setBirthday(day) }
-    }
-
-    /** @param sawPermissions then the access to the files was already asked for here */
-    fun finish(sawPermissions: Boolean) {
+    fun finish() {
         viewModelScope.launch {
-            if (sawPermissions) settingsRepository.setFileAccessAsked()
+            // It was already asked for in the last page
+            settingsRepository.setFileAccessAsked()
             settingsRepository.setWelcomeSeen(true)
         }
     }

@@ -5,12 +5,15 @@ import com.jehutyx.apps.xpidermetal.widget.WidgetScreens
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
 import com.jehutyx.apps.xpidermetal.data.lyrics.OtherLyrics
 import com.jehutyx.apps.xpidermetal.ui.components.LocalOtherLyrics
+import com.jehutyx.apps.xpidermetal.ui.components.LocalUserProfile
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import com.jehutyx.apps.xpidermetal.data.update.AppUpdater
+import com.jehutyx.apps.xpidermetal.data.update.UpdateNotification
 import com.jehutyx.apps.xpidermetal.player.SleepNotification
 import com.jehutyx.apps.xpidermetal.ui.welcome.WelcomePermissions
 import com.jehutyx.apps.xpidermetal.ui.welcome.WelcomeScreen
@@ -46,6 +49,8 @@ import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
 import com.jehutyx.apps.xpidermetal.data.jellyfin.JellyfinCatalogRepository
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
+import com.jehutyx.apps.xpidermetal.data.profile.UserProfile
+import com.jehutyx.apps.xpidermetal.data.profile.UserProfileRepository
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
 import com.jehutyx.apps.xpidermetal.data.download.SongDownloadManager
 import com.jehutyx.apps.xpidermetal.data.download.SongDownloadService
@@ -77,8 +82,11 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var songDownloads: SongDownloadManager
     @Inject lateinit var backgroundTasks: BackgroundTasks
     @Inject lateinit var sleepNotification: SleepNotification
+    @Inject lateinit var updater: AppUpdater
+    @Inject lateinit var updateNotification: UpdateNotification
     @Inject lateinit var widgetScreens: WidgetScreens
     @Inject lateinit var otherLyrics: OtherLyrics
+    @Inject lateinit var profiles: UserProfileRepository
 
     private val pip by lazy { PipController(this) }
     private var hasAudioPermissionState by mutableStateOf(false)
@@ -158,7 +166,8 @@ class MainActivity : ComponentActivity() {
                 // Null until it is read, so that neither of them shows up for a moment
                 val wasWelcomeSeen by settingsRepository.wasWelcomeSeen.collectAsStateWithLifecycle<Boolean?>(initialValue = null)
                 val others by otherLyrics.counts.collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalAppMode provides appMode, LocalOtherLyrics provides others) {
+                val profile by profiles.profile.collectAsStateWithLifecycle(initialValue = UserProfile())
+                CompositionLocalProvider(LocalAppMode provides appMode, LocalOtherLyrics provides others, LocalUserProfile provides profile) {
                     when (wasWelcomeSeen) {
                         null -> Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {}
                         false -> Welcome()
@@ -239,6 +248,7 @@ class MainActivity : ComponentActivity() {
             SongDownloadService.ACTION_SHOW -> songDownloads.show()
             TaskNotifications.ACTION_SHOW -> backgroundTasks.askForScreen()
             SleepNotification.ACTION_SHOW -> sleepNotification.askForScreen()
+            UpdateNotification.ACTION_SHOW -> updateNotification.askForScreen()
         }
     }
 
@@ -248,6 +258,7 @@ class MainActivity : ComponentActivity() {
         hasAudioPermissionState = hasAudioPermission()
         hasNotificationPermissionState = hasNotificationPermission()
         jellyfinCatalog.syncIfStale()
+        updater.checkIfStale()
         val couldWrite = libraryRepository.hasFullFileAccess.value
         libraryRepository.refreshFullFileAccess()
         // Now the .lrc files next to the songs can be seen too

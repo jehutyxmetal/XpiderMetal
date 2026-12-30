@@ -33,6 +33,8 @@ import com.jehutyx.apps.xpidermetal.data.prefs.OWN_BUILDS_KEY
 import com.jehutyx.apps.xpidermetal.data.prefs.Secret
 import com.jehutyx.apps.xpidermetal.data.prefs.SecretStore
 import com.jehutyx.apps.xpidermetal.data.prefs.settingsDataStore
+import com.jehutyx.apps.xpidermetal.data.profile.UserProfileRepository
+import com.jehutyx.apps.xpidermetal.data.update.AppUpdater
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -66,6 +68,9 @@ class BackupRepository @Inject constructor(
     private val db: XpiderDatabase,
     private val secretStore: SecretStore
 ) {
+    private val broadcasts = BroadcastBackup(db)
+    private val profiles = UserProfileRepository(context)
+
     /** Everything is encrypted with [password]: the history and the settings also tell about the user. */
     @Throws(IOException::class)
     suspend fun write(uri: Uri, parts: BackupParts, password: String) = withContext(Dispatchers.IO) {
@@ -81,6 +86,7 @@ class BackupRepository @Inject constructor(
             lists = if (parts.lists) readLists() else null,
             removedSongs = if (parts.settings) RemovedFolders.songsToSave(removedFolders(), localSongs()) else emptyList(),
             games = if (parts.settings) readGames() else null,
+            photo = if (parts.settings) profiles.photoToSave() else null,
             keys = if (parts.keys) readKeys() else null
         )
         BackupFile.seal(content, password, System.currentTimeMillis())
@@ -128,6 +134,7 @@ class BackupRepository @Inject constructor(
             val key = intPreferencesKey(PUZZLE_AUTO_SOLVES)
             context.settingsDataStore.edit { it[key] = maxOf(it[key] ?: 0, saved) }
         }
+        if (parts.settings) backup.photo?.let { profiles.restorePhoto(it) }
         // The last one: another language opens the screen again
         if (parts.settings) backup.settings?.let { replaceSettings(adaptFolders(it, backup.removedSongs)) }
         return RestoreResult(missing.count { it.id >= 0L }, needsJellyfin = missing.any { it.id < 0L })
@@ -223,7 +230,8 @@ class BackupRepository @Inject constructor(
             skips = skips.mapNotNull { row -> indexOf[row.trackId]?.let { BackupSkip(it, row.skipCount, row.streak, row.lastSkippedAtMs, row.isKept) } },
             youTube = db.youTubeDownloadDao().observeAll().first().map {
                 BackupYouTube(it.videoId, it.isVideo, it.downloadedAtMs, it.title, it.channel, it.quality, it.sizeBytes)
-            }
+            },
+            broadcasts = broadcasts.readHistory()
         )
     }
 
@@ -237,7 +245,9 @@ class BackupRepository @Inject constructor(
             favorites = favorites.map { indexOf.getValue(it.id) },
             albums = db.collectionFavoritesDao().observeAlbums().first().map { BackupAlbum(it.albumId, it.name, it.artist, it.addedAtMs) },
             artists = db.collectionFavoritesDao().observeArtists().first().map { BackupArtist(it.name, it.addedAtMs) },
-            playlists = playlists.map { (list, tracks) -> BackupPlaylist(list.name, list.createdAtMs, tracks.map { indexOf.getValue(it.id) }) }
+            playlists = playlists.map { (list, tracks) -> BackupPlaylist(list.name, list.createdAtMs, tracks.map { indexOf.getValue(it.id) }) },
+            stations = broadcasts.readStations(),
+            podcasts = broadcasts.readPodcasts()
         )
     }
 
@@ -257,12 +267,16 @@ class BackupRepository @Inject constructor(
         lists.artists.filter { artists.add(it.name) }.forEach { favoritesDao.addArtist(FavoriteArtistEntity(it.name, it.addedAtMs)) }
 
         val playlistDao = db.playlistDao()
+        // Before looking for it, so that it isn't taken for one of the user with the same name
+        if (lists.playlists.any { it.createdAtMs == PlaylistEntity.GAMES_CREATED_MS }) playlistDao.insertIfMissing(PlaylistEntity.ofGames())
         val here = playlistDao.observePlaylists().first().map { BackupPlaylist.Here(it.id, it.name, it.createdAtMs) }
         lists.playlists.zip(BackupPlaylist.match(lists.playlists, here)).forEach { (saved, match) ->
             val id = match ?: playlistDao.insertPlaylist(PlaylistEntity(name = saved.name, createdAtMs = saved.createdAtMs))
             val inside = playlistDao.getTracksInPlaylistOnce(id).mapTo(HashSet()) { it.id }
             idsOf(saved.songs).filter(inside::add).forEach { playlistDao.addTrackToPlaylist(id, it) }
         }
+        broadcasts.addStations(lists.stations)
+        broadcasts.addPodcasts(lists.podcasts, isSubscribed = true)
         lists.songs.filterIndexed { index, _ -> ids[index] == null }
     }
 
@@ -397,6 +411,7 @@ class BackupRepository @Inject constructor(
         db.youTubeDownloadDao().add(
             history.youTube.map { YouTubeDownloadEntity(it.id, it.isVideo, it.atMs, it.title, it.channel, it.quality, it.sizeBytes) }
         )
+        broadcasts.addHistory(history.broadcasts)
         history.songs.filterIndexed { index, _ -> ids[index] == null }
     }
 
@@ -405,7 +420,11 @@ class BackupRepository @Inject constructor(
     private companion object {
         val AI_KEYS = listOf(Secret.GEMINI_API_KEY, Secret.OPENAI_API_KEY, Secret.WHISPERX_AUTH_TOKEN, Secret.LOCAL_AI_KEY, Secret.LOCAL_IMAGE_KEY)
         val ONLY_HERE = setOf("file_access_asked", "welcome_seen", "drive_backup_file", "drive_backup_ms", "shuffle_round_start_ms", "youtube_folder", "ytdlp_checked_ms", "puzzle_saved", PUZZLE_AUTO_SOLVES,
-            "new_music_place", "new_music_destination")
+            "new_music_place", "new_music_destination",
+            // The photo goes apart
+            UserProfileRepository.PHOTO_KEY,
+            // It depends on the plan of each phone
+            "broadcast_data_accepted") + AppUpdater.ONLY_HERE
         /** It goes with the games, so that a lower one never takes its place. */
         const val PUZZLE_AUTO_SOLVES = "puzzle_auto_solves"
         const val REMOVED_FOLDERS = "removed_folders"
