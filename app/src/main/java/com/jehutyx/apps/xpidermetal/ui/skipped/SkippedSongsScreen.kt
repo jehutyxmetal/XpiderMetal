@@ -20,18 +20,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +44,12 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.data.repository.SkippedSong
 import com.jehutyx.apps.xpidermetal.ui.components.SongLabel
 import com.jehutyx.apps.xpidermetal.ui.library.SelectableChip
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.Checkbox
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
 /** The songs that the user skips at their beginning, to decide which ones stay and which files are deleted. */

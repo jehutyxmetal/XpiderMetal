@@ -11,13 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +36,10 @@ import com.jehutyx.apps.xpidermetal.data.update.AppRelease
 import com.jehutyx.apps.xpidermetal.data.update.AppUpdater
 import com.jehutyx.apps.xpidermetal.data.update.UpdateNotification
 import com.jehutyx.apps.xpidermetal.data.update.UpdateState
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow

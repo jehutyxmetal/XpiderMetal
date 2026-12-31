@@ -9,11 +9,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -31,6 +28,9 @@ import com.jehutyx.apps.xpidermetal.core.model.HomeSection
 import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
 import com.jehutyx.apps.xpidermetal.ui.components.ModePicker
 import com.jehutyx.apps.xpidermetal.ui.components.OptionRow
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 
 internal const val REPOSITORY = "https://github.com/jehutyxmetal/XpiderMetal"
 private const val LATEST_RELEASE = "$REPOSITORY/releases/latest"

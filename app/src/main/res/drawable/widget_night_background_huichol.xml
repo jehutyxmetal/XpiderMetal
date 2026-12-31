@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Beads of three colors: the dashes of each layer leave a part of the one under it -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <gradient
+                android:angle="270"
+                android:endColor="#FF232E57"
+                android:startColor="#FF070B1A" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <corners android:radius="24dp" />
+            <stroke
+                android:width="3dp"
+                android:color="#FF00F0FF" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <corners android:radius="24dp" />
+            <stroke
+                android:width="3dp"
+                android:color="#FFFF007F"
+                android:dashWidth="12dp"
+                android:dashGap="6dp" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <corners android:radius="24dp" />
+            <stroke
+                android:width="3dp"
+                android:color="#FFFFD700"
+                android:dashWidth="6dp"
+                android:dashGap="12dp" />
+        </shape>
+    </item>
+</layer-list>

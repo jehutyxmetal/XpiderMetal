@@ -17,8 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -43,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.cardBorder
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlin.math.PI
 import kotlin.math.abs
@@ -172,7 +173,7 @@ private fun WorkDialog(
         Surface(
             shape = RoundedCornerShape(tokens.radiusCard),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = cardBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

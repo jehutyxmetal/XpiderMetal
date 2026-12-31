@@ -57,6 +57,7 @@ import com.jehutyx.apps.xpidermetal.core.model.SleepSettings
 import com.jehutyx.apps.xpidermetal.core.model.StreamQuality
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.core.model.TitleFont
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerStyle
 import com.jehutyx.apps.xpidermetal.core.model.moodSource
@@ -99,6 +100,7 @@ class AppSettingsRepository @Inject constructor(
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val TITLE_FONT = stringPreferencesKey("title_font")
         val DARK_MODE = stringPreferencesKey("dark_mode")
         val CUSTOM_PALETTE = stringPreferencesKey("custom_palette_json")
         val LANGUAGE = stringPreferencesKey("app_language")
@@ -248,7 +250,8 @@ class AppSettingsRepository @Inject constructor(
             mode = mode,
             darkMode = darkMode,
             customPalette = customPalette,
-            language = language
+            language = language,
+            titleFont = prefs[Keys.TITLE_FONT]?.let { runCatching { TitleFont.valueOf(it) }.getOrNull() } ?: TitleFont.METAL
         )
     }
 
@@ -427,7 +430,7 @@ class AppSettingsRepository @Inject constructor(
             theme = theme.mode, darkMode = theme.darkMode, palette = theme.customPalette, frame = visualizer.frame, effect = cover.effect,
             motion = cover.motion, hasVisualizer = visualizer.isEnabled, visualizer = visualizer.style, visualizerOpacity = visualizer.opacity,
             visualizerSize = visualizer.size, background = background.effect, backgroundVisibility = background.visibility,
-            progress = progress, lyricsFont = font, lyricsIcons = icons
+            progress = progress, lyricsFont = font, lyricsIcons = icons, titleFont = theme.titleFont
         ).normalized()
     }.distinctUntilChanged()
 
@@ -437,6 +440,7 @@ class AppSettingsRepository @Inject constructor(
         context.settingsDataStore.edit {
             it[Keys.THEME_MODE] = shown.theme.name
             it[Keys.DARK_MODE] = shown.darkMode.name
+            if (shown.theme == ThemeMode.HUICHOL) it[Keys.TITLE_FONT] = shown.titleFont.name
             shown.palette?.let { palette -> it[Keys.CUSTOM_PALETTE] = json.encodeToString(palette) }
             it[Keys.COVER_FRAME] = shown.frame.name
             it[Keys.COVER_EFFECT] = shown.effect?.name.orEmpty()
@@ -825,6 +829,10 @@ class AppSettingsRepository @Inject constructor(
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setTitleFont(font: TitleFont) {
+        context.settingsDataStore.edit { it[Keys.TITLE_FONT] = font.name }
     }
 
     suspend fun setDarkMode(pref: DarkModePreference) {

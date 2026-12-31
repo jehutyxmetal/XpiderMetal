@@ -12,13 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +24,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.data.lyrics.AlbumTrackOutcome
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
 @Composable

@@ -37,22 +37,16 @@ import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,6 +78,12 @@ import com.jehutyx.apps.xpidermetal.data.db.PodcastEntity
 import com.jehutyx.apps.xpidermetal.data.db.RadioStationEntity
 import com.jehutyx.apps.xpidermetal.ui.info.WebPicture
 import com.jehutyx.apps.xpidermetal.ui.library.SelectableChip
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.DropdownMenu
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import java.text.NumberFormat
 
@@ -117,7 +117,7 @@ fun BroadcastScreen(
                 BroadcastFileMenu(hiltViewModel())
             }
         )
-        TabRow(selectedTabIndex = tab.ordinal, containerColor = MaterialTheme.colorScheme.background) {
+        TabRow(selectedTabIndex = tab.ordinal, containerColor = LocalXpiderTokens.current.screen) {
             BroadcastTab.entries.forEach { one ->
                 Tab(
                     selected = tab == one,

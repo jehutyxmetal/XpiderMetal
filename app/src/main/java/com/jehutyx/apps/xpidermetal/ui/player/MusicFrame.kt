@@ -45,6 +45,7 @@ import com.jehutyx.apps.xpidermetal.core.model.FrameStyle
 import com.jehutyx.apps.xpidermetal.core.util.BeatDetector
 import com.jehutyx.apps.xpidermetal.player.AudioSpectrum
 import com.jehutyx.apps.xpidermetal.ui.theme.AlbumArtPaletteExtractor
+import com.jehutyx.apps.xpidermetal.ui.theme.Beads
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -79,6 +80,7 @@ internal val FrameStyle.label: Int
         FrameStyle.CORNERS -> R.string.frame_corners
         FrameStyle.DIAMONDS -> R.string.effect_diamonds
         FrameStyle.NEON -> R.string.frame_neon
+        FrameStyle.BEADS -> R.string.effect_beads
     }
 
 /** The room that it needs around the cover. */
@@ -251,6 +253,21 @@ internal fun DrawScope.drawFrameStyle(style: FrameStyle, levels: FloatArray, bru
                 )
             }
             ring(base)
+        }
+        FrameStyle.BEADS -> {
+            // As many as fit in three rows, and a whole number of times all the colors, so that there is no seam
+            val gap = reach / 3
+            val count = ((outline.length / gap).toInt() / Beads.Row.size).coerceAtLeast(1) * Beads.Row.size
+            val shine = Color.White.copy(alpha = 0.7f)
+            repeat(3) { row ->
+                repeat(count) { index ->
+                    val place = (index + row * 0.5f) / count % 1f
+                    val at = outline.at(place, gap * (row + 0.5f))
+                    val radius = gap * (0.3f + 0.2f * levelAt(levels, place))
+                    drawCircle(Beads.Row[(index + row) % Beads.Row.size], radius, at)
+                    drawCircle(shine, radius * 0.3f, at - Offset(radius, radius) * 0.3f)
+                }
+            }
         }
         FrameStyle.PLAIN, FrameStyle.GRADIENT -> Unit
     }

@@ -34,24 +34,15 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,6 +77,16 @@ import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
 import com.jehutyx.apps.xpidermetal.core.util.LrcParser
 import com.jehutyx.apps.xpidermetal.core.util.LyricsCue
 import com.jehutyx.apps.xpidermetal.core.util.LyricsCues
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.DropdownMenu
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
+import com.jehutyx.apps.xpidermetal.ui.skin.Slider
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
+import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlinx.coroutines.flow.StateFlow
 
 /** The words and when each line is sung. Everything unusual is in the menu or in the line itself. */
@@ -116,6 +117,8 @@ fun LyricsEditorScreen(
     val isMarking = state.mode == LyricsEditorMode.MARKING
 
     Scaffold(
+        containerColor = LocalXpiderTokens.current.screen,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = {

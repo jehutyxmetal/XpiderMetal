@@ -33,18 +33,13 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.LibraryAdd
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +67,13 @@ import com.jehutyx.apps.xpidermetal.core.model.ParsedLyrics
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.data.tags.SongPicture
 import com.jehutyx.apps.xpidermetal.ui.lyrics.PaintingDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
+import com.jehutyx.apps.xpidermetal.ui.skin.cardBorder
+import com.jehutyx.apps.xpidermetal.ui.skin.destructiveColor
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import java.nio.ByteBuffer
 
@@ -153,7 +155,7 @@ private fun PromptDialog(
                 Text(stringResource(R.string.song_image_prompt_desc))
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = cardBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
                     shape = RoundedCornerShape(LocalXpiderTokens.current.radiusCard),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
@@ -238,7 +240,7 @@ private fun ImageResult(step: SongImageStep.Ready, state: SongImagesUiState, vie
         AlertDialog(
             onDismissRequest = { asksToLeave = false },
             text = { Text(stringResource(R.string.song_image_leave)) },
-            confirmButton = { TextButton(onClick = viewModel::closeImage) { Text(stringResource(R.string.song_image_discard)) } },
+            confirmButton = { TextButton(onClick = viewModel::closeImage) { Text(stringResource(R.string.song_image_discard), color = destructiveColor()) } },
             dismissButton = { TextButton(onClick = { asksToLeave = false }) { Text(stringResource(R.string.cancel)) } }
         )
     }
@@ -331,7 +333,7 @@ private fun Status(state: SongImagesUiState) {
     val text = state.working ?: state.message ?: return
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = cardBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
         shape = RoundedCornerShape(LocalXpiderTokens.current.radiusCard),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {

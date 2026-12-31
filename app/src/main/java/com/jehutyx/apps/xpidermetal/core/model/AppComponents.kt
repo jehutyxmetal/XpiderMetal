@@ -68,6 +68,9 @@ val AppComponents: List<AppComponent> = listOf(
     AppComponent("Doto", "Copyright 2024-2024 The Doto Project Authors", "https://github.com/oliverlalan/Doto", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
     AppComponent("Space Grotesk", "Copyright 2020 The Space Grotesk Project Authors", "https://github.com/floriankarsten/space-grotesk", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
     AppComponent("Space Mono", "Copyright 2016 The Space Mono Project Authors", "https://github.com/googlefonts/spacemono", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
+    AppComponent("Metal Mania", "Copyright (c) 2012 by Open Window", "https://fonts.google.com/specimen/Metal+Mania", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
+    AppComponent("Cinzel Decorative", "Copyright 2012 Natanael Gama", "https://fonts.google.com/specimen/Cinzel+Decorative", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
+    AppComponent("Rajdhani", "Copyright (c) 2014 Indian Type Foundry", "https://fonts.google.com/specimen/Rajdhani", ComponentLicense.OFL_1_1, kind = ComponentKind.FONT),
     AppComponent("Silero VAD", "Copyright (c) 2020-present Silero Team", "https://github.com/snakers4/silero-vad", ComponentLicense.MIT, "5.1.2", ComponentKind.AI_MODEL),
     AppComponent("TinyASR", "Telegram Messenger", "https://huggingface.co/TelegramMessenger/TinyASR", ComponentLicense.APACHE_2, kind = ComponentKind.AI_MODEL),
     AppComponent("TinyASR ONNX", "istupakov", "https://huggingface.co/istupakov/tinyasr-onnx", ComponentLicense.GPL_3, kind = ComponentKind.AI_MODEL)

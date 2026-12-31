@@ -37,20 +37,14 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +70,12 @@ import com.jehutyx.apps.xpidermetal.core.model.LibrarySource
 import com.jehutyx.apps.xpidermetal.core.model.LibraryTab
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.ui.components.TrackRow
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.FilterChip
+import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -289,7 +289,7 @@ fun LibraryScreen(
                 ScrollableTabRow(
                     selectedTabIndex = tabs.indexOf(state.selectedTab).coerceAtLeast(0),
                     edgePadding = 4.dp,
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = LocalXpiderTokens.current.screen,
                     divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
                 ) {
                     tabs.forEach { tab ->

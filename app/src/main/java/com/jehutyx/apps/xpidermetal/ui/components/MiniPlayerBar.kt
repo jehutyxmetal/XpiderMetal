@@ -51,6 +51,7 @@ import coil.compose.AsyncImage
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
 import com.jehutyx.apps.xpidermetal.player.PlaybackUiState
+import com.jehutyx.apps.xpidermetal.ui.skin.cardBorder
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlinx.coroutines.flow.StateFlow
 
@@ -76,7 +77,7 @@ fun MiniPlayerBar(
         shape = RoundedCornerShape(tokens.radiusCard),
         color = Color(0xFF1A1A1A),
         contentColor = Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        border = cardBorder(BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))),
         modifier = modifier
             .fillMaxWidth()
             .semantics { onClick(label = openLabel, action = null) }
@@ -169,7 +170,7 @@ fun MiniPlayerCover(playbackState: PlaybackUiState, onExpand: () -> Unit, modifi
         shape = RoundedCornerShape(LocalXpiderTokens.current.radiusCard),
         color = Color(0xFF1A1A1A),
         contentColor = Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        border = cardBorder(BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))),
         shadowElevation = 6.dp,
         modifier = modifier
             .size(64.dp)

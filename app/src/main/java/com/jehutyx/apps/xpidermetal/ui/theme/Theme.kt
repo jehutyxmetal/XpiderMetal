@@ -18,6 +18,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -230,17 +231,21 @@ fun XpiderMetalTheme(
             }
         }
         ThemeMode.METAL_DARK -> MetalFixedDarkScheme
+        ThemeMode.HUICHOL -> HuicholScheme
         ThemeMode.CUSTOM -> buildCustomColorScheme(themeConfig.customPalette)
     }
 
-    val tokens = if (themeConfig.mode == ThemeMode.NOTHING) {
-        XpiderTokens(
+    val isHuichol = themeConfig.mode == ThemeMode.HUICHOL
+    val tokens = when (themeConfig.mode) {
+        ThemeMode.NOTHING -> XpiderTokens(
             badgeMissingColor = colorScheme.onSurfaceVariant,
-            badgeLosslessColor = colorScheme.onSurfaceVariant
+            badgeLosslessColor = colorScheme.onSurfaceVariant,
+            screen = colorScheme.background
         )
-    } else {
-        XpiderTokens(signal = colorScheme.primary)
+        ThemeMode.HUICHOL -> huicholTokens(themeConfig.titleFont)
+        else -> XpiderTokens(signal = colorScheme.primary, screen = colorScheme.background)
     }
+    val typography = if (isHuichol) remember(themeConfig.titleFont) { huicholTypography(themeConfig.titleFont) } else XpiderTypography
 
     // The app picks its own mode, so the system bar icons can't follow the system's
     val view = LocalView.current
@@ -253,7 +258,7 @@ fun XpiderMetalTheme(
         }
     }
 
-    MaterialTheme(colorScheme = colorScheme, typography = XpiderTypography, shapes = XpiderShapes) {
+    MaterialTheme(colorScheme = colorScheme, typography = typography, shapes = XpiderShapes) {
         CompositionLocalProvider(
             LocalXpiderTokens provides tokens,
             LocalRippleConfiguration provides XpiderRipple,

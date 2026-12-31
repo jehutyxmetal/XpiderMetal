@@ -19,7 +19,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.ui.components.grouped
+import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
 /**

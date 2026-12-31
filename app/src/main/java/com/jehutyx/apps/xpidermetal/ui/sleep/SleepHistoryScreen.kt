@@ -19,15 +19,11 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +47,11 @@ import com.jehutyx.apps.xpidermetal.data.repository.SleepRepository
 import com.jehutyx.apps.xpidermetal.player.PlayerController
 import com.jehutyx.apps.xpidermetal.ui.components.SongTitle
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
+import com.jehutyx.apps.xpidermetal.ui.skin.destructiveColor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -143,7 +144,7 @@ fun SleepHistoryScreen(viewModel: SleepHistoryViewModel, onBack: () -> Unit, onO
                 TextButton(onClick = {
                     asksToClear = false
                     viewModel.clear()
-                }) { Text(stringResource(R.string.sleep_history_clear)) }
+                }) { Text(stringResource(R.string.sleep_history_clear), color = destructiveColor()) }
             },
             dismissButton = { TextButton(onClick = { asksToClear = false }) { Text(stringResource(R.string.cancel)) } }
         )

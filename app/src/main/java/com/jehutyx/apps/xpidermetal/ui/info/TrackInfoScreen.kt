@@ -31,15 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -55,7 +51,12 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
 import com.jehutyx.apps.xpidermetal.ui.components.LyricsStatusBadge
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
+import com.jehutyx.apps.xpidermetal.ui.theme.forSong
 import java.util.Locale
 
 @Composable
@@ -98,7 +99,7 @@ private fun TrackDetails(track: Track, onOpenBandInfo: () -> Unit, onEditTags: (
         TrackArtwork(uri = track.albumArtUri, size = 112.dp, cornerRadius = tokens.radiusAlbumArt)
         Spacer(Modifier.width(tokens.spaceMd))
         Column(modifier = Modifier.weight(1f)) {
-            Text(track.title, style = MaterialTheme.typography.headlineSmall)
+            Text(track.title, style = MaterialTheme.typography.headlineSmall.forSong())
             Text(
                 text = track.artist,
                 style = MaterialTheme.typography.bodyLarge,

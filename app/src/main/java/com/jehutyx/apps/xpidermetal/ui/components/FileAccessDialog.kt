@@ -1,12 +1,12 @@
 package com.jehutyx.apps.xpidermetal.ui.components
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 
 /** Says what for, because Android only shows a switch. */
 @Composable

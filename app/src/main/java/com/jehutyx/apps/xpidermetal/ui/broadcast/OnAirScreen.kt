@@ -30,19 +30,15 @@ import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +63,15 @@ import com.jehutyx.apps.xpidermetal.player.OnAir
 import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import com.jehutyx.apps.xpidermetal.ui.home.SongSearchSheet
 import com.jehutyx.apps.xpidermetal.ui.info.WebPicture
+import com.jehutyx.apps.xpidermetal.ui.skin.DropdownMenu
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.Slider
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
+import com.jehutyx.apps.xpidermetal.ui.skin.cardBorder
+import com.jehutyx.apps.xpidermetal.ui.skin.playColor
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
+import com.jehutyx.apps.xpidermetal.ui.theme.forSong
 import com.jehutyx.apps.xpidermetal.ui.youtube.Question
 import kotlinx.coroutines.delay
 
@@ -134,7 +138,7 @@ fun OnAirScreen(
             )
             Status(onAir)
             // What sounds is the most important, and then who plays it
-            Text(onAir.status.song ?: onAir.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(onAir.status.song ?: onAir.title, style = MaterialTheme.typography.headlineSmall.forSong(), textAlign = TextAlign.Center)
             Text(
                 if (onAir.status.song != null) onAir.title else onAir.subtitle,
                 style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center
@@ -274,7 +278,7 @@ private fun Place(onAir: OnAir, viewModel: OnAirViewModel) {
 }
 
 @Composable
-private fun PlayButton(onAir: OnAir, onClick: () -> Unit) = FilledIconButton(onClick = onClick, modifier = Modifier.size(72.dp)) {
+private fun PlayButton(onAir: OnAir, onClick: () -> Unit) = FilledIconButton(onClick = onClick, modifier = Modifier.size(72.dp), colors = IconButtonDefaults.filledIconButtonColors(containerColor = playColor(), contentColor = MaterialTheme.colorScheme.onPrimary)) {
     val isStation = onAir.stationId != null
     if (onAir.isWaiting || onAir.status.isReconnecting) {
         CircularProgressIndicator(Modifier.size(32.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 3.dp)
@@ -331,7 +335,7 @@ fun OnAirBar(onAir: OnAir, onOpen: () -> Unit, onToggle: () -> Unit, onClose: ()
         shape = RoundedCornerShape(tokens.radiusCard),
         color = colors.surface,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+        border = cardBorder(BorderStroke(1.dp, colors.outlineVariant)),
         shadowElevation = 4.dp,
         modifier = modifier.fillMaxWidth()
     ) {

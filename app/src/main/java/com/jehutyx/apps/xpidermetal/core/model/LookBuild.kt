@@ -23,18 +23,21 @@ data class Look(
     val backgroundVisibility: Float = 0.24f,
     val progress: ProgressEffect = ProgressEffect.SEGMENTS,
     val lyricsFont: LyricsFont = LyricsFont.GROTESK,
-    val lyricsIcons: LyricsIcons = LyricsIcons()
+    val lyricsIcons: LyricsIcons = LyricsIcons(),
+    /** Only with the Huichol theme. */
+    val titleFont: TitleFont = TitleFont.METAL
 ) {
     /** Without what is not seen, so that two that look the same are the same one. */
     fun normalized(): Look = copy(
-        // The custom palettes already say whether they are dark, and the metal one always is
-        darkMode = if (theme == ThemeMode.CUSTOM || theme == ThemeMode.METAL_DARK) DarkModePreference.DARK else darkMode,
+        // The custom palettes already say whether they are dark, and the metal and Huichol ones always are
+        darkMode = if (theme == ThemeMode.CUSTOM || theme == ThemeMode.METAL_DARK || theme == ThemeMode.HUICHOL) DarkModePreference.DARK else darkMode,
         palette = if (theme == ThemeMode.CUSTOM) palette ?: CustomThemePalette.Presets.first() else null,
         visualizer = if (hasVisualizer) visualizer else VisualizerStyle.MATRIX,
         visualizerOpacity = if (hasVisualizer) visualizerOpacity.coerceIn(VisualizerSettings.OPACITIES) else 1f,
         visualizerSize = if (hasVisualizer) visualizerSize.coerceIn(VisualizerSettings.SIZES) else 1f,
         backgroundVisibility = if (background.showsPicture) backgroundVisibility.coerceIn(BackgroundSettings.VISIBILITIES) else 0.24f,
-        lyricsIcons = lyricsIcons.normalized()
+        lyricsIcons = lyricsIcons.normalized(),
+        titleFont = if (theme == ThemeMode.HUICHOL) titleFont else TitleFont.METAL
     )
 }
 
@@ -111,6 +114,12 @@ enum class PresetBuild(val look: Look) {
         Look(
             theme = ThemeMode.CUSTOM, palette = palette("Parchment Light"), frame = FrameStyle.PLAIN, hasVisualizer = false,
             background = BackgroundEffect.NONE, progress = ProgressEffect.LINE, lyricsFont = LyricsFont.SERIF
+        )
+    ),
+    WIXARIKA(
+        Look(
+            theme = ThemeMode.HUICHOL, frame = FrameStyle.BEADS, visualizer = VisualizerStyle.TSIKURI, background = BackgroundEffect.NONE,
+            progress = ProgressEffect.BEADS, lyricsFont = LyricsFont.CONDENSED, lyricsIcons = LyricsIcons(LyricsIcon.MIC, LyricsIcon.EQUALIZER, LyricsIcon.FIRE)
         )
     )
 }

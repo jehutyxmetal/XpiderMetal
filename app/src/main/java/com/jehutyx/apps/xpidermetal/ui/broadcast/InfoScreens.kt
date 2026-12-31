@@ -25,15 +25,12 @@ import androidx.compose.material.icons.outlined.Podcasts
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +66,9 @@ import com.jehutyx.apps.xpidermetal.ui.home.SongSearchSheet
 import com.jehutyx.apps.xpidermetal.ui.info.ForeignText
 import com.jehutyx.apps.xpidermetal.ui.info.OpenPageButton
 import com.jehutyx.apps.xpidermetal.ui.info.WebPicture
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.ui.youtube.Question
 import dagger.hilt.android.lifecycle.HiltViewModel

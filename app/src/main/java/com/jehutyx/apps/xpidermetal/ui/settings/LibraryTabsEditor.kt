@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +38,8 @@ import androidx.compose.ui.zIndex
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.LibraryTabs
 import com.jehutyx.apps.xpidermetal.ui.library.tabLabel
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
+import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlin.math.roundToInt
 
 /** Drag by the handle to reorder, and switch off to hide. */
@@ -99,7 +100,7 @@ internal fun <T : Any> OrderEditor(
                         .zIndex(if (isDragged) 1f else 0f)
                         .offset { IntOffset(0, if (isDragged) dragOffset.roundToInt() else 0) }
                         .background(
-                            if (isDragged) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background
+                            if (isDragged) MaterialTheme.colorScheme.surfaceVariant else LocalXpiderTokens.current.screen
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

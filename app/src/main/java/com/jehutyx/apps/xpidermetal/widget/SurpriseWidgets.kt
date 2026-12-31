@@ -53,6 +53,7 @@ class SurpriseWidgets @Inject constructor(
 
     override fun draw(ids: IntArray, content: SurpriseChoice) {
         val views = RemoteViews(context.packageName, R.layout.widget_surprise)
+        WidgetSkin.of(context).paintSurprise(views)
         views.setTextViewText(R.id.surprise_title, strings.get(R.string.surprise_me))
         views.setTextViewText(R.id.surprise_era, strings.get(content.era.label))
         val years = content.era.years?.let { if (content.era == SurpriseEra.DINOSAUR) "≤ ${it.last}" else "${it.first}–${it.last}" }

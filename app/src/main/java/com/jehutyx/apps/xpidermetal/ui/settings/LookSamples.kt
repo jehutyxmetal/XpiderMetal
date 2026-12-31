@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -75,6 +76,7 @@ import com.jehutyx.apps.xpidermetal.core.model.PresetBuild
 import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.core.model.TitleFont
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerStyle
 import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
@@ -96,6 +98,7 @@ import com.jehutyx.apps.xpidermetal.ui.theme.AlbumArtPaletteExtractor
 import com.jehutyx.apps.xpidermetal.ui.theme.DynamicArtColors
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.ui.theme.XpiderMetalTheme
+import com.jehutyx.apps.xpidermetal.ui.theme.forSong
 import kotlin.math.sin
 
 /** For when nothing plays. */
@@ -144,6 +147,13 @@ private fun LazyListScope.colorOptions(look: Look, cover: String, onChange: (Loo
         item {
             Samples(null, DarkModePreference.entries, look.darkMode, { stringResource(it.label) }, { onChange(look.copy(darkMode = it)) }) {
                 ThemeSample(look.copy(darkMode = it), cover)
+            }
+        }
+    }
+    if (look.theme == ThemeMode.HUICHOL) {
+        item {
+            Samples(R.string.title_font, TitleFont.entries, look.titleFont, { stringResource(it.label) }, { onChange(look.copy(titleFont = it)) }) {
+                TitleSample(look.copy(titleFont = it), cover)
             }
         }
     }
@@ -235,7 +245,10 @@ private fun LookTheme(look: Look, cover: String, ownsSystemBars: Boolean = false
     val colors by produceState<DynamicArtColors?>(null, cover, look.theme) {
         value = if (look.theme == ThemeMode.AMOLED_DYNAMIC) AlbumArtPaletteExtractor.extract(context, cover) else null
     }
-    XpiderMetalTheme(ThemeConfig(look.theme, look.darkMode, look.palette ?: CustomThemePalette.Presets.first()), colors, ownsSystemBars, content)
+    XpiderMetalTheme(ThemeConfig(look.theme, look.darkMode, look.palette ?: CustomThemePalette.Presets.first(), titleFont = look.titleFont), colors, ownsSystemBars) {
+        // There is nothing behind a sample
+        CompositionLocalProvider(LocalXpiderTokens provides LocalXpiderTokens.current.copy(screen = MaterialTheme.colorScheme.background), content = content)
+    }
 }
 
 /** A tiny screen of the app: a title, two songs and a button. */
@@ -255,6 +268,16 @@ private fun ThemeSample(look: Look, cover: String) = LookTheme(look, cover) {
             }
         }
         Box(Modifier.align(Alignment.End).width(28.dp).height(10.dp).background(scheme.primary, CircleShape))
+    }
+}
+
+/** A title and a song under it. */
+@Composable
+private fun TitleSample(look: Look, cover: String) = LookTheme(look, cover) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().background(scheme.background).padding(6.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        Text("Xpider", style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp), color = scheme.secondary, maxLines = 1)
+        Text("Metal", style = MaterialTheme.typography.titleLarge.forSong().copy(fontSize = 15.sp), color = scheme.onBackground, maxLines = 1)
     }
 }
 
@@ -336,7 +359,7 @@ internal fun LookPreview(look: Look, cover: String, name: String, onDismiss: () 
                     SampleCover(look, cover, seconds, look.frame.width, corner = 10.dp, isMoving = true, Modifier.weight(1f).fillMaxWidth())
                     Text(
                         name.ifEmpty { stringResource(R.string.build_sample_title) },
-                        style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                        style = MaterialTheme.typography.headlineSmall.forSong(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
                     )
                     Text(
                         stringResource(R.string.build_sample_artist),

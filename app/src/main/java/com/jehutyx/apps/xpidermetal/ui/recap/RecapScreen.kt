@@ -26,7 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,6 +50,7 @@ import com.jehutyx.apps.xpidermetal.ui.components.grouped
 import com.jehutyx.apps.xpidermetal.ui.library.SectionActions
 import com.jehutyx.apps.xpidermetal.ui.mood.icon
 import com.jehutyx.apps.xpidermetal.ui.mood.label
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
 import com.jehutyx.apps.xpidermetal.ui.sleep.sleepDuration
 import com.jehutyx.apps.xpidermetal.ui.stats.Entry
 import com.jehutyx.apps.xpidermetal.ui.stats.Figure

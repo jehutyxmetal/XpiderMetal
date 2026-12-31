@@ -16,10 +16,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.outlined.Diamond
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.Tune
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.cardBorder
+import com.jehutyx.apps.xpidermetal.ui.skin.playColor
+import com.jehutyx.apps.xpidermetal.ui.skin.yarnTitle
+import com.jehutyx.apps.xpidermetal.ui.theme.forSong
 import com.jehutyx.apps.xpidermetal.ui.vis.visDescription
 import com.jehutyx.apps.xpidermetal.ui.vis.visName
 import com.jehutyx.apps.xpidermetal.ui.vis.VisGold
@@ -70,7 +75,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.RowScope
@@ -457,7 +461,7 @@ private fun AppHeader(onEdit: () -> Unit) {
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).yarnTitle()
         )
         IconButton(onClick = onEdit) {
             Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.home_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -550,7 +554,7 @@ private fun RecapNotice(month: YearMonth, onOpen: () -> Unit, onClose: () -> Uni
         shape = RoundedCornerShape(tokens.radiusCard),
         color = colors.surface,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.onSurface),
+        border = cardBorder(BorderStroke(1.dp, colors.onSurface)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = tokens.spaceMd, end = tokens.spaceMd, top = tokens.spaceMd)
@@ -588,9 +592,9 @@ private fun RowScope.ActionCard(
         onClick = onClick,
         enabled = isEnabled,
         shape = RoundedCornerShape(tokens.radiusCard),
-        color = if (isPrimary) colors.primary else colors.surface,
+        color = if (isPrimary) playColor() else colors.surface,
         contentColor = if (isPrimary) colors.onPrimary else colors.onSurface,
-        border = if (isPrimary) null else BorderStroke(1.dp, colors.outlineVariant),
+        border = if (isPrimary) null else cardBorder(BorderStroke(1.dp, colors.outlineVariant), isSmall = true),
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
@@ -632,7 +636,7 @@ private fun RowScope.ModeCard(icon: ImageVector, title: String, detail: String, 
         shape = RoundedCornerShape(tokens.radiusCard),
         color = colors.surface,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+        border = cardBorder(BorderStroke(1.dp, colors.outlineVariant), isSmall = true),
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
@@ -753,7 +757,7 @@ private fun LastHeardRow(entry: BroadcastHistoryEntity, isOn: Boolean, onOpen: (
         )
         Spacer(Modifier.width(tokens.spaceMd))
         Column(modifier = Modifier.weight(1f)) {
-            Text(entry.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.title, style = MaterialTheme.typography.titleLarge.forSong(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 text = listOf(kind, entry.subtitle).filter { it.isNotEmpty() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,

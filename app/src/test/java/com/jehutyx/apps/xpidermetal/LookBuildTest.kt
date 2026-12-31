@@ -4,9 +4,12 @@ import com.jehutyx.apps.xpidermetal.core.model.CustomThemePalette
 import com.jehutyx.apps.xpidermetal.core.model.DarkModePreference
 import com.jehutyx.apps.xpidermetal.core.model.FrameStyle
 import com.jehutyx.apps.xpidermetal.core.model.Look
+import com.jehutyx.apps.xpidermetal.core.model.LookFile
 import com.jehutyx.apps.xpidermetal.core.model.OwnBuild
 import com.jehutyx.apps.xpidermetal.core.model.PresetBuild
+import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.core.model.TitleFont
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerStyle
 import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
 import com.jehutyx.apps.xpidermetal.core.model.LyricsIcon
@@ -60,5 +63,22 @@ class LookBuildTest {
         assertEquals(LyricsIcons(voice = LyricsIcon.NONE), Look(lyricsIcons = none).normalized().lyricsIcons)
         // In the language of the user, as the sample writes it
         listOf("[Guitar solo]", "[Solo de guitarra]").forEach { assertEquals(LyricsCue.GUITAR_SOLO, LyricsCues.of(it)) }
+    }
+
+    @Test
+    fun theLetteringOnlyCountsWithTheHuicholTheme() {
+        val huichol = Look(theme = ThemeMode.HUICHOL, titleFont = TitleFont.CINZEL)
+        assertEquals(huichol, huichol.copy(darkMode = DarkModePreference.LIGHT).normalized())
+        assertEquals(Look(), Look(titleFont = TitleFont.CINZEL).normalized())
+        val build = listOf(OwnBuild("1", "Mine", huichol))
+        assertEquals(build, OwnBuild.decode(OwnBuild.encode(build)))
+        assertEquals(huichol, LookFile.read(LookFile.write("Mine", huichol))?.look)
+    }
+
+    @Test
+    fun aBuildFromBeforeTheHuicholThemeIsTheSame() {
+        val text = """[{"id":"1","name":"Old","look":{"theme":"METAL_DARK","frame":"NEON","progress":"TAPE"}}]"""
+        val look = OwnBuild.decode(text).single().look
+        assertEquals(Look(theme = ThemeMode.METAL_DARK, frame = FrameStyle.NEON, progress = ProgressEffect.TAPE), look)
     }
 }

@@ -1,5 +1,6 @@
 package com.jehutyx.apps.xpidermetal
 
+import com.jehutyx.apps.xpidermetal.ui.skin.SkinBackdrop
 import com.jehutyx.apps.xpidermetal.widget.GameShortcut
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreens
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
@@ -168,10 +169,12 @@ class MainActivity : ComponentActivity() {
                 val others by otherLyrics.counts.collectAsStateWithLifecycle()
                 val profile by profiles.profile.collectAsStateWithLifecycle(initialValue = UserProfile())
                 CompositionLocalProvider(LocalAppMode provides appMode, LocalOtherLyrics provides others, LocalUserProfile provides profile) {
-                    when (wasWelcomeSeen) {
-                        null -> Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {}
-                        false -> Welcome()
-                        true -> Player()
+                    SkinBackdrop {
+                        when (wasWelcomeSeen) {
+                            null -> Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {}
+                            false -> Welcome()
+                            true -> Player()
+                        }
                     }
                     // Over the screen that was open, which is still there on the way back
                     if (pip.isInPip) PipPlayer(playbackState.currentTrack)

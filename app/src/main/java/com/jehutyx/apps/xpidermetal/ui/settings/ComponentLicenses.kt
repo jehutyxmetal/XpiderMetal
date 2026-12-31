@@ -14,8 +14,6 @@ import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -35,6 +33,8 @@ import com.jehutyx.apps.xpidermetal.core.model.AppComponents
 import com.jehutyx.apps.xpidermetal.core.model.ComponentKind
 import com.jehutyx.apps.xpidermetal.core.model.licenseParagraphs
 import com.jehutyx.apps.xpidermetal.ui.components.OptionRow
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

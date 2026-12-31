@@ -1,9 +1,6 @@
 package com.jehutyx.apps.xpidermetal.ui.lyrics
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.jehutyx.apps.xpidermetal.R
@@ -12,6 +9,9 @@ import com.jehutyx.apps.xpidermetal.core.util.atLeast
 import com.jehutyx.apps.xpidermetal.data.lyrics.LyricsRepository
 import com.jehutyx.apps.xpidermetal.data.lyrics.LyricsSaveResult
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

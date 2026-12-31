@@ -10,9 +10,13 @@ import androidx.compose.ui.graphics.Brush
 import com.jehutyx.apps.xpidermetal.core.model.LrcLine
 import com.jehutyx.apps.xpidermetal.ui.lyrics.LrcFiles
 import com.jehutyx.apps.xpidermetal.ui.lyrics.rememberLrcPicker
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.CenterAlignedTopAppBar
+import com.jehutyx.apps.xpidermetal.ui.skin.DropdownMenu
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.theme.forSong
 import com.jehutyx.apps.xpidermetal.ui.vis.VisButton
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -59,19 +63,17 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -125,6 +127,7 @@ import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsCorner
 import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsStyleSheet
 import com.jehutyx.apps.xpidermetal.ui.lyrics.LyricsSavingDialogs
 import com.jehutyx.apps.xpidermetal.ui.lyrics.SyncedLyricsViewer
+import com.jehutyx.apps.xpidermetal.ui.skin.playColor
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.ui.theme.NothingDarkScheme
 import com.jehutyx.apps.xpidermetal.ui.vis.VisCommentDialog
@@ -229,7 +232,7 @@ fun NowPlayingScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = Modifier.fillMaxSize().background(LocalXpiderTokens.current.screen)) {
         background?.let { PlayerBackground(track?.albumArtUri, it) }
     }
 
@@ -511,7 +514,7 @@ fun NowPlayingScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = track.title,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.forSong(),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -576,7 +579,8 @@ fun NowPlayingScreen(
                         onClick = viewModel.playerController::playPause,
                         modifier = Modifier
                             .size(68.dp)
-                            .clip(CircleShape)
+                            .clip(CircleShape),
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = playColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
                     ) {
                         Icon(
                             imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

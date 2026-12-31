@@ -8,6 +8,7 @@ import com.jehutyx.apps.xpidermetal.core.model.CustomThemePalette
 import com.jehutyx.apps.xpidermetal.core.model.DarkModePreference
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.core.model.TitleFont
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,10 @@ class WelcomeViewModel @Inject constructor(private val settingsRepository: AppSe
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setTitleFont(font: TitleFont) {
+        viewModelScope.launch { settingsRepository.setTitleFont(font) }
     }
 
     fun setDarkMode(preference: DarkModePreference) {

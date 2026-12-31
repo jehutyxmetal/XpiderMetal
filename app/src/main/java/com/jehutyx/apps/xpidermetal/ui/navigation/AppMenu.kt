@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import com.jehutyx.apps.xpidermetal.ui.components.LocalAppMode
 import com.jehutyx.apps.xpidermetal.ui.components.LocalUserProfile
 import com.jehutyx.apps.xpidermetal.ui.components.ProfilePicture
 import com.jehutyx.apps.xpidermetal.ui.settings.GroupLabel
+import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle

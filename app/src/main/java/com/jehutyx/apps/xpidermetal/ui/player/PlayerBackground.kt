@@ -36,6 +36,7 @@ import com.jehutyx.apps.xpidermetal.core.model.BackgroundEffect
 import com.jehutyx.apps.xpidermetal.core.model.BackgroundSettings
 import com.jehutyx.apps.xpidermetal.player.DotMatrixArt
 import com.jehutyx.apps.xpidermetal.ui.theme.AlbumArtPaletteExtractor
+import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -60,7 +61,9 @@ internal fun PlayerBackground(albumArtUri: String?, settings: BackgroundSettings
         Box(modifier.fillMaxSize().background(color))
         return
     }
-    Box(modifier.fillMaxSize().clipToBounds().background(base)) {
+    // Without a picture of its own, what is behind all the screens is seen
+    val under = if (settings.effect.showsPicture) base else LocalXpiderTokens.current.screen
+    Box(modifier.fillMaxSize().clipToBounds().background(under)) {
         if (!settings.effect.showsPicture) return@Box
         when (settings.effect) {
             BackgroundEffect.BLUR -> BlurredCover(albumArtUri)

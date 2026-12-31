@@ -65,13 +65,10 @@ import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -113,6 +110,9 @@ import com.jehutyx.apps.xpidermetal.ui.game.LaneColors
 import com.jehutyx.apps.xpidermetal.ui.game.PuzzleBoard
 import com.jehutyx.apps.xpidermetal.ui.settings.LanguagePicker
 import com.jehutyx.apps.xpidermetal.ui.settings.ThemePicker
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.ui.vis.VisScene
 import kotlinx.coroutines.Dispatchers
@@ -151,7 +151,7 @@ fun WelcomeScreen(permissions: WelcomePermissions) {
 
     BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+    Surface(color = LocalXpiderTokens.current.screen, contentColor = MaterialTheme.colorScheme.onBackground, modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.safeDrawingPadding()) {
             Row(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.End) {
                 // Whoever is in a hurry still chooses the mode and gives the permissions
@@ -181,7 +181,7 @@ fun WelcomeScreen(permissions: WelcomePermissions) {
                                 Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium)
                                 LanguagePicker(theme.language, viewModel::setLanguage)
                                 Text(stringResource(R.string.settings_theme_section), style = MaterialTheme.typography.titleMedium)
-                                ThemePicker(theme, viewModel::setThemeMode, viewModel::setDarkMode, viewModel::setPalette)
+                                ThemePicker(theme, viewModel::setThemeMode, viewModel::setDarkMode, viewModel::setPalette, viewModel::setTitleFont)
                                 Point(Icons.Outlined.Style, R.string.welcome_look_builds)
                             }
                             WelcomePage.PROFILE -> {
