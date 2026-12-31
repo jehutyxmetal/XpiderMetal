@@ -37,10 +37,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -70,6 +66,10 @@ import com.jehutyx.apps.xpidermetal.core.model.FrameStyle
 import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerStyle
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.RadioButton
+import com.jehutyx.apps.xpidermetal.ui.skin.Slider
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -366,4 +366,5 @@ internal val ProgressEffect.label: Int
         ProgressEffect.DIAMONDS -> R.string.effect_diamonds
         ProgressEffect.TAPE -> R.string.effect_tape
         ProgressEffect.NOTHING -> R.string.effect_nothing
+        ProgressEffect.BEADS -> R.string.effect_beads
     }

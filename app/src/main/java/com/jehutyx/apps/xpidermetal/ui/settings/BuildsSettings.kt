@@ -35,20 +35,13 @@ import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,6 +73,15 @@ import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
 import com.jehutyx.apps.xpidermetal.ui.lyrics.family
 import com.jehutyx.apps.xpidermetal.ui.lyrics.label
 import com.jehutyx.apps.xpidermetal.ui.player.label
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.DropdownMenu
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.destructiveColor
+import com.jehutyx.apps.xpidermetal.ui.theme.HuicholScheme
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.ui.theme.MetalFixedDarkScheme
 import com.jehutyx.apps.xpidermetal.ui.theme.NothingDarkScheme
@@ -97,6 +99,7 @@ internal val PresetBuild.label: Int
         PresetBuild.DEMO_TAPE -> R.string.build_demo_tape
         PresetBuild.NEON_NIGHT -> R.string.build_neon_night
         PresetBuild.PARCHMENT -> R.string.build_parchment
+        PresetBuild.WIXARIKA -> R.string.build_wixarika
     }
 
 /** Null if it is none of them. */
@@ -201,7 +204,7 @@ internal fun BuildsSettings(viewModel: SettingsViewModel) {
                         deleted = null
                         viewModel.deleteBuild(build)
                     }
-                ) { Text(stringResource(R.string.delete)) }
+                ) { Text(stringResource(R.string.delete), color = destructiveColor()) }
             },
             dismissButton = { TextButton({ deleted = null }) { Text(stringResource(R.string.cancel)) } }
         )
@@ -328,6 +331,7 @@ private fun Swatch(look: Look) {
     val scheme = when (look.theme) {
         ThemeMode.NOTHING -> NothingDarkScheme
         ThemeMode.METAL_DARK -> MetalFixedDarkScheme
+        ThemeMode.HUICHOL -> HuicholScheme
         else -> MaterialTheme.colorScheme
     }
     val palette = look.palette?.takeIf { look.theme == ThemeMode.CUSTOM }

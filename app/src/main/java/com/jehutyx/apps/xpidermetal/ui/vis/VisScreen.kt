@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Button
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asImageBitmap
@@ -43,9 +42,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Tab
@@ -75,6 +72,9 @@ import com.jehutyx.apps.xpidermetal.core.util.VisTrait
 import com.jehutyx.apps.xpidermetal.ui.components.SongLabel
 import com.jehutyx.apps.xpidermetal.ui.components.SongPickerSheet
 import com.jehutyx.apps.xpidermetal.ui.library.SectionActions
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlin.math.roundToInt
 
@@ -135,7 +135,7 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
         // Before it is read everything would look empty
         val state = current ?: return@Column
         val songs = state.songs
-        TabRow(selectedTabIndex = if (showsPlay) 1 else 0, containerColor = MaterialTheme.colorScheme.background) {
+        TabRow(selectedTabIndex = if (showsPlay) 1 else 0, containerColor = LocalXpiderTokens.current.screen) {
             listOf(R.string.tab_songs, R.string.vis_play).forEachIndexed { index, label ->
                 Tab(
                     selected = showsPlay == (index == 1),

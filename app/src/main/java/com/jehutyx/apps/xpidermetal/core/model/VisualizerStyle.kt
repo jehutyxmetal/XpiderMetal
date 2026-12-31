@@ -18,7 +18,10 @@ enum class VisualizerStyle {
     /** A closed shape that swells with the sound. */
     BLOB,
     SPIRAL,
-    RINGS
+    RINGS,
+
+    /** An eye of God: yarn of many colors around a cross. */
+    TSIKURI
 }
 
 /** What goes around the cover. */
@@ -34,7 +37,10 @@ enum class FrameStyle {
     BARBED_WIRE,
     CORNERS,
     DIAMONDS,
-    NEON
+    NEON,
+
+    /** Rows of beads of the Huichol art, always with their own colors. */
+    BEADS
 }
 
 data class VisualizerSettings(

@@ -98,12 +98,17 @@ class PlayerWidgets @Inject constructor(@ApplicationContext private val context:
 
     private fun draw(cover: Bitmap?) {
         val song = song
+        val skin = WidgetSkin.of(context)
         for ((provider, layout) in LAYOUTS) {
             val ids = idsOf(provider)
             if (ids.isEmpty()) continue
             val views = RemoteViews(context.packageName, layout)
             drawSong(views, song, cover)
-            if (layout == R.layout.widget_player_advanced) drawDetails(views, song)
+            skin.paintSong(views)
+            if (layout == R.layout.widget_player_advanced) {
+                drawDetails(views, song)
+                skin.paintDetails(views)
+            }
             manager?.updateAppWidget(ids, views)
         }
     }

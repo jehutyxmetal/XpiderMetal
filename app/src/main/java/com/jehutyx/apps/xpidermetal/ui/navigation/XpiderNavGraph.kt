@@ -24,6 +24,9 @@ import androidx.compose.material.icons.automirrored.outlined.CallMerge
 import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
+import com.jehutyx.apps.xpidermetal.ui.skin.WithoutSkin
+import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreensViewModel
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -69,7 +72,6 @@ import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -481,11 +483,13 @@ fun XpiderNavGraph(
         Scaffold(
             // Each screen draws up to the edges and leaves room for the system bars itself
             contentWindowInsets = WindowInsets(0),
+            containerColor = LocalXpiderTokens.current.screen,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             bottomBar = {
                 if (showChrome) {
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
+                        NavigationBar(containerColor = LocalXpiderTokens.current.screen, contentColor = MaterialTheme.colorScheme.onBackground) {
                             TopLevelItem(Icons.Outlined.Home, R.string.nav_home, currentRoute == Routes.HOME) {
                                 openTopLevel(Routes.HOME)
                             }
@@ -855,26 +859,32 @@ fun XpiderNavGraph(
                         MergeScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() })
                     }
                     composable(Routes.GAME, arguments = listOf(navArgument(GameViewModel.TRACK) { nullable = true })) {
-                        GameScreen(
-                            viewModel = hiltViewModel(),
-                            onExit = { navController.popBackStack(Routes.GAME, inclusive = true) },
-                            onDownload = { songDownloads.download(listOf(it)) },
-                            onOpenRecords = { openRecords(false) }
-                        )
+                        WithoutSkin {
+                            GameScreen(
+                                viewModel = hiltViewModel(),
+                                onExit = { navController.popBackStack(Routes.GAME, inclusive = true) },
+                                onDownload = { songDownloads.download(listOf(it)) },
+                                onOpenRecords = { openRecords(false) }
+                            )
+                        }
                     }
                     composable(Routes.PUZZLE) {
-                        PuzzleScreen(
-                            viewModel = hiltViewModel(),
-                            onExit = { navController.popBackStack(Routes.PUZZLE, inclusive = true) },
-                            onOpenRecords = { openRecords(true) }
-                        )
+                        WithoutSkin {
+                            PuzzleScreen(
+                                viewModel = hiltViewModel(),
+                                onExit = { navController.popBackStack(Routes.PUZZLE, inclusive = true) },
+                                onOpenRecords = { openRecords(true) }
+                            )
+                        }
                     }
                     composable(Routes.GAME_RECORDS, arguments = listOf(navArgument("puzzle") { type = NavType.BoolType })) { entry ->
-                        GameRecordsScreen(
-                            viewModel = hiltViewModel(),
-                            startsWithPuzzle = entry.arguments?.getBoolean("puzzle") == true,
-                            onBack = { navController.popBackStack() }
-                        )
+                        WithoutSkin {
+                            GameRecordsScreen(
+                                viewModel = hiltViewModel(),
+                                startsWithPuzzle = entry.arguments?.getBoolean("puzzle") == true,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
                     composable(Routes.SLEEP) {
                         val vm: SleepViewModel = hiltViewModel()

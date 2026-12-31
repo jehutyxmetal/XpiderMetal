@@ -20,12 +20,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,6 +39,8 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.ListeningStats
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
 import com.jehutyx.apps.xpidermetal.ui.library.SectionActions
+import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
+import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

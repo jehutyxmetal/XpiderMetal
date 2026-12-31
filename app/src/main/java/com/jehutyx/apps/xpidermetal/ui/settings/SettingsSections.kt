@@ -1,5 +1,7 @@
 package com.jehutyx.apps.xpidermetal.ui.settings
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import android.os.Build
@@ -30,19 +32,11 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +63,15 @@ import com.jehutyx.apps.xpidermetal.core.model.CustomThemePalette
 import com.jehutyx.apps.xpidermetal.core.model.DarkModePreference
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.core.model.TitleFont
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.FilterChip
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
+import com.jehutyx.apps.xpidermetal.ui.skin.RadioButton
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 
 private val AccentSwatches: List<Long> = listOf(
     0xFFDC2626, // Crimson
@@ -87,7 +90,7 @@ private val AccentSwatches: List<Long> = listOf(
 @Composable
 internal fun AppearanceSettings(viewModel: SettingsViewModel) {
     val theme by viewModel.themeConfig.collectAsStateWithLifecycle()
-    ThemePicker(theme, viewModel::setThemeMode, viewModel::setDarkMode, viewModel::setCustomPalette)
+    ThemePicker(theme, viewModel::setThemeMode, viewModel::setDarkMode, viewModel::setCustomPalette, viewModel::setTitleFont)
 }
 
 @get:StringRes
@@ -97,7 +100,16 @@ internal val ThemeMode.label: Int
         ThemeMode.AMOLED_DYNAMIC -> R.string.theme_amoled_dynamic
         ThemeMode.MATERIAL_YOU -> R.string.theme_material_you
         ThemeMode.METAL_DARK -> R.string.theme_metal_dark
+        ThemeMode.HUICHOL -> R.string.theme_huichol
         ThemeMode.CUSTOM -> R.string.theme_custom
+    }
+
+@get:StringRes
+internal val TitleFont.label: Int
+    get() = when (this) {
+        TitleFont.METAL -> R.string.title_font_metal
+        TitleFont.METAL_SONGS -> R.string.title_font_metal_songs
+        TitleFont.CINZEL -> R.string.title_font_cinzel
     }
 
 @get:StringRes
@@ -109,11 +121,13 @@ internal val DarkModePreference.label: Int
     }
 
 /** Those that can be light too. */
-internal val ThemeMode.hasDarkMode: Boolean get() = this != ThemeMode.METAL_DARK && this != ThemeMode.CUSTOM
+internal val ThemeMode.hasDarkMode: Boolean get() = this != ThemeMode.METAL_DARK && this != ThemeMode.HUICHOL && this != ThemeMode.CUSTOM
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ThemePicker(
-    theme: ThemeConfig, onMode: (ThemeMode) -> Unit, onDarkMode: (DarkModePreference) -> Unit, onPalette: (CustomThemePalette) -> Unit
+    theme: ThemeConfig, onMode: (ThemeMode) -> Unit, onDarkMode: (DarkModePreference) -> Unit, onPalette: (CustomThemePalette) -> Unit,
+    onTitleFont: (TitleFont) -> Unit
 ) {
     Column {
         ThemeMode.entries.forEach { mode ->
@@ -141,6 +155,20 @@ internal fun ThemePicker(
                         selected = theme.darkMode == pref,
                         onClick = { onDarkMode(pref) },
                         label = { Text(stringResource(pref.label)) }
+                    )
+                }
+            }
+        }
+
+        if (theme.mode == ThemeMode.HUICHOL) {
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.title_font), style = MaterialTheme.typography.labelSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TitleFont.entries.forEach { font ->
+                    FilterChip(
+                        selected = theme.titleFont == font,
+                        onClick = { onTitleFont(font) },
+                        label = { Text(stringResource(font.label)) }
                     )
                 }
             }

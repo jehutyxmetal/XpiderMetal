@@ -21,11 +21,9 @@ import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.TabletAndroid
 import androidx.compose.material.icons.outlined.Voicemail
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.ui.components.grouped
 import com.jehutyx.apps.xpidermetal.core.model.SurpriseEra
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 
 @Composable
 internal fun SurpriseDialog(

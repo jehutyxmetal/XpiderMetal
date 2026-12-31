@@ -21,13 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +46,8 @@ import coil.compose.SubcomposeAsyncImage
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
+import com.jehutyx.apps.xpidermetal.ui.skin.Checkbox
+import com.jehutyx.apps.xpidermetal.ui.skin.DropdownMenu
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -85,7 +85,7 @@ fun TrackRow(
             )
             .then(if (isSelected == null) Modifier else Modifier.semantics { selected = isSelected })
             .background(
-                if (isActive) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background
+                if (isActive) MaterialTheme.colorScheme.surfaceVariant else tokens.screen
             )
             .drawBehind {
                 if (isActive) drawRect(tokens.signal, size = Size(3.dp.toPx(), size.height))

@@ -118,6 +118,7 @@ class LyricsWidgets @Inject constructor(
 
     private fun draw(shown: Shown?, isPlaying: Boolean, index: Int) {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics)
+        WidgetSkin.of(context).paintLyrics(views)
         val track = shown?.track
         val lyrics = shown?.lyrics
         val isSynced = lyrics?.isSynced == true

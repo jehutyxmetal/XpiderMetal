@@ -36,6 +36,7 @@ class VisWidgets @Inject constructor(
 
     override fun draw(ids: IntArray, content: VisSummary) {
         val views = RemoteViews(context.packageName, R.layout.widget_vis)
+        WidgetSkin.of(context).paintVis(views)
         val profile = content.profile
         val isEmpty = content.songs == 0
         views.setTextViewText(R.id.vis_name, strings.get(profile?.mood?.visName ?: R.string.vis_title))

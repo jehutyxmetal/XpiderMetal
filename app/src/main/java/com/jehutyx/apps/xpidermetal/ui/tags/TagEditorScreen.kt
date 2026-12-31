@@ -1,6 +1,15 @@
 package com.jehutyx.apps.xpidermetal.ui.tags
 
 import androidx.compose.foundation.shape.CircleShape
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.DropdownMenu
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
+import com.jehutyx.apps.xpidermetal.ui.skin.destructiveColor
 import com.jehutyx.apps.xpidermetal.ui.tags.TagEditorViewModel.Companion.MAX_PICTURES
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.semantics
@@ -11,15 +20,12 @@ import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.ui.focus.onFocusChanged
 import com.jehutyx.apps.xpidermetal.core.util.TagCase
 import java.nio.ByteBuffer
 import coil.request.CachePolicy
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.StarOutline
@@ -62,16 +68,11 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -380,7 +381,7 @@ private fun PictureList(pictures: List<SongPicture>, canEdit: Boolean, viewModel
                 TextButton(onClick = {
                     removed = null
                     viewModel.removePicture(picture)
-                }) { Text(stringResource(R.string.birthday_remove)) }
+                }) { Text(stringResource(R.string.birthday_remove), color = destructiveColor()) }
             },
             dismissButton = { TextButton(onClick = { removed = null }) { Text(stringResource(R.string.cancel)) } }
         )

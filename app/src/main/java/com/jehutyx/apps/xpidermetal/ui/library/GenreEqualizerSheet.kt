@@ -18,9 +18,6 @@ import androidx.compose.material.icons.outlined.Recommend
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -40,6 +37,9 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.audio.EqRecommendation
 import com.jehutyx.apps.xpidermetal.core.model.EqPreset
 import com.jehutyx.apps.xpidermetal.ui.equalizer.label
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
 import kotlinx.coroutines.launch
 
 /** Which equalizer the songs of a genre have. It is the automatic one that puts it on. */

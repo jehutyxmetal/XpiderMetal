@@ -26,10 +26,13 @@ import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerStyle
 import com.jehutyx.apps.xpidermetal.player.AudioSpectrum
+import com.jehutyx.apps.xpidermetal.ui.skin.rhombus
+import com.jehutyx.apps.xpidermetal.ui.theme.Beads
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -47,6 +50,7 @@ internal val VisualizerStyle.label: Int
         VisualizerStyle.BLOB -> R.string.visualizer_blob
         VisualizerStyle.SPIRAL -> R.string.visualizer_spiral
         VisualizerStyle.RINGS -> R.string.frame_rings
+        VisualizerStyle.TSIKURI -> R.string.visualizer_tsikuri
     }
 
 /** Moves with what is heard. While paused it falls to rest and stops drawing. */
@@ -257,6 +261,24 @@ internal fun DrawScope.drawSpectrum(style: VisualizerStyle, scale: Float, levels
                     style = Stroke((1.5f + 7f * level).dp.toPx())
                 )
             }
+        }
+        VisualizerStyle.TSIKURI -> {
+            val turns = 8
+            val largest = size.minDimension * min(0.42f * scale, 0.44f)
+            // The two sticks that hold the yarn
+            drawLine(color.copy(alpha = 0.5f * color.alpha), center - Offset(largest, 0f), center + Offset(largest, 0f), 2.dp.toPx(), StrokeCap.Round)
+            drawLine(color.copy(alpha = 0.5f * color.alpha), center - Offset(0f, largest), center + Offset(0f, largest), 2.dp.toPx(), StrokeCap.Round)
+            repeat(turns) { turn ->
+                // The bass in the middle
+                val from = turn * levels.size / turns
+                val level = (from until max(from + 1, (turn + 1) * levels.size / turns)).maxOf { levels[it] }
+                drawPath(
+                    rhombus(center, largest * (turn + 1f) / turns * (0.86f + 0.14f * level)),
+                    Beads.Row[turn % Beads.Row.size].copy(alpha = (0.35f + 0.65f * level) * color.alpha),
+                    style = Stroke((1.5f + 6f * level).dp.toPx() * min(1f, scale))
+                )
+            }
+            drawPath(rhombus(center, largest / turns * 0.6f), color)
         }
     }
 }

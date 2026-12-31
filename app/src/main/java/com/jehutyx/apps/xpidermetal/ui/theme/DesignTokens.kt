@@ -1,8 +1,11 @@
 package com.jehutyx.apps.xpidermetal.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -26,7 +29,17 @@ data class XpiderTokens(
     /** The one signal per screen: what is playing now. */
     val signal: Color = Color(0xFFD71921),
     /** Room for the floating player at the end of a list. */
-    val floatingPlayerSpace: Dp = 112.dp
+    val floatingPlayerSpace: Dp = 112.dp,
+    /** Of the screens, their bars and their rows. Transparent when the theme has a picture behind all of them. */
+    val screen: Color = Color.Black,
+    /** Whether the controls are those of the Huichol theme. */
+    val isHuichol: Boolean = false,
+    /** For the names of the songs that are written as titles. Null for the same one as the titles. */
+    val songFont: FontFamily? = null
 )
 
 val LocalXpiderTokens = staticCompositionLocalOf { XpiderTokens() }
+
+/** A style of the titles, for the name of a song. */
+@Composable
+fun TextStyle.forSong(): TextStyle = LocalXpiderTokens.current.songFont?.let { copy(fontFamily = it) } ?: this

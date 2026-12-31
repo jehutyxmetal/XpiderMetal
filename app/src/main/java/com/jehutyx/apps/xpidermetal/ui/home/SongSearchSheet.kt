@@ -21,8 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -46,6 +44,8 @@ import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.core.util.SongSearch
 import com.jehutyx.apps.xpidermetal.ui.components.JellyfinIcon
 import com.jehutyx.apps.xpidermetal.ui.components.TrackArtwork
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

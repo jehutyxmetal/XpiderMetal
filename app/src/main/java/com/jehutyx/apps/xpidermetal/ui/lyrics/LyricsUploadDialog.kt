@@ -9,13 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +26,10 @@ import com.jehutyx.apps.xpidermetal.data.upload.LyricsUploadOutcome
 import com.jehutyx.apps.xpidermetal.data.upload.LyricsUploadRow
 import com.jehutyx.apps.xpidermetal.data.upload.LyricsUploadState
 import com.jehutyx.apps.xpidermetal.data.upload.LyricsUploadStep
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.Checkbox
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 
 /** Uploads lyrics to Jellyfin, asking what to do with the songs that already have others there. */

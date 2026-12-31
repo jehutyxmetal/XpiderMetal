@@ -57,6 +57,11 @@
     <string name="theme_material_you">Material You (System)</string>
     <string name="theme_metal_dark">Fixed Metal Dark</string>
     <string name="theme_custom">Custom Theme</string>
+    <string name="theme_huichol">Huichol (Wixárika)</string>
+    <string name="title_font">Lettering of the titles</string>
+    <string name="title_font_metal">Metal Mania</string>
+    <string name="title_font_metal_songs">Metal Mania, songs too</string>
+    <string name="title_font_cinzel">Cinzel Decorative</string>
     <string name="settings_saf_add">Authorize music folder</string>
     <string name="settings_saf_desc">Without access to all the files, the app can only save lyrics and tags in the folders that you choose here.</string>
     <string name="settings_language">Language</string>
@@ -1830,6 +1835,9 @@
     <string name="build_demo_tape">Demo Tape</string>
     <string name="build_neon_night">Neon Night</string>
     <string name="build_parchment">Parchment</string>
+    <string name="build_wixarika">Wixárika</string>
+    <string name="effect_beads">Beads</string>
+    <string name="visualizer_tsikuri">Eye of God</string>
     <string name="welcome_look_title">Welcome to XpiderMetal</string>
     <string name="welcome_look_desc">Make it yours: choose the language and the theme. You see the change right away.</string>
     <string name="welcome_look_builds">In Settings you have Builds: ready-made looks, and you can create your own</string>

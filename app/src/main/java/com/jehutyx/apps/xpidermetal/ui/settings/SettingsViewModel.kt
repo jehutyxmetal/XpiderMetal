@@ -29,6 +29,7 @@ import com.jehutyx.apps.xpidermetal.core.model.SafFolder
 import com.jehutyx.apps.xpidermetal.core.model.ScraperSiteConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
 import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
+import com.jehutyx.apps.xpidermetal.core.model.TitleFont
 import com.jehutyx.apps.xpidermetal.core.model.VisualizerSettings
 import com.jehutyx.apps.xpidermetal.core.util.AppStrings
 import com.jehutyx.apps.xpidermetal.core.util.SongSkip
@@ -226,6 +227,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun setTitleFont(font: TitleFont) {
+        viewModelScope.launch { settingsRepository.setTitleFont(font) }
     }
 
     fun setDarkMode(pref: DarkModePreference) {

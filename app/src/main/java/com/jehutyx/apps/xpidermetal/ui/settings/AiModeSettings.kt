@@ -1,5 +1,9 @@
 package com.jehutyx.apps.xpidermetal.ui.settings
 
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedButton
+import com.jehutyx.apps.xpidermetal.ui.skin.OutlinedTextField
+import com.jehutyx.apps.xpidermetal.ui.skin.Switch
+import com.jehutyx.apps.xpidermetal.ui.skin.cardBorder
 import com.jehutyx.apps.xpidermetal.ui.web.GeminiPage
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -25,10 +29,7 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -347,7 +348,7 @@ internal fun AiNotice(text: String, isAi: Boolean) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, if (isAi) colors.onSurface else colors.outlineVariant)
+        border = cardBorder(BorderStroke(1.dp, if (isAi) colors.onSurface else colors.outlineVariant), isSmall = true)
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Icon(if (isAi) Icons.Outlined.WarningAmber else Icons.Outlined.Info, contentDescription = null)

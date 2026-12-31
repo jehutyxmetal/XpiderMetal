@@ -23,5 +23,8 @@ enum class ProgressEffect {
     TAPE,
 
     /** A dot matrix with a red playhead, in the style of Nothing OS. */
-    NOTHING
+    NOTHING,
+
+    /** A string of beads of the Huichol art, with their own colors. */
+    BEADS
 }

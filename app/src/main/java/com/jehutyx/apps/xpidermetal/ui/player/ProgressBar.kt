@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.util.DurationFormatter
+import com.jehutyx.apps.xpidermetal.ui.theme.Beads
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -152,6 +153,7 @@ internal fun ProgressTrack(
             ProgressEffect.DIAMONDS -> diamonds(fraction, played, pending)
             ProgressEffect.TAPE -> tape(fraction, phase.value, played, pending)
             ProgressEffect.NOTHING -> matrix(fraction, heights, played, signal)
+            ProgressEffect.BEADS -> beads(fraction, pending)
         }
     }
 }
@@ -350,6 +352,21 @@ internal fun DrawScope.drawDiamond(brush: Brush, center: Offset, halfWidth: Floa
     brush
 )
 
+/** The big ones come with the changes of color. */
+private fun DrawScope.beads(fraction: Float, pending: Color) {
+    val y = size.height / 2
+    val step = size.width / BEADS
+    drawLine(pending, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+    repeat(BEADS) { index ->
+        val isOn = index < fraction * BEADS
+        val largest = minOf(step * 0.48f, 6.dp.toPx())
+        val radius = largest * if (index % 4 == 0) 1f else 0.7f
+        val at = Offset((index + 0.5f) * step, y)
+        drawCircle(if (isOn) Beads.Row[index / 4 % Beads.Row.size] else pending, if (isOn) radius else radius * 0.6f, at)
+        if (isOn) drawCircle(Color.White.copy(alpha = 0.7f), radius * 0.28f, at - Offset(radius, radius) * 0.3f)
+    }
+}
+
 private fun DrawScope.tape(fraction: Float, phase: Float, played: Color, pending: Color) {
     val y = size.height / 2
     val full = size.height / 2
@@ -376,6 +393,7 @@ private val MOVING = setOf(
 )
 private const val ZIGZAGS = 36
 private const val DIAMONDS = 26
+private const val BEADS = 36
 private const val MATRIX_COLUMNS = 52
 private const val MATRIX_ROWS = 5
 private const val TICKS = 51

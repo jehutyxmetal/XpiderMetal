@@ -5,11 +5,14 @@ import com.jehutyx.apps.xpidermetal.widget.SurpriseWidgets
 import com.jehutyx.apps.xpidermetal.widget.VisWidgets
 import com.jehutyx.apps.xpidermetal.widget.SleepWidgets
 import com.jehutyx.apps.xpidermetal.widget.PlayerWidgets
+import com.jehutyx.apps.xpidermetal.widget.WidgetSkin
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.jehutyx.apps.xpidermetal.core.model.ThemeMode
 import com.jehutyx.apps.xpidermetal.data.audio.SongAnalysisRepository
 import com.jehutyx.apps.xpidermetal.data.jellyfin.JellyfinHttp
+import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
 import com.jehutyx.apps.xpidermetal.data.scanner.LibraryWatcher
 import com.jehutyx.apps.xpidermetal.data.tags.AudioFileWriter
 import com.jehutyx.apps.xpidermetal.data.tasks.BackgroundTasks
@@ -19,6 +22,8 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -35,6 +40,7 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
     @Inject lateinit var visWidgets: Lazy<VisWidgets>
     @Inject lateinit var surpriseWidgets: Lazy<SurpriseWidgets>
     @Inject lateinit var lyricsWidgets: Lazy<LyricsWidgets>
+    @Inject lateinit var settings: Lazy<AppSettingsRepository>
     @Inject lateinit var jellyfinHttp: Lazy<JellyfinHttp>
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -56,6 +62,20 @@ class XpiderMetalApp : Application(), ImageLoaderFactory {
         appScope.launch { surpriseWidgets.get().watch() }
         // A player that is already on draws them by itself
         appScope.launch { if (playerWidgets.get().onAsked == null) lyricsWidgets.get().redraw() }
+        appScope.launch {
+            settings.get().themeConfig.map { it.mode == ThemeMode.HUICHOL }.distinctUntilChanged().collect { isHuichol ->
+                if (WidgetSkin.change(this@XpiderMetalApp, isHuichol)) redrawWidgets()
+            }
+        }
         appScope.launch { songAnalysis.get().analyzeLibraryWhenWanted() }
+    }
+
+    private suspend fun redrawWidgets() {
+        playerWidgets.get().redraw()
+        sleepWidgets.get().redraw()
+        visWidgets.get().redraw()
+        surpriseWidgets.get().redraw()
+        // Only the player knows which line is being sung
+        if (!playerWidgets.get().askPlayer()) lyricsWidgets.get().redraw()
     }
 }

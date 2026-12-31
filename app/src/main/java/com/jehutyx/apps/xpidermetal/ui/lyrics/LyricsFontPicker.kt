@@ -29,8 +29,6 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -51,6 +49,8 @@ import com.jehutyx.apps.xpidermetal.core.model.LyricsFont
 import com.jehutyx.apps.xpidermetal.core.model.LyricsIcon
 import com.jehutyx.apps.xpidermetal.core.model.LyricsIcons
 import com.jehutyx.apps.xpidermetal.ui.player.NamedStylePicker
+import com.jehutyx.apps.xpidermetal.ui.skin.ModalBottomSheet
+import com.jehutyx.apps.xpidermetal.ui.skin.RadioButton
 import com.jehutyx.apps.xpidermetal.ui.theme.Doto
 import com.jehutyx.apps.xpidermetal.ui.theme.SpaceGrotesk
 import com.jehutyx.apps.xpidermetal.ui.theme.SpaceMono

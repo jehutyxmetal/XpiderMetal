@@ -7,7 +7,19 @@ enum class ThemeMode {
     AMOLED_DYNAMIC,
     MATERIAL_YOU,
     METAL_DARK,
+
+    /** The art of the Wixárika people, with its own controls and background. Always dark. */
+    HUICHOL,
     CUSTOM
+}
+
+/** Where the ornate typefaces of the Huichol theme are used. The rest is always in a plain one. */
+enum class TitleFont {
+    METAL,
+
+    /** Also in the names of the songs. */
+    METAL_SONGS,
+    CINZEL
 }
 
 enum class DarkModePreference {
@@ -89,5 +101,7 @@ data class ThemeConfig(
     val mode: ThemeMode = ThemeMode.NOTHING,
     val darkMode: DarkModePreference = DarkModePreference.DARK,
     val customPalette: CustomThemePalette = CustomThemePalette.Presets.first(),
-    val language: AppLanguage = AppLanguage.SYSTEM
+    val language: AppLanguage = AppLanguage.SYSTEM,
+    /** Only seen with the Huichol theme. */
+    val titleFont: TitleFont = TitleFont.METAL
 )

@@ -26,6 +26,7 @@ import com.jehutyx.apps.xpidermetal.core.model.Album
 import com.jehutyx.apps.xpidermetal.core.model.JellyfinMatch
 import com.jehutyx.apps.xpidermetal.core.model.Track
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
+import com.jehutyx.apps.xpidermetal.ui.theme.forSong
 
 /** With its name, for the player. Nothing is drawn for a song that is not in Jellyfin. */
 @Composable
@@ -72,7 +73,7 @@ fun SongTitle(
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = track.title,
-            style = style,
+            style = style.forSong(),
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -70,6 +70,7 @@ class SleepWidgets @Inject constructor(
         val ids = manager?.getAppWidgetIds(ComponentName(context, SleepWidget::class.java)) ?: return
         if (ids.isEmpty()) return
         val views = RemoteViews(context.packageName, R.layout.widget_sleep)
+        WidgetSkin.of(context).paintSleep(views)
         drawOptions(views, settings)
         drawNight(views, state)
         // Turning the page is what plays the animation of coming in and out
@@ -84,6 +85,7 @@ class SleepWidgets @Inject constructor(
         if (ids.isEmpty()) return
         val byTime = state.isActive && state.remainingMs > 0L
         val views = RemoteViews(context.packageName, R.layout.widget_sleep_small)
+        WidgetSkin.of(context).paintSmallSleep(views)
         views.setViewVisibility(R.id.sleep_small_clock, if (byTime) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.sleep_small_amount, if (byTime) View.GONE else View.VISIBLE)
         views.setChronometer(R.id.sleep_small_clock, SystemClock.elapsedRealtime() + state.remainingMs, null, byTime)

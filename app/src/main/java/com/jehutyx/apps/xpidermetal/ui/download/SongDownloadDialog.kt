@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +24,9 @@ import com.jehutyx.apps.xpidermetal.data.download.SongDownloadOutcome
 import com.jehutyx.apps.xpidermetal.data.download.SongDownloadRow
 import com.jehutyx.apps.xpidermetal.data.download.SongDownloadState
 import com.jehutyx.apps.xpidermetal.data.download.SongDownloadStep
+import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
+import com.jehutyx.apps.xpidermetal.ui.skin.Button
+import com.jehutyx.apps.xpidermetal.ui.skin.TextButton
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
