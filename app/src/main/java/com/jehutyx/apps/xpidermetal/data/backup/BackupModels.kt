@@ -40,8 +40,6 @@ data class BackupContent(
     val lists: BackupLists? = null,
     /** Those of the folders that are out of the library, to find them if they were moved. They go with the settings. */
     val removedSongs: List<BackupSong> = emptyList(),
-    /** The best of the games. They go with the settings. */
-    val games: BackupGames? = null,
     /** The one of the user, which goes with the settings. */
     val photo: String? = null,
     /** The keys of the AIs by the name of their Secret. */
@@ -174,30 +172,6 @@ data class BackupYouTube(
     val channel: String,
     val quality: Int,
     val sizeBytes: Long
-)
-
-/** The songs are told by their place in [songs], as in the history. */
-@Serializable
-data class BackupGames(
-    val songs: List<BackupSong> = emptyList(),
-    val scores: List<BackupScore> = emptyList(),
-    val puzzles: List<BackupPuzzle> = emptyList(),
-    /** How many puzzles the app solved. */
-    val autoSolves: Int = 0
-)
-
-@Serializable
-data class BackupScore(val song: Int, val level: String, val score: Long, val accuracy: Float, val combo: Int, val atMs: Long)
-
-@Serializable
-data class BackupPuzzle(
-    val albumId: Long,
-    val album: String,
-    val artist: String,
-    val size: Int,
-    val timeMs: Long,
-    val moves: Int,
-    val atMs: Long
 )
 
 @Serializable

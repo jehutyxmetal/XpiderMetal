@@ -1,7 +1,19 @@
 package com.jehutyx.apps.xpidermetal.ui.sleep
 
 import com.jehutyx.apps.xpidermetal.ui.components.SongTitle
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.jehutyx.apps.xpidermetal.player.SleepNotification
+import com.jehutyx.apps.xpidermetal.ui.skin.yarnTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,7 +66,8 @@ import javax.inject.Inject
 @HiltViewModel
 class SleepViewModel @Inject constructor(
     val sleepTimerManager: SleepTimerManager,
-    val playerController: PlayerController
+    val playerController: PlayerController,
+    val notification: SleepNotification
 ) : ViewModel()
 
 /**
@@ -70,18 +83,15 @@ fun SleepScreen(viewModel: SleepViewModel, onExit: () -> Unit) {
 
     LaunchedEffect(state.isActive) { if (!state.isActive) exit() }
     LightSystemBarIcons()
+    AskForNotifications(viewModel.notification::showAgain)
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
-        val sceneLabel = stringResource(R.string.sleep_scene)
+        val isHuichol = LocalXpiderTokens.current.isHuichol
+        val sceneLabel = stringResource(if (isHuichol) R.string.sleep_scene_huichol else R.string.sleep_scene)
         val progress by rememberUpdatedState(state.progress)
-        SleepScene(
-            progress = { progress },
-            wide = wide,
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = sceneLabel }
-        )
+        val scene = Modifier.fillMaxSize().semantics { contentDescription = sceneLabel }
+        if (isHuichol) HuicholScene({ progress }, wide, scene) else SleepScene({ progress }, wide, scene)
 
         val spacing = LocalXpiderTokens.current
         if (wide) {
@@ -125,9 +135,10 @@ private fun Countdown(state: SleepTimerState) {
         Text(
             text = if (bySongs) state.remainingTracks.toString() else DurationFormatter.formatMs(state.remainingMs),
             style = MaterialTheme.typography.displaySmall.copy(fontSize = heroSize, lineHeight = heroSize),
-            color = NightColors.text,
+            color = nightInk().text,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            modifier = Modifier.yarnTitle()
         )
         Text(
             text = when {
@@ -136,7 +147,7 @@ private fun Countdown(state: SleepTimerState) {
                 else -> stringResource(R.string.sleep_time_left)
             }.uppercase(),
             style = MaterialTheme.typography.labelMedium,
-            color = NightColors.textSecondary,
+            color = nightInk().textSecondary,
             textAlign = TextAlign.Center
         )
     }
@@ -150,11 +161,11 @@ private fun CurrentSong(track: Track) {
             .fillMaxWidth()
             .padding(top = LocalXpiderTokens.current.spaceLg)
     ) {
-        SongTitle(track, MaterialTheme.typography.titleLarge, color = NightColors.text, iconTint = NightColors.textSecondary)
+        SongTitle(track, MaterialTheme.typography.titleLarge, color = nightInk().text, iconTint = nightInk().textSecondary)
         Text(
             text = track.artist,
             style = MaterialTheme.typography.bodyMedium,
-            color = NightColors.textSecondary,
+            color = nightInk().textSecondary,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -167,8 +178,8 @@ private fun Actions(onReset: () -> Unit, onClose: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(LocalXpiderTokens.current.spaceSm)) {
         OutlinedButton(
             onClick = onClose,
-            border = BorderStroke(1.dp, NightColors.textSecondary),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = NightColors.text),
+            border = BorderStroke(1.dp, nightInk().textSecondary),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = nightInk().text),
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 56.dp)
@@ -176,13 +187,28 @@ private fun Actions(onReset: () -> Unit, onClose: () -> Unit) {
         Button(
             onClick = onReset,
             colors = ButtonDefaults.buttonColors(
-                containerColor = NightColors.moon,
-                contentColor = NightColors.skyTop
+                containerColor = nightInk().moon,
+                contentColor = nightInk().back
             ),
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 56.dp)
         ) { Text(stringResource(R.string.sleep_reset).uppercase(), textAlign = TextAlign.Center) }
+    }
+}
+
+/** The one of the timer is how to stop it without opening the app. Android only asks for as long as the user has not refused. */
+@Composable
+private fun AskForNotifications(onAllowed: () -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) onAllowed() }
+    var wasAsked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val isAllowed = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (isAllowed || wasAsked) return@LaunchedEffect
+        wasAsked = true
+        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 

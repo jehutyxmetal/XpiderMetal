@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.jehutyx.apps.xpidermetal.data.prefs.AppSettingsRepository
-import com.jehutyx.apps.xpidermetal.player.GamePlayer
 import com.jehutyx.apps.xpidermetal.player.PlayerController
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -31,14 +30,13 @@ class PipController(private val activity: ComponentActivity) {
     private var isWanted = false
     private var openedOtherMs = -OTHER_SCREEN_MS
 
-    fun start(settings: AppSettingsRepository, player: PlayerController, game: GamePlayer) {
+    fun start(settings: AppSettingsRepository, player: PlayerController) {
         if (!isSupported) return
         isInPip = activity.isInPictureInPictureMode
         activity.addOnPictureInPictureModeChangedListener { isInPip = it.isInPictureInPictureMode }
         activity.lifecycleScope.launch {
-            // Leaving a game pauses it
-            combine(settings.isPipOn, player.state.map { it.isPlaying && it.currentTrack != null }, game.isActive) { isOn, isPlaying, isGame ->
-                isOn && isPlaying && !isGame
+            combine(settings.isPipOn, player.state.map { it.isPlaying && it.currentTrack != null }) { isOn, isPlaying ->
+                isOn && isPlaying
             }.distinctUntilChanged().collect {
                 isWanted = it
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { activity.setPictureInPictureParams(params()) }

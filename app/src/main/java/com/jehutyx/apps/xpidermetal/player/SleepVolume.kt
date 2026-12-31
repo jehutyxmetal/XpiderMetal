@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 
 /**
  * The volume of the phone while the sleep timer runs. The one from before is written down, so that it also comes back if
- * Android ends the app in the middle of the night.
+ * Android ends the app in the middle of the night. If somebody changed it in the meantime, that one stays.
  */
 @Singleton
 class SleepVolume @Inject constructor(
@@ -36,8 +36,12 @@ class SleepVolume @Inject constructor(
     fun change(percent: Int) {
         restoreJob?.cancel()
         // With another timer already running, that volume is not the one of the user
-        if (!store.contains(ORIGINAL)) store.edit(commit = true) { putInt(ORIGINAL, audioManager.getStreamVolume(STREAM)) }
+        val before = audioManager.getStreamVolume(STREAM)
+        val isOurs = store.contains(ORIGINAL) && store.getInt(LOWERED, -1) == before
+        if (!isOurs) store.edit(commit = true) { putInt(ORIGINAL, before) }
         set(volumeFor(percent, audioManager.getStreamMaxVolume(STREAM)))
+        // Read again, because a phone may not let it be changed
+        store.edit(commit = true) { putInt(LOWERED, audioManager.getStreamVolume(STREAM)) }
     }
 
     /** What was left from a timer that could not end. */
@@ -46,10 +50,12 @@ class SleepVolume @Inject constructor(
     }
 
     private fun restore() {
-        val original = store.getInt(ORIGINAL, -1)
-        if (original < 0) return
-        store.edit { remove(ORIGINAL) }
-        set(original)
+        val original = volumeToRestore(store.getInt(ORIGINAL, -1), store.getInt(LOWERED, -1), audioManager.getStreamVolume(STREAM))
+        store.edit {
+            remove(ORIGINAL)
+            remove(LOWERED)
+        }
+        original?.let(::set)
     }
 
     private fun set(volume: Int) {
@@ -63,9 +69,14 @@ class SleepVolume @Inject constructor(
     internal companion object {
         private const val STREAM = AudioManager.STREAM_MUSIC
         private const val ORIGINAL = "original"
+        private const val LOWERED = "lowered"
 
         /** So that the last of the music doesn't sound at full volume. */
         private const val SILENCE_MS = 500L
+
+        /** Null if there is nothing to put back, or if [current] was chosen after [lowered], by the user or for other headphones. */
+        fun volumeToRestore(original: Int, lowered: Int, current: Int): Int? =
+            original.takeIf { it >= 0 && lowered == current && it != current }
 
         /** Never silent: then there would be nothing to fall asleep to. */
         fun volumeFor(percent: Int, max: Int): Int = (max * percent / 100f).roundToInt().coerceIn(1, max)

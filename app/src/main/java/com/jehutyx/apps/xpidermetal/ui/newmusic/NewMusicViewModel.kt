@@ -1,6 +1,5 @@
 package com.jehutyx.apps.xpidermetal.ui.newmusic
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.LruCache
@@ -22,6 +21,7 @@ import com.jehutyx.apps.xpidermetal.core.util.NewFile
 import com.jehutyx.apps.xpidermetal.core.util.NewFileKind
 import com.jehutyx.apps.xpidermetal.core.util.NewFolder
 import com.jehutyx.apps.xpidermetal.core.util.NewMusic
+import com.jehutyx.apps.xpidermetal.core.util.NewMusicNaming
 import com.jehutyx.apps.xpidermetal.core.util.SongMatch
 import com.jehutyx.apps.xpidermetal.core.util.TakenChoice
 import com.jehutyx.apps.xpidermetal.core.util.UploadPaths
@@ -46,7 +46,6 @@ import com.jehutyx.apps.xpidermetal.data.tags.SongField
 import com.jehutyx.apps.xpidermetal.data.tags.SongInfoSource
 import com.jehutyx.apps.xpidermetal.data.tags.SongTagRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,9 +117,6 @@ data class NewMusicUiState(
 
     val chosenSongs: List<NewFile> get() = content.songs.filter { it.id in selected }
 
-    /** The chosen ones, or all of them. */
-    val toMove: List<NewFile> get() = if (selected.isEmpty()) content.songs else chosenSongs
-
     private val songKeys by lazy { content.songs.mapTo(HashSet()) { it.parentId to it.baseName.lowercase() } }
 
     fun isWithSong(file: NewFile) = file.kind == NewFileKind.LYRICS && (file.parentId to file.baseName.lowercase()) in songKeys
@@ -141,14 +137,6 @@ data class NewMusicUiState(
         return FolderPattern.common(read.map { (song, info) -> info.asTrack(song) }, read.map { it.second.text(SongField.ALBUM_ARTIST) })
     }
 
-    /** The one that stands for a folder: an image that it has, or the first song with a cover. */
-    fun coverFileOf(folder: NewFolder): NewFile? {
-        val inside = content.files.filter { NewMusic.isIn(it.folder, folder.path) }
-        return inside.find { it.kind == NewFileKind.IMAGE && it.folder == folder.path && FRONT_NAMES.any { name -> name in it.baseName.lowercase() } }
-            ?: inside.find { infos[it.id]?.hasCover == true }
-            ?: inside.find { it.kind == NewFileKind.IMAGE }
-    }
-
     fun hasLyrics(song: NewFile) = content.files.any { it.isLyricsOf(song) }
 
     fun inside(folder: NewFolder): List<NewFile> = content.files.filter { NewMusic.isIn(it.folder, folder.path) && !isWithSong(it) }
@@ -160,7 +148,7 @@ data class NewMusicUiState(
 
 @HiltViewModel
 class NewMusicViewModel @Inject constructor(
-    @ApplicationContext context: Context,
+    val player: NewMusicPlayer,
     private val organizer: NewMusicOrganizer,
     private val tags: NewMusicTags,
     private val missingInfo: MissingInfoRepository,
@@ -171,8 +159,6 @@ class NewMusicViewModel @Inject constructor(
     libraryRepository: LibraryRepository,
     private val strings: AppStrings
 ) : ViewModel() {
-    val player = NewMusicPlayer(context)
-
     private val _state = MutableStateFlow(NewMusicUiState())
     val state: StateFlow<NewMusicUiState> = _state.asStateFlow()
     val move: StateFlow<NewMusicMove?> = organizer.move
@@ -181,14 +167,24 @@ class NewMusicViewModel @Inject constructor(
     /** Changes when the user authorizes another one. */
     val authorized: StateFlow<Int> = libraryRepository.safFolders.map { it.size }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val hasFullAccess: StateFlow<Boolean> = libraryRepository.hasFullFileAccess
-    val pattern: StateFlow<String?> = settingsRepository.fileNamePattern.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Whether the folders are shown as a grid. Null until it is read. */
-    val isGrid: StateFlow<Boolean?> = settingsRepository.newMusicGrid.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** What the user chose the last time to rename and to read the names. Null until it is read. */
+    val naming: StateFlow<NewMusicNaming?> = settingsRepository.newMusicNaming.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun setGrid(isGrid: Boolean) {
-        viewModelScope.launch { settingsRepository.setNewMusicGrid(isGrid) }
+    /** It is kept when it is chosen, also if nothing is renamed after all. */
+    fun saveNaming(change: (NewMusicNaming) -> NewMusicNaming) {
+        viewModelScope.launch { settingsRepository.updateNewMusicNaming(change) }
     }
+
+    /** Where the list of each folder was, by its path: the first one that was seen, and how much of it was hidden. */
+    private val places = HashMap<String, Pair<Int, Int>>()
+
+    fun placeIn(folder: String): Pair<Int, Int> = places[folder] ?: (0 to 0)
+
+    fun keepPlace(folder: String, index: Int, offset: Int) {
+        places[folder] = index to offset
+    }
+
 
     private var opened: NewMusicOrganizer.Opened? = null
     private var loadJob: Job? = null
@@ -202,7 +198,9 @@ class NewMusicViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settingsRepository.newMusicPlace.collect { place ->
-                player.stop()
+                // What was left playing goes on when its folder is opened again
+                if (player.place != place) player.stop()
+                places.clear()
                 covers.evictAll()
                 _state.value = NewMusicUiState(place = place, isLoading = place != null)
                 if (place != null) reload()
@@ -216,8 +214,6 @@ class NewMusicViewModel @Inject constructor(
             }
         }
     }
-
-    override fun onCleared() = player.stop()
 
     /** For files that something else changed. */
     fun readAgain() {
@@ -305,7 +301,11 @@ class NewMusicViewModel @Inject constructor(
     }
 
     /** What was chosen in a folder is not chosen anymore in another one, where it could not be seen. */
-    fun openFolder(path: String) = _state.update { it.copy(folder = path, selected = emptySet()) }
+    fun openFolder(path: String) {
+        // One that is entered begins at its top. One that is gone back to stays where it was
+        if (!NewMusic.isIn(_state.value.folder, path)) places.remove(path)
+        _state.update { it.copy(folder = path, selected = emptySet()) }
+    }
 
     fun goUp() = openFolder(_state.value.folder.substringBeforeLast('/', ""))
 
@@ -336,8 +336,14 @@ class NewMusicViewModel @Inject constructor(
     fun play(file: NewFile) {
         if (player.state.value?.id == file.id) return player.toggle()
         val current = opened ?: return
+        val place = _state.value.place ?: return
+        val infos = _state.value.infos
         val songs = _state.value.files.filter { it.kind == NewFileKind.SONG }
-        player.play(songs.map { it.id to organizer.uriOf(current, it) }, songs.indexOfFirst { it.id == file.id }.coerceAtLeast(0))
+        val items = songs.map { song ->
+            fun tag(field: SongField) = infos[song.id]?.text(field)?.ifBlank { null }
+            NewMusicItem(song.id, organizer.uriOf(current, song), tag(SongField.TITLE) ?: song.name, tag(SongField.ARTIST))
+        }
+        player.play(place, items, songs.indexOfFirst { it.id == file.id }.coerceAtLeast(0))
     }
 
     // Archives
@@ -415,7 +421,7 @@ class NewMusicViewModel @Inject constructor(
     }
 
     fun renameAll(pattern: String, names: List<NameChange>) {
-        viewModelScope.launch { settingsRepository.setFileNamePattern(pattern) }
+        saveNaming { it.copy(filePattern = pattern) }
         change(names.filter { it.problem == null }, R.plurals.new_music_renamed) { rename(it.file, it.name) }
     }
 
@@ -568,7 +574,7 @@ class NewMusicViewModel @Inject constructor(
         reviewJob = viewModelScope.launch {
             val how = layout ?: settingsRepository.newMusicLayout.first()
             _state.update { it.copy(review = MoveReview(destination, how, choices = it.review?.choices.orEmpty())) }
-            val songs = state.toMove
+            val songs = state.chosenSongs
             // Those that have not been read yet would look as if they had no tags
             if (how == MoveLayout.ARTIST_ALBUM) _state.first { now -> songs.all { it.id in now.infos } }
             val review = try {

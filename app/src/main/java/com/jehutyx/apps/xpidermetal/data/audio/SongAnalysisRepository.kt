@@ -109,6 +109,10 @@ class SongAnalysisRepository @Inject constructor(
         }.awaitAll().filterNotNull().toMap()
     }
 
+    /** Without measuring anything. */
+    suspend fun knownFeaturesOf(track: Track): SongFeatures? =
+        dao.get(track.id)?.takeIf { isKnown(track, it.durationMs) }?.toFeatures() ?: recent[track.id]
+
     private suspend fun quickFeaturesOf(track: Track): SongFeatures? {
         dao.get(track.id)?.takeIf { isKnown(track, it.durationMs) }?.let { return it.toFeatures() }
         recent[track.id]?.let { return it }

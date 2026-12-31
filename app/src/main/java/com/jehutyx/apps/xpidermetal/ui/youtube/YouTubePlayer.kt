@@ -2,10 +2,11 @@ package com.jehutyx.apps.xpidermetal.ui.youtube
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.view.View
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
+import com.jehutyx.apps.xpidermetal.ui.web.openInItsApp
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -39,6 +40,7 @@ import com.jehutyx.apps.xpidermetal.ui.settings.findActivity
 internal fun YouTubePlayer(videoId: String, onError: () -> Unit, modifier: Modifier = Modifier) {
     val activity = LocalContext.current.findActivity()
     val currentOnError by rememberUpdatedState(onError)
+    val currentOpenPage by rememberUpdatedState(LocalWebPages.current)
     var webView by remember { mutableStateOf<WebView?>(null) }
     var fullScreen by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
@@ -70,7 +72,7 @@ internal fun YouTubePlayer(videoId: String, onError: () -> Unit, modifier: Modif
                         if (!request.isForMainFrame) return false
                         when (request.url.scheme) {
                             ERROR_SCHEME -> currentOnError()
-                            "https" -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                            "https" -> request.url.toString().let { if (!openInItsApp(context, it)) currentOpenPage(it) }
                         }
                         return true
                     }

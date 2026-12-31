@@ -99,9 +99,9 @@ internal fun SleepReminder(manager: SleepTimerManager, isAllowed: Boolean, onOpe
                 onOpen()
             },
             shape = CircleShape,
-            color = NightColors.skyTop,
-            contentColor = NightColors.text,
-            border = BorderStroke(1.dp, NightColors.moon),
+            color = nightInk().back,
+            contentColor = nightInk().text,
+            border = BorderStroke(1.dp, nightInk().moon),
             shadowElevation = 6.dp,
             modifier = Modifier.heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite }
         ) {
@@ -113,7 +113,7 @@ internal fun SleepReminder(manager: SleepTimerManager, isAllowed: Boolean, onOpe
                     Text(
                         text = sleepTimerLabel(timer).orEmpty(),
                         style = MaterialTheme.typography.labelMedium,
-                        color = NightColors.moon
+                        color = nightInk().moon
                     )
                 }
             }
@@ -131,14 +131,14 @@ private fun SleepingMoon() {
         Icon(
             Icons.Outlined.Bedtime,
             contentDescription = null,
-            tint = NightColors.moon,
+            tint = nightInk().moon,
             modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = swing }
         )
         repeat(2) { index ->
             Text(
                 text = "z",
                 style = MaterialTheme.typography.labelSmall,
-                color = NightColors.text,
+                color = nightInk().text,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = (-4).dp, y = 8.dp)

@@ -58,7 +58,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +81,6 @@ import com.jehutyx.apps.xpidermetal.data.band.BandVideo
 import com.jehutyx.apps.xpidermetal.data.band.MetalArchivesBand
 import com.jehutyx.apps.xpidermetal.data.band.WikipediaArticle
 import com.jehutyx.apps.xpidermetal.data.lyrics.HttpHeaders
-import com.jehutyx.apps.xpidermetal.ui.components.rememberBandcampOpener
 import com.jehutyx.apps.xpidermetal.ui.library.CoverCard
 import com.jehutyx.apps.xpidermetal.ui.skin.AlertDialog
 import com.jehutyx.apps.xpidermetal.ui.skin.Card
@@ -309,7 +308,7 @@ private fun BandcampContent(
             }
         }
     }
-    OpenBandcampButton(band.ref.pageUrl, band.ref.name)
+    OpenBandcampButton(band.ref.pageUrl)
 }
 
 @Composable
@@ -443,7 +442,7 @@ private fun PhotoRow(photos: List<BandPhoto>) {
         }
     }
     opened?.let { photo ->
-        val uriHandler = LocalUriHandler.current
+        val openPage = LocalWebPages.current
         AlertDialog(
             onDismissRequest = { opened = null },
             text = {
@@ -460,7 +459,7 @@ private fun PhotoRow(photos: List<BandPhoto>) {
             },
             confirmButton = { TextButton(onClick = { opened = null }) { Text(stringResource(R.string.close)) } },
             dismissButton = {
-                TextButton(onClick = { runCatching { uriHandler.openUri(photo.pageUrl) } }) {
+                TextButton(onClick = { openPage(photo.pageUrl) }) {
                     Text(stringResource(R.string.band_open_photo))
                 }
             }
@@ -665,16 +664,12 @@ internal fun WebPicture(urls: List<String>, placeholder: ImageVector, shape: Sha
 
 @Composable
 internal fun OpenPageButton(url: String, label: Int = R.string.band_open_page) {
-    val uriHandler = LocalUriHandler.current
-    // Throws when no app can open web pages
-    OpenButton(label) { runCatching { uriHandler.openUri(url) } }
+    val openPage = LocalWebPages.current
+    OpenButton(label) { openPage(url) }
 }
 
 @Composable
-internal fun OpenBandcampButton(url: String, name: String, isAlbum: Boolean = false) {
-    val opener = rememberBandcampOpener()
-    OpenButton(R.string.band_open_bandcamp) { opener.open(url, name, isAlbum) }
-}
+internal fun OpenBandcampButton(url: String) = OpenPageButton(url, R.string.band_open_bandcamp)
 
 @Composable
 private fun OpenButton(label: Int, onClick: () -> Unit) {

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -25,12 +26,23 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
+import com.jehutyx.apps.xpidermetal.ui.theme.Beads
+import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** The night has its own colors, the same ones in every theme. */
+/** What is written over the night. */
+internal class NightInk(val back: Color, val moon: Color, val text: Color, val textSecondary: Color)
+
+private val UsualInk = NightInk(NightColors.skyTop, NightColors.moon, NightColors.text, NightColors.textSecondary)
+private val HuicholInk = NightInk(Beads.Obsidian, Beads.Turquoise, Color.White, Beads.Sun)
+
+@Composable
+internal fun nightInk(): NightInk = if (LocalXpiderTokens.current.isHuichol) HuicholInk else UsualInk
+
+/** The night has its own colors, the same ones in every theme except the Huichol one. */
 internal object NightColors {
     val skyTop = Color(0xFF070B1A)
     val skyBottom = Color(0xFF232E57)
@@ -56,12 +68,12 @@ private val PandaBlack = Color(0xFF262A38)
 private val Ink = Color(0xFF1B1720)
 
 private const val LOOP_MS = 24_000
-private const val TAU = (2 * PI).toFloat()
+internal const val TAU = (2 * PI).toFloat()
 
 /** Width of the three animals together, in their own drawing units. */
 private const val GROUP_WIDTH = 490f
 
-private class Star(val x: Float, val y: Float, val radius: Float, val cycles: Int, val phase: Float)
+internal class Star(val x: Float, val y: Float, val radius: Float, val cycles: Int, val phase: Float)
 
 /**
  * A black cat, a lamb and a panda asleep under the moon, which crosses the sky as the timer runs out.
@@ -70,37 +82,15 @@ private class Star(val x: Float, val y: Float, val radius: Float, val cycles: In
  */
 @Composable
 internal fun SleepScene(progress: () -> Float, wide: Boolean, modifier: Modifier = Modifier) {
-    // One clock for everything: each motion repeats a whole number of times in it, so the loop has no seam
-    val clock by rememberInfiniteTransition(label = "night").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(LOOP_MS, easing = LinearEasing)),
-        label = "clock"
-    )
-    val stars = remember {
-        val random = Random(7)
-        List(80) {
-            Star(
-                x = random.nextFloat(),
-                y = random.nextFloat(),
-                radius = 0.6f + random.nextFloat() * 1.1f,
-                cycles = random.nextInt(3, 9),
-                phase = random.nextFloat()
-            )
-        }
-    }
+    val clock by rememberNightClock()
+    val stars = remember { nightStars(80) }
 
     Canvas(modifier) {
         val groundY = size.height * if (wide) 0.84f else 0.75f
         drawRect(Brush.verticalGradient(listOf(NightColors.skyTop, NightColors.skyBottom), endY = groundY))
         val moon = moonDisc(progress().coerceIn(0f, 1f), wide)
         // No stars behind the countdown and the song, where they would look like part of the dotted digits
-        val texts = if (wide) {
-            Rect(size.width * 0.52f, size.height * 0.1f, size.width, size.height * 0.65f)
-        } else {
-            Rect(size.width * 0.05f, size.height * 0.25f, size.width * 0.95f, size.height * 0.45f)
-        }
-        drawStars(stars, clock, groundY, clear = listOf(moon, texts))
+        drawStars(stars, clock, groundY, clear = listOf(moon, textsArea(wide)))
         drawShootingStar(clock, groundY)
         drawMoon(moon)
         drawHills(groundY)
@@ -122,8 +112,36 @@ internal fun SleepScene(progress: () -> Float, wide: Boolean, modifier: Modifier
     }
 }
 
+/** One for everything: each motion repeats a whole number of times in it, so the loop has no seam. */
+@Composable
+internal fun rememberNightClock(): State<Float> = rememberInfiniteTransition(label = "night").animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(tween(LOOP_MS, easing = LinearEasing)),
+    label = "clock"
+)
+
+/** The same ones every night. */
+internal fun nightStars(count: Int): List<Star> {
+    val random = Random(7)
+    return List(count) {
+        Star(
+            x = random.nextFloat(),
+            y = random.nextFloat(),
+            radius = 0.6f + random.nextFloat() * 1.1f,
+            cycles = random.nextInt(3, 9),
+            phase = random.nextFloat()
+        )
+    }
+}
+
+/** Where the countdown and the song are. */
+internal fun DrawScope.textsArea(wide: Boolean): Rect =
+    if (wide) Rect(size.width * 0.52f, size.height * 0.1f, size.width, size.height * 0.65f)
+    else Rect(size.width * 0.05f, size.height * 0.25f, size.width * 0.95f, size.height * 0.45f)
+
 /** From 0 to 1 and back, once per turn. */
-private fun wave(turns: Float): Float = (sin(turns * TAU) + 1f) / 2f
+internal fun wave(turns: Float): Float = (sin(turns * TAU) + 1f) / 2f
 
 private fun DrawScope.drawStars(stars: List<Star>, clock: Float, groundY: Float, clear: List<Rect>) {
     stars.forEach { star ->
@@ -138,7 +156,7 @@ private fun DrawScope.drawStars(stars: List<Star>, clock: Float, groundY: Float,
     }
 }
 
-private fun DrawScope.drawShootingStar(clock: Float, groundY: Float) {
+internal fun DrawScope.drawShootingStar(clock: Float, groundY: Float) {
     val t = (clock - 0.55f) / 0.04f
     if (t !in 0f..1f) return
     val head = Offset(size.width * (0.95f - 0.5f * t), groundY * (0.08f + 0.22f * t))
@@ -153,7 +171,7 @@ private fun DrawScope.drawShootingStar(clock: Float, groundY: Float) {
     )
 }
 
-private fun DrawScope.moonDisc(progress: Float, wide: Boolean): Rect {
+internal fun DrawScope.moonDisc(progress: Float, wide: Boolean): Rect {
     val radius = min(size.width, size.height) * 0.085f
     val sky = if (wide) size.width / 2 else size.width
     val arc = sin(progress * PI.toFloat())

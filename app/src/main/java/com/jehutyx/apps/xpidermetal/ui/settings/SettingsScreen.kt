@@ -2,12 +2,7 @@ package com.jehutyx.apps.xpidermetal.ui.settings
 
 import com.jehutyx.apps.xpidermetal.ui.navigation.MenuButton
 import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
-import com.jehutyx.apps.xpidermetal.widget.GameShortcut
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.AddToHomeScreen
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,8 +20,6 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.FilterFrames
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -37,14 +30,12 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lyrics
-import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartDisplay
-import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.TextFields
@@ -110,7 +101,6 @@ enum class SettingsSection(
     MODE(SettingsGroup.INTERFACE, R.string.settings_mode, Icons.Outlined.ToggleOn),
     HOME(SettingsGroup.INTERFACE, R.string.settings_home, Icons.Outlined.Home),
     TOOLS(SettingsGroup.INTERFACE, R.string.settings_tools, Icons.Outlined.Build),
-    GAMES(SettingsGroup.INTERFACE, R.string.games_title, Icons.Outlined.SportsEsports),
     TASKS(SettingsGroup.INTERFACE, R.string.tasks_title, Icons.Outlined.PendingActions),
     TABS(SettingsGroup.INTERFACE, R.string.settings_tabs, Icons.Outlined.Tab),
     PIP(SettingsGroup.INTERFACE, R.string.pip_title, Icons.Outlined.PictureInPictureAlt),
@@ -178,7 +168,7 @@ fun SettingsSectionScreen(
     onRequestFileAccess: () -> Unit,
     onRequestAddSafFolder: () -> Unit,
     onOpenSection: (SettingsSection) -> Unit,
-    onOpenMerge: () -> Unit, onOpenGame: () -> Unit, onOpenPuzzle: () -> Unit, onOpenRecords: () -> Unit, onOpenSkipped: () -> Unit, onOpenMissing: () -> Unit, onOpenLyricsZip: () -> Unit,
+    onOpenMerge: () -> Unit, onOpenSkipped: () -> Unit, onOpenMissing: () -> Unit, onOpenLyricsZip: () -> Unit,
     onOpenNewMusic: () -> Unit,
     onOpenYouTube: () -> Unit,
     onOpenGemini: (GeminiPage) -> Unit,
@@ -205,7 +195,6 @@ fun SettingsSectionScreen(
             when (section) {
                 SettingsSection.TOOLS -> ToolsContent(viewModel, onOpenYouTube, onOpenMerge, onOpenSkipped, onOpenMissing, onOpenLyricsZip, onOpenNewMusic, onOpenBackup = { onOpenSection(SettingsSection.BACKUP) })
                 SettingsSection.BUILDS -> BuildsSettings(viewModel)
-                SettingsSection.GAMES -> GamesContent(onOpenGame, onOpenPuzzle, onOpenRecords)
                 SettingsSection.PROFILE -> ProfileEditor()
                 SettingsSection.MODE -> ModeSettings(viewModel)
                 SettingsSection.HOME -> HomeLayoutSettings(viewModel)
@@ -252,43 +241,6 @@ fun SettingsSectionScreen(
                 SettingsSection.AI_SYNC -> AiSettingsContent(viewModel, onOpenGemini)
                 SettingsSection.ABOUT -> AboutContent()
             }
-        }
-    }
-}
-
-@Composable
-private fun GamesContent(onOpenGame: () -> Unit, onOpenPuzzle: () -> Unit, onOpenRecords: () -> Unit) {
-    val none = PaddingValues(0.dp)
-    Column {
-        OptionRow(Icons.Outlined.MusicNote, stringResource(R.string.game_title), detail = stringResource(R.string.game_desc), onClick = onOpenGame, contentPadding = none)
-        OptionRow(Icons.Outlined.Extension, stringResource(R.string.puzzle_title), detail = stringResource(R.string.puzzle_desc), onClick = onOpenPuzzle, contentPadding = none)
-        OptionRow(Icons.Outlined.EmojiEvents, stringResource(R.string.records_title), detail = stringResource(R.string.records_desc), onClick = onOpenRecords, contentPadding = none)
-    }
-    Text(
-        text = stringResource(R.string.games_profile),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    GameShortcuts()
-}
-
-/** Puts the games in the home screen of Android. */
-@Composable
-private fun GameShortcuts() {
-    val context = LocalContext.current
-    val canPin = remember { GameShortcut.canPin(context) }
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Text(stringResource(R.string.shortcuts_title).uppercase(), style = MaterialTheme.typography.labelMedium, color = quiet)
-    Text(stringResource(if (canPin) R.string.shortcuts_desc else R.string.shortcuts_unsupported), style = MaterialTheme.typography.bodyMedium, color = quiet)
-    if (canPin) Column {
-        GameShortcut.entries.forEach { shortcut ->
-            OptionRow(
-                Icons.Outlined.AddToHomeScreen, stringResource(R.string.shortcuts_add, stringResource(shortcut.label)),
-                onClick = {
-                    if (!shortcut.pin(context)) Toast.makeText(context, context.getString(R.string.shortcuts_unsupported), Toast.LENGTH_LONG).show()
-                },
-                contentPadding = PaddingValues(0.dp)
-            )
         }
     }
 }
@@ -378,7 +330,6 @@ private fun sectionSummary(section: SettingsSection, viewModel: SettingsViewMode
             look?.let { nameOf(it, own) } ?: stringResource(R.string.builds_summary)
         }
         SettingsSection.PROFILE -> LocalUserProfile.current.name.ifEmpty { stringResource(R.string.profile_summary) }
-        SettingsSection.GAMES -> stringResource(R.string.games_summary)
         SettingsSection.MODE -> stringResource(if (LocalAppMode.current.isAdvanced) R.string.mode_advanced else R.string.mode_simple)
         SettingsSection.HOME -> stringResource(R.string.settings_home_summary)
         SettingsSection.SHARE -> stringResource(R.string.share_summary)

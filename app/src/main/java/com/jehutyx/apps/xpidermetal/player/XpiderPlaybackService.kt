@@ -26,6 +26,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.annotation.OptIn
@@ -45,7 +46,10 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -63,7 +67,6 @@ import com.jehutyx.apps.xpidermetal.core.model.AudioSettings
 import com.jehutyx.apps.xpidermetal.core.model.HeadsetAction
 import com.jehutyx.apps.xpidermetal.core.model.HeadsetKind
 import com.jehutyx.apps.xpidermetal.core.model.HeadsetSettings
-import com.jehutyx.apps.xpidermetal.core.model.ReplayGainMode
 import com.jehutyx.apps.xpidermetal.core.util.AppStrings
 import com.jehutyx.apps.xpidermetal.core.util.PlayCounter
 import com.jehutyx.apps.xpidermetal.data.audio.SongAnalysisRepository
@@ -85,6 +88,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.guava.future
@@ -110,7 +114,6 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var visRepository: VisRepository
     @Inject lateinit var skipRepository: SkipRepository
     @Inject lateinit var mixMode: MixMode
-    @Inject lateinit var gamePlayer: GamePlayer
     @Inject lateinit var songAnalysis: SongAnalysisRepository
     @Inject lateinit var playingSongs: PlayingSongs
     @Inject lateinit var strings: AppStrings
@@ -125,7 +128,8 @@ class XpiderPlaybackService : MediaLibraryService() {
     @Inject lateinit var broadcastRepository: BroadcastRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val replayGainProcessor = ReplayGainAudioProcessor()
+    private val trackGains = TrackGains()
+    private val replayGainProcessor = ReplayGainAudioProcessor(trackGains::dbOf)
 
     private var player: ExoPlayer? = null
     private var mediaLibrarySession: MediaLibrarySession? = null
@@ -195,6 +199,21 @@ class XpiderPlaybackService : MediaLibraryService() {
                     .build()
                 return SpectrumAudioSink(sink, audioSpectrum)
             }
+
+            override fun buildAudioRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                audioSink: AudioSink,
+                eventHandler: Handler,
+                eventListener: AudioRendererEventListener,
+                out: ArrayList<Renderer>
+            ) {
+                out += SongAudioRenderer(
+                    context, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink, replayGainProcessor
+                )
+            }
         }
 
         val audioAttributes = AudioAttributes.Builder()
@@ -219,7 +238,6 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
 
         player = exoPlayer
-        gamePlayer.attach(exoPlayer)
         equalizerController.attachToAudioSession(exoPlayer.audioSessionId)
 
         val mixer = SongMixer(
@@ -343,7 +361,7 @@ class XpiderPlaybackService : MediaLibraryService() {
                 sleepHistory.onNewSong()
                 currentTrackId.value = mediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
                 currentBroadcast.value = mediaItem?.mediaId?.takeIf(BroadcastId::isBroadcast)
-                if (mediaItem.isBroadcast) return replayGainProcessor.setGainDb(0f)
+                if (mediaItem.isBroadcast) return
                 if (isRestoring) return
                 savePlace(exoPlayer)
                 if (isMixing || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
@@ -424,8 +442,12 @@ class XpiderPlaybackService : MediaLibraryService() {
         serviceScope.launch {
             // Android also starts the service by itself, and a closed player must not come back because of that
             if (!lastQueueStore.isClosed) showLastQueue(exoPlayer)
-            lastQueueStore.requests.collect { replacesBroadcast ->
+            lastQueueStore.requests.collectLatest { replacesBroadcast ->
                 if (replacesBroadcast) leaveBroadcast(exoPlayer)
+                showLastQueue(exoPlayer)
+                if (exoPlayer.mediaItemCount > 0) return@collectLatest
+                // The first scan of the library may not have ended yet
+                libraryRepository.allTracks.first { it.isNotEmpty() }
                 showLastQueue(exoPlayer)
             }
         }
@@ -450,21 +472,25 @@ class XpiderPlaybackService : MediaLibraryService() {
             }
         }
 
-        serviceScope.launch { autoEqualizer.follow(currentTrackId) }
-        serviceScope.launch { autoEqualizer.curve.collect { equalizerController.setAutoLevels(it?.levelsMb) } }
+        serviceScope.launch {
+            autoEqualizer.follow(currentTrackId) {
+                exoPlayer.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }
+                    ?.let { AutoMediaTree.extractTrackId(exoPlayer.getMediaItemAt(it).mediaId) }
+            }
+        }
+        serviceScope.launch { autoEqualizer.levels.collect(equalizerController::setAutoLevels) }
 
         serviceScope.launch {
             settingsRepository.audioSettings.collectLatest { settings ->
                 latestAudioSettings = settings
                 equalizerController.applySettings(settings)
                 updatePauseAtTrackEnd(exoPlayer)
-                val activeTrackId = exoPlayer.currentMediaItem?.mediaId?.let(AutoMediaTree::extractTrackId)
-                if (activeTrackId != null) {
-                    applyReplayGainForTrack(activeTrackId)
-                } else {
-                    replayGainProcessor.setGainDb(0f)
-                }
             }
+        }
+        serviceScope.launch {
+            combine(libraryRepository.knownTracks, settingsRepository.audioSettings.distinctUntilChanged()) { tracks, settings ->
+                tracks.associate { it.id to TrackGains.of(it, settings) }
+            }.distinctUntilChanged().flowOn(Dispatchers.Default).collect(trackGains::setAll)
         }
     }
 
@@ -497,7 +523,7 @@ class XpiderPlaybackService : MediaLibraryService() {
     /** It shares the audio session, so the equalizer is also the same. The focus is the business of the other one. */
     @OptIn(UnstableApi::class)
     private fun buildMixTail(main: ExoPlayer, mediaSources: MediaSource.Factory, attributes: AudioAttributes): ExoPlayer {
-        val gain = ReplayGainAudioProcessor().apply { copyGainOf(replayGainProcessor) }
+        val gain = ReplayGainAudioProcessor(trackGains::dbOf).apply { trackId = replayGainProcessor.trackId }
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: Context,
@@ -746,9 +772,9 @@ class XpiderPlaybackService : MediaLibraryService() {
     }
 
     private suspend fun adaptTo(trackId: Long, player: ExoPlayer) {
-        val isStreamed = libraryRepository.getTrackById(trackId)?.isStreamed == true
-        player.setWakeMode(if (isStreamed) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
-        applyReplayGainForTrack(trackId)
+        val track = libraryRepository.getTrackById(trackId)
+        player.setWakeMode(if (track?.isStreamed == true) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+        track?.let { trackGains.addIfMissing(it.id, TrackGains.of(it, latestAudioSettings)) }
     }
 
     private fun saveQueue(player: Player) {
@@ -945,22 +971,6 @@ class XpiderPlaybackService : MediaLibraryService() {
         if ((player?.mediaItemCount ?: 0) == 0) super.onTaskRemoved(rootIntent)
     }
 
-    private suspend fun applyReplayGainForTrack(trackId: Long) {
-        val settings = latestAudioSettings
-        if (settings.replayGainMode == ReplayGainMode.OFF) {
-            replayGainProcessor.setGainDb(0f)
-            return
-        }
-        val track = libraryRepository.getTrackById(trackId)
-        val tagGain = when (settings.replayGainMode) {
-            ReplayGainMode.TRACK -> track?.replayGainTrackDb ?: track?.replayGainAlbumDb
-            ReplayGainMode.ALBUM -> track?.replayGainAlbumDb ?: track?.replayGainTrackDb
-            ReplayGainMode.OFF -> null
-        }
-        val effectiveGain = (tagGain ?: settings.replayGainFallbackDb) + settings.replayGainPreampDb
-        replayGainProcessor.setGainDb(effectiveGain)
-    }
-
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         mediaLibrarySession
 
@@ -968,7 +978,6 @@ class XpiderPlaybackService : MediaLibraryService() {
         player?.let(::savePlace)
         headsetMonitor?.stop()
         songMixer?.release()
-        gamePlayer.detach()
         sleepTimerManager.removeEndListener(onSleepEnded)
         sleepTimerManager.cancel()
         equalizerController.release()

@@ -43,11 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.Track
-import com.jehutyx.apps.xpidermetal.core.util.VisPlay
 import com.jehutyx.apps.xpidermetal.core.util.VisProfile
 import com.jehutyx.apps.xpidermetal.core.util.VisTrait
 import com.jehutyx.apps.xpidermetal.ui.components.SongLabel
@@ -85,7 +79,6 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
     val current by viewModel.state.collectAsStateWithLifecycle()
     val choices by viewModel.choices.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
-    var showsPlay by rememberSaveable { mutableStateOf(false) }
     var commented by remember { mutableStateOf<Track?>(null) }
     val tokens = LocalXpiderTokens.current
     val context = LocalContext.current
@@ -135,44 +128,7 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
         // Before it is read everything would look empty
         val state = current ?: return@Column
         val songs = state.songs
-        TabRow(selectedTabIndex = if (showsPlay) 1 else 0, containerColor = LocalXpiderTokens.current.screen) {
-            listOf(R.string.tab_songs, R.string.vis_play).forEachIndexed { index, label ->
-                Tab(
-                    selected = showsPlay == (index == 1),
-                    onClick = { showsPlay = index == 1 },
-                    text = { Text(stringResource(label).uppercase(), style = MaterialTheme.typography.labelLarge) }
-                )
-            }
-        }
         val bottomSpace = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + tokens.spaceLg
-        // The picture tells about the songs and the games, so both have it
-        val ending: @Composable () -> Unit = {
-            Text(
-                stringResource(R.string.vis_disclaimer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Share(picture, isSaving, onShare = share, onSave = save)
-        }
-        if (showsPlay) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = tokens.spaceMd, end = tokens.spaceMd, top = tokens.spaceMd, bottom = bottomSpace),
-                verticalArrangement = Arrangement.spacedBy(tokens.spaceMd)
-            ) {
-                val play = state.play
-                if (play == null) {
-                    Text(stringResource(R.string.vis_play_empty), style = MaterialTheme.typography.bodyLarge)
-                } else {
-                    FunNote()
-                    Play(play)
-                    ending()
-                }
-            }
-            return@Column
-        }
         LazyColumn(contentPadding = PaddingValues(top = tokens.spaceMd, bottom = bottomSpace)) {
             item {
                 val sceneLabel = stringResource(R.string.vis_scene)
@@ -207,7 +163,14 @@ fun VisScreen(viewModel: VisViewModel, onBack: () -> Unit, onOpenNowPlaying: () 
                         )
                         OutlinedButton(onClick = { showPicker = true }) { Text(stringResource(R.string.vis_add).uppercase()) }
                     }
-                    if (profile != null) ending()
+                    if (profile != null) {
+                        Text(
+                            stringResource(R.string.vis_disclaimer),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Share(picture, isSaving, onShare = share, onSave = save)
+                    }
                 }
             }
             if (songs.isNotEmpty()) {
@@ -329,7 +292,7 @@ private fun FunNote() {
 }
 
 /** Whether there is a profile to tell about. */
-private val VisUiState.canShare: Boolean get() = profile != null || play != null
+private val VisUiState.canShare: Boolean get() = profile != null
 
 /** Shows what is going to be sent, as it is going to be sent. */
 @Composable
@@ -367,21 +330,6 @@ private fun Share(picture: Bitmap?, isSaving: Boolean, onShare: () -> Unit, onSa
         ) {
             Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(stringResource(R.string.vis_save).uppercase(), modifier = Modifier.padding(start = 8.dp))
-        }
-    }
-}
-
-/** What the games add to the profile. */
-@Composable
-private fun Play(play: VisPlay) {
-    val tokens = LocalXpiderTokens.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        play.traits.forEach { (trait, value) -> TraitBar(stringResource(trait.label), value, trait.ordinal) }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)) {
-        play.strongest?.let { Text(stringResource(it.description), style = MaterialTheme.typography.bodyLarge) }
-        if (play.autoSolves > 0) {
-            Text(pluralStringResource(R.plurals.vis_play_helped, play.autoSolves, play.autoSolves), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

@@ -11,9 +11,6 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.FastForward
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material.icons.outlined.ImageSearch
@@ -25,7 +22,6 @@ import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import com.jehutyx.apps.xpidermetal.ui.skin.HorizontalDivider
-import com.jehutyx.apps.xpidermetal.ui.skin.WithoutSkin
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreensViewModel
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
@@ -46,7 +42,9 @@ import androidx.compose.animation.AnimatedContent
 import com.jehutyx.apps.xpidermetal.ui.components.MiniPlayerCover
 import com.jehutyx.apps.xpidermetal.ui.vis.VisScreen
 import java.time.YearMonth
-import com.jehutyx.apps.xpidermetal.ui.web.GeminiWebScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
+import com.jehutyx.apps.xpidermetal.ui.web.WebScreen
 import com.jehutyx.apps.xpidermetal.ui.web.GeminiPage
 import com.jehutyx.apps.xpidermetal.ui.sleep.SleepHistoryViewModel
 import com.jehutyx.apps.xpidermetal.ui.sleep.SleepHistoryScreen
@@ -110,11 +108,7 @@ import com.jehutyx.apps.xpidermetal.ui.components.MiniPlayerBar
 import com.jehutyx.apps.xpidermetal.ui.equalizer.EqualizerScreen
 import com.jehutyx.apps.xpidermetal.ui.equalizer.EqualizerViewModel
 import com.jehutyx.apps.xpidermetal.ui.download.SongDownloadDialog
-import com.jehutyx.apps.xpidermetal.ui.game.GameRecordsScreen
-import com.jehutyx.apps.xpidermetal.ui.game.GameScreen
-import com.jehutyx.apps.xpidermetal.ui.game.GameViewModel
-import com.jehutyx.apps.xpidermetal.ui.game.PuzzleScreen
-import com.jehutyx.apps.xpidermetal.ui.game.TrveHero
+import com.jehutyx.apps.xpidermetal.ui.components.TrveHero
 import com.jehutyx.apps.xpidermetal.ui.download.SongDownloadViewModel
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.jehutyx.apps.xpidermetal.data.db.PodcastEntity
@@ -209,9 +203,6 @@ object Routes {
     const val LYRICS_ZIP = "lyrics_zip"
     const val NEW_MUSIC = "new_music"
     const val MERGE = "merge"
-    const val GAME = "game?${GameViewModel.TRACK}={${GameViewModel.TRACK}}"
-    const val PUZZLE = "puzzle"
-    const val GAME_RECORDS = "game_records?puzzle={puzzle}"
     const val TAG_EDITOR = "tag_editor/{trackId}"
     const val SLEEP = "sleep"
     const val SLEEP_HISTORY = "sleep_history"
@@ -223,22 +214,19 @@ object Routes {
     const val PODCAST = "podcast?${PodcastViewModel.FEED}={${PodcastViewModel.FEED}}&${PodcastViewModel.TITLE}={${PodcastViewModel.TITLE}}" +
         "&${PodcastViewModel.AUTHOR}={${PodcastViewModel.AUTHOR}}&${PodcastViewModel.COVER}={${PodcastViewModel.COVER}}"
     const val RECAP = "recap?${RecapViewModel.MONTH}={${RecapViewModel.MONTH}}"
-    const val GEMINI_WEB = "gemini_web/{page}"
+    const val WEB = "web?url={url}"
     const val LYRICS_SEARCH = "lyrics_search/{trackId}"
     const val LYRICS_BROWSER = "lyrics_browser/{trackId}"
     const val LYRICS_EDITOR = "lyrics_editor/{trackId}"
 
     fun settingsSection(section: SettingsSection) = "settings/${section.name}"
-    /** To play [trackId], or to choose a song there. */
-    fun game(trackId: Long? = null) = if (trackId == null) "game" else "game?${GameViewModel.TRACK}=$trackId"
-    fun gameRecords(ofPuzzle: Boolean) = "game_records?puzzle=$ofPuzzle"
     fun station(id: String) = "station/${Uri.encode(id)}"
     fun episode(id: String) = "episode/${Uri.encode(id)}"
     fun podcast(podcast: PodcastEntity) = "podcast?${PodcastViewModel.FEED}=${Uri.encode(podcast.feedUrl)}" +
         "&${PodcastViewModel.TITLE}=${Uri.encode(podcast.title)}&${PodcastViewModel.AUTHOR}=${Uri.encode(podcast.author)}" +
         "&${PodcastViewModel.COVER}=${Uri.encode(podcast.coverUrl.orEmpty())}"
     fun recap(month: YearMonth) = "recap?${RecapViewModel.MONTH}=$month"
-    fun geminiWeb(page: GeminiPage) = "gemini_web/${page.name}"
+    fun web(url: String) = "web?url=${Uri.encode(url)}"
     fun trackInfo(trackId: Long) = "track_info/$trackId"
     fun bandInfo(trackId: Long) = "band_info/$trackId"
     fun memberInfo(name: String, url: String, bandId: Long) =
@@ -397,22 +385,19 @@ fun XpiderNavGraph(
                 WidgetScreen.Kind.NOW_PLAYING -> leaveForNowPlaying()
                 WidgetScreen.Kind.VIS -> navController.navigate(Routes.VIS) { launchSingleTop = true }
                 WidgetScreen.Kind.LYRICS_SEARCH -> navController.navigate(Routes.lyricsSearch(screen.trackId)) { launchSingleTop = true }
+                WidgetScreen.Kind.NEW_MUSIC -> if (!navController.popBackStack(Routes.NEW_MUSIC, inclusive = false)) navController.navigate(Routes.NEW_MUSIC) { launchSingleTop = true }
                 WidgetScreen.Kind.LYRICS_EDITOR -> navController.navigate(Routes.lyricsEditor(screen.trackId)) { launchSingleTop = true }
-                // One that was left open goes on
-                WidgetScreen.Kind.METAL_HERO -> if (!navController.popBackStack(Routes.GAME, inclusive = false)) navController.navigate(Routes.game())
-                WidgetScreen.Kind.PUZZLE -> if (!navController.popBackStack(Routes.PUZZLE, inclusive = false)) navController.navigate(Routes.PUZZLE)
             }
         }
     }
     val openEqualizer = { navController.navigate(Routes.EQUALIZER) { launchSingleTop = true } }
     val openSleepHistory = { navController.navigate(Routes.SLEEP_HISTORY) { launchSingleTop = true } }
     val openRecap = { month: YearMonth -> navController.navigate(Routes.recap(month)) { launchSingleTop = true } }
-    val openGemini = { page: GeminiPage -> navController.navigate(Routes.geminiWeb(page)) { launchSingleTop = true } }
+    val openPage = { url: String -> navController.navigate(Routes.web(url)) { launchSingleTop = true } }
+    val openGemini = { page: GeminiPage -> openPage(page.url) }
     val openMerge = { navController.navigate(Routes.MERGE) { launchSingleTop = true } }
     val gameScope = rememberCoroutineScope()
-    val openGame = { navController.navigate(Routes.game()) { launchSingleTop = true } }
-    val openPuzzle = { navController.navigate(Routes.PUZZLE) { launchSingleTop = true } }
-    val openRecords = { ofPuzzle: Boolean -> navController.navigate(Routes.gameRecords(ofPuzzle)) { launchSingleTop = true } }
+    var offersTrveHero by remember { mutableStateOf(false) }
     val openLyricsZip = { navController.navigate(Routes.LYRICS_ZIP) { launchSingleTop = true } }
     val openMissing = { navController.navigate(Routes.MISSING_INFO) { launchSingleTop = true } }
     val openYouTube = { navController.navigate(Routes.youTube("")) { launchSingleTop = true } }
@@ -455,14 +440,6 @@ fun XpiderNavGraph(
                     MenuModule(Icons.Outlined.History, R.string.broadcast_history) { open(Routes.BROADCAST_HISTORY) },
                     MenuModule(Icons.Outlined.NightsStay, R.string.sleep_history, onOpen = openSleepHistory),
                     MenuModule(Icons.Outlined.FastForward, R.string.skipped_title, onOpen = openSkipped)
-                )
-            ),
-            MenuGroup(
-                R.string.games_title,
-                listOf(
-                    MenuModule(Icons.Outlined.MusicNote, R.string.game_title, isSimple = true, onOpen = openGame),
-                    MenuModule(Icons.Outlined.Extension, R.string.puzzle_title, isSimple = true, onOpen = openPuzzle),
-                    MenuModule(Icons.Outlined.EmojiEvents, R.string.records_title) { openRecords(false) }
                 )
             ),
             MenuGroup(
@@ -514,7 +491,7 @@ fun XpiderNavGraph(
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
             ) {
-                NavHost(
+                CompositionLocalProvider(LocalWebPages provides openPage) { NavHost(
                     navController = navController,
                     startDestination = Routes.HOME,
                     modifier = Modifier.fillMaxSize()
@@ -589,9 +566,6 @@ fun XpiderNavGraph(
                             onRequestAddSafFolder = onChooseFolder,
                             onOpenSection = { navController.navigate(Routes.settingsSection(it)) { launchSingleTop = true } },
                             onOpenMerge = openMerge,
-                            onOpenGame = openGame,
-                            onOpenPuzzle = openPuzzle,
-                            onOpenRecords = { openRecords(false) },
                             onOpenMissing = openMissing,
                             onOpenLyricsZip = openLyricsZip,
                             onOpenNewMusic = { navController.navigate(Routes.NEW_MUSIC) { launchSingleTop = true } },
@@ -669,9 +643,14 @@ fun XpiderNavGraph(
                             onUploadLyrics = { track -> lyricsUploads.open(listOf(track)) },
                             onDownloadSong = { track -> songDownloads.download(listOf(track)) },
                             onOpenGame = { track ->
-                                val trveHero = TrveHero.intentFor(context, track)
-                                if (trveHero != null) gameScope.launch { TrveHero.open(context, trveHero, playerController) }
-                                else navController.navigate(Routes.game(track.id)) { launchSingleTop = true }
+                                val withSong = TrveHero.intentFor(context, track)
+                                val trveHero = withSong ?: TrveHero.intentFor(context)
+                                if (trveHero == null) {
+                                    offersTrveHero = true
+                                } else {
+                                    if (withSong == null && track.isStreamed) Toast.makeText(context, context.getString(R.string.trve_hero_only_in_server), Toast.LENGTH_LONG).show()
+                                    gameScope.launch { TrveHero.open(context, trveHero, playerController) }
+                                }
                             },
                             onRequestAddSafFolder = onRequestFileAccess,
                             savedLyricsMessage = savedLyrics,
@@ -832,11 +811,8 @@ fun XpiderNavGraph(
                         val vm: SleepHistoryViewModel = hiltViewModel()
                         SleepHistoryScreen(viewModel = vm, onBack = { navController.popBackStack() }, onOpenNowPlaying = openNowPlaying)
                     }
-                    composable(Routes.GEMINI_WEB) { entry ->
-                        val page = entry.arguments?.getString("page")
-                            ?.let { name -> GeminiPage.entries.find { it.name == name } }
-                            ?: return@composable
-                        GeminiWebScreen(page = page, onBack = { navController.popBackStack() })
+                    composable(Routes.WEB, arguments = listOf(navArgument("url") { defaultValue = "" })) { entry ->
+                        WebScreen(url = entry.arguments?.getString("url").orEmpty(), onBack = { navController.popBackStack() })
                     }
                     composable(Routes.SKIPPED) {
                         SkippedSongsScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() })
@@ -857,34 +833,6 @@ fun XpiderNavGraph(
                     }
                     composable(Routes.MERGE) {
                         MergeScreen(viewModel = hiltViewModel(), onBack = { navController.popBackStack() })
-                    }
-                    composable(Routes.GAME, arguments = listOf(navArgument(GameViewModel.TRACK) { nullable = true })) {
-                        WithoutSkin {
-                            GameScreen(
-                                viewModel = hiltViewModel(),
-                                onExit = { navController.popBackStack(Routes.GAME, inclusive = true) },
-                                onDownload = { songDownloads.download(listOf(it)) },
-                                onOpenRecords = { openRecords(false) }
-                            )
-                        }
-                    }
-                    composable(Routes.PUZZLE) {
-                        WithoutSkin {
-                            PuzzleScreen(
-                                viewModel = hiltViewModel(),
-                                onExit = { navController.popBackStack(Routes.PUZZLE, inclusive = true) },
-                                onOpenRecords = { openRecords(true) }
-                            )
-                        }
-                    }
-                    composable(Routes.GAME_RECORDS, arguments = listOf(navArgument("puzzle") { type = NavType.BoolType })) { entry ->
-                        WithoutSkin {
-                            GameRecordsScreen(
-                                viewModel = hiltViewModel(),
-                                startsWithPuzzle = entry.arguments?.getBoolean("puzzle") == true,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
                     }
                     composable(Routes.SLEEP) {
                         val vm: SleepViewModel = hiltViewModel()
@@ -935,11 +883,11 @@ fun XpiderNavGraph(
                             }
                         )
                     }
-                }
+                } }
 
                 SleepReminder(
                     manager = sleepVm.manager,
-                    isAllowed = currentRoute != Routes.SLEEP && currentRoute != Routes.GAME,
+                    isAllowed = currentRoute != Routes.SLEEP,
                     onOpen = openSleep,
                     modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp)
                 )
@@ -1005,6 +953,18 @@ fun XpiderNavGraph(
     val mustChooseQuality by playerController.mustChooseQuality.collectAsStateWithLifecycle()
     if (mustChooseQuality) {
         StreamingQualityDialog(onChoose = playerController::chooseQuality, onDismiss = playerController::dismissQuality)
+    }
+
+    if (offersTrveHero) {
+        Question(
+            text = stringResource(R.string.trve_hero_offer),
+            accept = stringResource(R.string.trve_hero_get),
+            onAccept = {
+                offersTrveHero = false
+                openPage(TrveHero.PAGE)
+            },
+            onDismiss = { offersTrveHero = false }
+        )
     }
 
     val mustAllowData by onAirVm.player.mustAllowData.collectAsStateWithLifecycle()
