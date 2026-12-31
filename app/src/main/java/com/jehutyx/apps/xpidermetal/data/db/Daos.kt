@@ -203,7 +203,7 @@ interface PlaylistDao {
         FROM playlists p
         LEFT JOIN playlist_tracks pt ON p.id = pt.playlistId
         GROUP BY p.id
-        ORDER BY p.id = ${PlaylistEntity.GAMES_ID} DESC, p.createdAtMs DESC
+        ORDER BY p.createdAtMs DESC
         """
     )
     fun observePlaylists(): Flow<List<PlaylistWithCountRow>>
@@ -231,31 +231,8 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
-    @Query("DELETE FROM playlists WHERE id = :playlistId AND id != ${PlaylistEntity.GAMES_ID}")
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
     suspend fun deletePlaylist(playlistId: Long)
-
-    /** Returns -1 if it was there already. */
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertIfMissing(playlist: PlaylistEntity): Long
-
-    @Query("SELECT trackId FROM game_records GROUP BY trackId ORDER BY MIN(playedAtMs)")
-    suspend fun getFinishedInGame(): List<Long>
-
-    @Query("SELECT id FROM tracks WHERE id IN (:ids)")
-    suspend fun getKnown(ids: List<Long>): List<Long>
-
-    /**
-     * Puts a song that is played in Metal Hero in its playlist, once. The first time, also those that were finished
-     * or begun before, which are [earlier]. What the user takes out only comes back when it is played again.
-     */
-    @Transaction
-    suspend fun addPlayedInGame(trackId: Long, earlier: List<Long>) {
-        val isNew = insertIfMissing(PlaylistEntity.ofGames()) != -1L
-        val songs = if (isNew) (getFinishedInGame() + earlier + trackId).distinct() else listOf(trackId)
-        // Some may have been deleted since then
-        val known = getKnown(songs).toSet()
-        songs.filter { it in known }.forEach { addTrackToPlaylist(PlaylistEntity.GAMES_ID, it) }
-    }
 
     @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun getMaxPosition(playlistId: Long): Int
@@ -492,41 +469,4 @@ interface SafFolderDao {
 
     @Query("DELETE FROM saf_folders WHERE treeUri = :treeUri")
     suspend fun deleteFolder(treeUri: String)
-}
-
-@Dao
-interface GameRecordDao {
-    @Query("SELECT * FROM game_records ORDER BY playedAtMs DESC")
-    fun observeGames(): Flow<List<GameRecordEntity>>
-
-    @Query("SELECT * FROM game_records WHERE trackId = :trackId AND level = :level")
-    suspend fun getGame(trackId: Long, level: String): GameRecordEntity?
-
-    @Upsert
-    suspend fun putGame(record: GameRecordEntity)
-
-    @Query("SELECT * FROM puzzle_records ORDER BY playedAtMs DESC")
-    fun observePuzzles(): Flow<List<PuzzleRecordEntity>>
-
-    @Query("SELECT * FROM puzzle_records WHERE albumId = :albumId AND size = :size")
-    suspend fun getPuzzle(albumId: Long, size: Int): PuzzleRecordEntity?
-
-    @Upsert
-    suspend fun putPuzzle(record: PuzzleRecordEntity)
-
-    /** Keeps the best of [record] and of what was there, which is returned. */
-    @Transaction
-    suspend fun saveGame(record: GameRecordEntity): GameRecordEntity? {
-        val before = getGame(record.trackId, record.level)
-        putGame(record.bestWith(before))
-        return before
-    }
-
-    /** As [saveGame]. */
-    @Transaction
-    suspend fun savePuzzle(record: PuzzleRecordEntity): PuzzleRecordEntity? {
-        val before = getPuzzle(record.albumId, record.size)
-        putPuzzle(record.bestWith(before))
-        return before
-    }
 }

@@ -120,17 +120,7 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val createdAtMs: Long = System.currentTimeMillis()
-) {
-    companion object {
-        /** The one with the songs that were played in Metal Hero. It can't be deleted. No other one gets a negative id. */
-        const val GAMES_ID = -100L
-
-        /** The same one in all phones: the backups tell the playlists apart by their moment. */
-        const val GAMES_CREATED_MS = 1L
-
-        fun ofGames() = PlaylistEntity(GAMES_ID, "Xpider Metal Hero", GAMES_CREATED_MS)
-    }
-}
+)
 
 @Entity(
     tableName = "playlist_tracks",
@@ -295,43 +285,5 @@ data class SafFolderEntity(
         displayName = displayName,
         relativePathHint = relativePathHint,
         addedAtMs = addedAtMs
-    )
-}
-
-/** The best of a song in each level of the game. Each number can be of another time that it was played. */
-@Entity(tableName = "game_records", primaryKeys = ["trackId", "level"])
-data class GameRecordEntity(
-    val trackId: Long,
-    /** The name of its GameLevel, and of its GameInstrument if it is not the whole song. */
-    val level: String,
-    val score: Long,
-    /** From 0 to 1. */
-    val accuracy: Float,
-    val bestCombo: Int,
-    val playedAtMs: Long
-) {
-    fun bestWith(other: GameRecordEntity?): GameRecordEntity = if (other == null) this else copy(
-        score = maxOf(score, other.score),
-        accuracy = maxOf(accuracy, other.accuracy),
-        bestCombo = maxOf(bestCombo, other.bestCombo),
-        playedAtMs = maxOf(playedAtMs, other.playedAtMs)
-    )
-}
-
-/** The best of a cover in each size of the puzzle. The names tell which album it was, because its id is another one in another phone. */
-@Entity(tableName = "puzzle_records", primaryKeys = ["albumId", "size"])
-data class PuzzleRecordEntity(
-    val albumId: Long,
-    val size: Int,
-    val album: String,
-    val artist: String,
-    val timeMs: Long,
-    val moves: Int,
-    val playedAtMs: Long
-) {
-    fun bestWith(other: PuzzleRecordEntity?): PuzzleRecordEntity = if (other == null) this else copy(
-        timeMs = minOf(timeMs, other.timeMs),
-        moves = minOf(moves, other.moves),
-        playedAtMs = maxOf(playedAtMs, other.playedAtMs)
     )
 }

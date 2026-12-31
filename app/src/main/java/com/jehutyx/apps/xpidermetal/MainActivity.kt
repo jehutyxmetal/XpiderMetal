@@ -1,7 +1,7 @@
 package com.jehutyx.apps.xpidermetal
 
 import com.jehutyx.apps.xpidermetal.ui.skin.SkinBackdrop
-import com.jehutyx.apps.xpidermetal.widget.GameShortcut
+import com.jehutyx.apps.xpidermetal.widget.OldShortcuts
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreens
 import com.jehutyx.apps.xpidermetal.widget.WidgetScreen
 import com.jehutyx.apps.xpidermetal.data.lyrics.OtherLyrics
@@ -59,7 +59,6 @@ import com.jehutyx.apps.xpidermetal.data.tasks.BackgroundTasks
 import com.jehutyx.apps.xpidermetal.data.tasks.TaskNotifications
 import com.jehutyx.apps.xpidermetal.data.upload.SongUploadManager
 import com.jehutyx.apps.xpidermetal.data.upload.SongUploadService
-import com.jehutyx.apps.xpidermetal.player.GamePlayer
 import com.jehutyx.apps.xpidermetal.player.PlayerController
 import com.jehutyx.apps.xpidermetal.ui.navigation.XpiderNavGraph
 import com.jehutyx.apps.xpidermetal.ui.pip.PipController
@@ -77,7 +76,6 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: AppSettingsRepository
     @Inject lateinit var libraryRepository: LibraryRepository
     @Inject lateinit var playerController: PlayerController
-    @Inject lateinit var gamePlayer: GamePlayer
     @Inject lateinit var jellyfinCatalog: JellyfinCatalogRepository
     @Inject lateinit var songUploads: SongUploadManager
     @Inject lateinit var songDownloads: SongDownloadManager
@@ -129,10 +127,10 @@ class MainActivity : ComponentActivity() {
         // Not again when the activity is made anew
         if (savedInstanceState == null) showWhatWasTouched(intent)
 
-        lifecycleScope.launch(Dispatchers.Default) { GameShortcut.publish(this@MainActivity) }
+        lifecycleScope.launch(Dispatchers.Default) { OldShortcuts.remove(this@MainActivity) }
 
         hasAudioPermissionState = hasAudioPermission()
-        pip.start(settingsRepository, playerController, gamePlayer)
+        pip.start(settingsRepository, playerController)
 
         lifecycleScope.launch {
             settingsRepository.themeConfig.map { it.language.tag }.distinctUntilChanged().collect { tag ->
@@ -257,6 +255,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        playerController.ensureConnected()
         // They may have been changed in the settings of Android
         hasAudioPermissionState = hasAudioPermission()
         hasNotificationPermissionState = hasNotificationPermission()

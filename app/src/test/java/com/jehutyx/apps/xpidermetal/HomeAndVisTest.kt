@@ -12,11 +12,7 @@ import com.jehutyx.apps.xpidermetal.core.model.bornIn
 import com.jehutyx.apps.xpidermetal.core.model.isBirthday
 import com.jehutyx.apps.xpidermetal.core.util.BirthdaySongs
 import com.jehutyx.apps.xpidermetal.core.util.Mood
-import com.jehutyx.apps.xpidermetal.core.util.PlayTrait
-import com.jehutyx.apps.xpidermetal.core.util.VisPlay
 import com.jehutyx.apps.xpidermetal.core.util.VisProfile
-import com.jehutyx.apps.xpidermetal.data.db.GameRecordEntity
-import com.jehutyx.apps.xpidermetal.data.db.PuzzleRecordEntity
 import com.jehutyx.apps.xpidermetal.core.util.VisTrait
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,26 +122,4 @@ class HomeAndVisTest {
         assertNotNull(VisProfile.of((1L..3L).map { track(it, "Rock", year = 0) }, emptyMap(), null, 2026))
     }
 
-    @Test
-    fun theGamesAddToTheProfile() {
-        assertNull(VisPlay.of(emptyList(), emptyList(), autoSolves = 0))
-
-        val hard = GameRecordEntity(1, "HARD", score = 900, accuracy = 0.9f, bestCombo = 50, playedAtMs = 1)
-        val onlySongs = VisPlay.of(listOf(hard, hard.copy(trackId = 2, accuracy = 0.7f)), emptyList(), autoSolves = 0)!!
-        assertEquals(setOf(PlayTrait.PRECISION, PlayTrait.FOCUS, PlayTrait.DARING), onlySongs.traits.keys)
-        assertEquals(0.8f, onlySongs.traits[PlayTrait.PRECISION]!!, 0.01f)
-        assertEquals(0.5f, onlySongs.traits[PlayTrait.FOCUS]!!, 0.01f)
-        assertEquals(PlayTrait.DARING, onlySongs.strongest)
-
-        val easy = PuzzleRecordEntity(1, 3, "B", "A", timeMs = 60_000, moves = 70, playedAtMs = 1)
-        val puzzles = VisPlay.of(emptyList(), listOf(easy), autoSolves = 3)!!
-        assertEquals(0f, puzzles.traits[PlayTrait.DARING]!!, 0.01f)
-        assertEquals(0.5f, puzzles.traits[PlayTrait.STRATEGY]!!, 0.01f)
-        assertEquals(0.25f, puzzles.traits[PlayTrait.AUTONOMY]!!, 0.01f)
-
-        // Only the app has solved them
-        val helped = VisPlay.of(emptyList(), emptyList(), autoSolves = 2)!!
-        assertEquals(mapOf(PlayTrait.AUTONOMY to 0f), helped.traits)
-        assertNull(helped.strongest)
-    }
 }

@@ -23,7 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -148,7 +148,7 @@ private fun UpToDate(state: UpdateState, onCheck: () -> Unit) {
 @Composable
 private fun NewVersion(release: AppRelease, state: UpdateState, onDownload: () -> Unit, onCancel: () -> Unit, onInstall: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openPage = LocalWebPages.current
     Text(
         text = stringResource(R.string.update_available, release.version),
         style = MaterialTheme.typography.titleMedium,
@@ -185,10 +185,6 @@ private fun NewVersion(release: AppRelease, state: UpdateState, onDownload: () -
         if (showsNotes) Text(AppRelease.plain(release.notes), style = MaterialTheme.typography.bodyMedium)
     }
     TextButton(
-        onClick = {
-            // Throws when no app can open web pages
-            runCatching { uriHandler.openUri(release.pageUrl) }
-                .onFailure { Toast.makeText(context, context.getString(R.string.share_no_app), Toast.LENGTH_SHORT).show() }
-        }
+        onClick = { openPage(release.pageUrl) }
     ) { Text(stringResource(R.string.update_page)) }
 }

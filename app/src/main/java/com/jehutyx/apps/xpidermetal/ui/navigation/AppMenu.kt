@@ -21,7 +21,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -73,7 +73,9 @@ class MenuModule(
 /** The screens with the menu at their side. They open it with [MenuButton]. */
 @Composable
 internal fun WithMenu(groups: List<MenuGroup>, onOpenProfile: () -> Unit, content: @Composable () -> Unit) {
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    // A new one for each width. The place of a closed menu in the floating window is almost that of an open one in the whole
+    // screen, so the same one would be open when the user comes back
+    val drawer = remember(LocalConfiguration.current.screenWidthDp) { DrawerState(DrawerValue.Closed) }
     val scope = rememberCoroutineScope()
     val open: () -> Unit = remember(drawer) { { scope.launch { drawer.open() } } }
     CompositionLocalProvider(LocalOpenMenu provides open) {

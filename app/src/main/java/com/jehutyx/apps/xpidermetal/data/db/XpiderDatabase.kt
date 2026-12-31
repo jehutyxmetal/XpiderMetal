@@ -25,15 +25,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VisCommentEntity::class,
         SongSkipEntity::class,
         YouTubeDownloadEntity::class,
-        GameRecordEntity::class,
-        PuzzleRecordEntity::class,
         RadioStationEntity::class,
         PodcastEntity::class,
         PodcastEpisodeEntity::class,
         BroadcastHistoryEntity::class,
         BroadcastSongEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true
 )
 abstract class XpiderDatabase : RoomDatabase() {
@@ -49,7 +47,6 @@ abstract class XpiderDatabase : RoomDatabase() {
     abstract fun visDao(): VisDao
     abstract fun songSkipDao(): SongSkipDao
     abstract fun youTubeDownloadDao(): YouTubeDownloadDao
-    abstract fun gameRecordDao(): GameRecordDao
     abstract fun radioDao(): RadioDao
     abstract fun podcastDao(): PodcastDao
     abstract fun broadcastHistoryDao(): BroadcastHistoryDao
@@ -237,6 +234,10 @@ abstract class XpiderDatabase : RoomDatabase() {
                     )
                     db.execSQL("CREATE INDEX IF NOT EXISTS index_broadcast_songs_historyId ON broadcast_songs (historyId)")
                 }
+            },
+            object : Migration(14, 15) {
+                /** The app has no games any more. Their two tables stay as they are, with the records of the user, but nobody reads them. */
+                override fun migrate(db: SupportSQLiteDatabase) = Unit
             }
         )
     }

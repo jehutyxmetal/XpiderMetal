@@ -3,10 +3,7 @@ package com.jehutyx.apps.xpidermetal.ui.newmusic
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -14,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,19 +19,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,8 +63,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.core.model.FolderPlace
@@ -105,8 +97,6 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.Edit
@@ -139,13 +129,16 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
     var isMenuOpen by remember { mutableStateOf(false) }
     var renamed by remember { mutableStateOf<Any?>(null) }
     var deleted by remember { mutableStateOf<NewFolder?>(null) }
-    val isGrid = viewModel.isGrid.collectAsStateWithLifecycle().value ?: true
     var proposed by remember { mutableStateOf<Pair<FolderPlace, Int>?>(null) }
     val scope = rememberCoroutineScope()
     val tokens = LocalXpiderTokens.current
     val isIdle = state.work == null && move?.isRunning != true && unpacking == null
-    // There is no notification to stop it from
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.player.pause() }
+    // Each folder has its own place in the list, so that going back leaves the user on the one that they had entered
+    val list = remember(state.folder) { viewModel.placeIn(state.folder).let { (index, offset) -> LazyListState(index, offset) } }
+    DisposableEffect(list) {
+        val folder = state.folder
+        onDispose { viewModel.keepPlace(folder, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset) }
+    }
     BackHandler(enabled = state.selected.isNotEmpty() || state.folder.isNotEmpty()) {
         if (state.selected.isNotEmpty()) viewModel.clearSelection() else viewModel.goUp()
     }
@@ -169,12 +162,6 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
             actions = {
                 if (!isIdle || state.isReading) Spinner(Modifier.padding(horizontal = 12.dp).size(20.dp))
                 if (state.place != null) {
-                    IconButton(onClick = { viewModel.setGrid(!isGrid) }) {
-                        Icon(
-                            if (isGrid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                            contentDescription = stringResource(if (isGrid) R.string.new_music_as_list else R.string.new_music_as_grid)
-                        )
-                    }
                     IconButton(onClick = viewModel::toggleAll, enabled = isIdle && state.content.files.isNotEmpty()) {
                         Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.select_all))
                     }
@@ -195,11 +182,10 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
             }
         )
         val place = state.place
-        val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
         val works = state.work == NewMusicWork.CHANGING || state.work == NewMusicWork.WRITING || move?.isRunning == true
         Box(Modifier.weight(1f)) {
-        LazyVerticalGrid(GridCells.Fixed(FOLDER_COLUMNS), modifier = Modifier.fillMaxSize()) {
-            item(key = "head", span = whole) {
+        LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
+            item(key = "head") {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = tokens.spaceMd, vertical = tokens.spaceSm),
                     verticalArrangement = Arrangement.spacedBy(tokens.spaceSm)
@@ -237,28 +223,15 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
             }
             if (state.error == null && !state.isLoading) {
                 if (state.folder.isNotEmpty()) {
-                    item(key = "up", span = whole) {
+                    item(key = "up") {
                         val above = state.folder.substringBeforeLast('/', "").substringAfterLast('/').ifEmpty { place?.name.orEmpty() }
                         PlaceRow(Icons.Outlined.DriveFolderUpload, stringResource(R.string.new_music_back_to), above, Modifier.padding(horizontal = tokens.spaceMd), viewModel::goUp)
                     }
                 }
-                items(state.folders, key = { it.id }, span = { if (isGrid) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) { folder ->
+                items(state.folders, key = { it.id }) { folder ->
                     val inside = state.inside(folder)
                     val songs = inside.count { it.kind == NewFileKind.SONG }
-                    if (isGrid) FolderCard(
-                        name = folder.name,
-                        detail = pluralStringResource(R.plurals.songs, songs, songs),
-                        cover = state.coverFileOf(folder),
-                        viewModel = viewModel,
-                        isSelected = inside.isNotEmpty() && inside.all { it.id in state.selected },
-                        isEnabled = isIdle,
-                        canSelect = inside.isNotEmpty(),
-                        onToggle = { viewModel.toggle(folder) },
-                        onOpen = { viewModel.openFolder(folder.path) },
-                        onRename = { renamed = folder },
-                        onTrash = { viewModel.trash(folder) },
-                        onDelete = { deleted = folder }
-                    ) else EntryRow(
+                    EntryRow(
                         title = folder.name,
                         detail = pluralStringResource(R.plurals.songs, songs, songs),
                         isSelected = inside.isNotEmpty() && inside.all { it.id in state.selected },
@@ -271,7 +244,7 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                         onDelete = { deleted = folder }
                     ) { Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                items(state.files, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { file ->
+                items(state.files, key = { it.id }) { file ->
                     val info = state.infos[file.id]
                     EntryRow(
                         title = info?.text(SongField.TITLE)?.ifBlank { null } ?: file.name,
@@ -317,7 +290,7 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                     }
                     else -> {
                         if (state.selected.isNotEmpty()) {
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth()) {
                                 if (state.chosenArchives.isNotEmpty()) {
                                     Tool(Icons.Outlined.FolderZip, R.string.new_music_unpack) { viewModel.unpack(state.chosenArchives) }
                                 }
@@ -330,18 +303,17 @@ fun NewMusicScreen(viewModel: NewMusicViewModel, onBack: () -> Unit, onAllowFile
                                 Tool(Icons.Outlined.Delete, R.string.new_music_trash, viewModel::trashSelected)
                             }
                         }
-                        val count = state.toMove.size
-                        Button(
+                        val count = state.chosenSongs.size
+                        if (count > 0) Button(
                             onClick = {
                                 scope.launch {
                                     val last = viewModel.lastDestination()
                                     if (last == null) sheet = OpenSheet.DESTINATION else viewModel.reviewMove(last)
                                 }
                             },
-                            enabled = count > 0,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text(stringResource(if (state.selected.isEmpty()) R.string.new_music_move_all else R.string.new_music_move_some, count).uppercase(), maxLines = 1)
+                            Text(stringResource(R.string.new_music_move_some, count).uppercase(), maxLines = 1)
                         }
                     }
                 }
@@ -574,41 +546,6 @@ private fun EntryMenu(title: String, isEnabled: Boolean, tint: Color, onRename: 
     }
 }
 
-/** A folder in the grid. Holding it chooses it, as its box does. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun FolderCard(
-    name: String, detail: String, cover: NewFile?, viewModel: NewMusicViewModel, isSelected: Boolean, isEnabled: Boolean, canSelect: Boolean,
-    onToggle: () -> Unit, onOpen: () -> Unit, onRename: () -> Unit, onTrash: () -> Unit, onDelete: () -> Unit
-) {
-    val picture by produceState<Bitmap?>(null, cover?.id) { value = cover?.let { viewModel.coverOf(it) } }
-    val shape = RoundedCornerShape(LocalXpiderTokens.current.radiusAlbumArt)
-    Column(Modifier.padding(4.dp).clip(shape).combinedClickable(enabled = isEnabled, onLongClick = { if (canSelect) onToggle() }, onClick = onOpen)) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
-                .then(if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
-            contentAlignment = Alignment.Center
-        ) {
-            val shown = picture
-            if (shown == null) Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-            else Image(shown.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            // Over any cover
-            val behind = Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), CircleShape)
-            Box(Modifier.align(Alignment.TopStart).padding(2.dp).size(40.dp).then(behind)) {
-                Checkbox(checked = isSelected, onCheckedChange = { onToggle() }, enabled = isEnabled && canSelect, modifier = Modifier.fillMaxSize())
-            }
-            Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(40.dp).then(behind)) {
-                EntryMenu(name, isEnabled, MaterialTheme.colorScheme.onSurface, onRename, onTrash, onDelete)
-            }
-        }
-        Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp))
-        Text(
-            detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
-        )
-    }
-}
-
 @Composable
 private fun Spinner(modifier: Modifier) {
     val label = stringResource(R.string.new_music_busy)
@@ -624,8 +561,6 @@ private fun Working(modifier: Modifier) = Surface(modifier, shape = RoundedCorne
     }
 }
 
-private const val FOLDER_COLUMNS = 3
-
 @Composable
 private fun SongCover(file: NewFile, info: NewSongInfo?, viewModel: NewMusicViewModel) {
     val cover by produceState<Bitmap?>(null, file.id, info) { value = if (info?.hasCover == true || file.kind == NewFileKind.IMAGE) viewModel.coverOf(file) else null }
@@ -638,11 +573,17 @@ private fun SongCover(file: NewFile, info: NewSongInfo?, viewModel: NewMusicView
 }
 
 @Composable
-private fun Tool(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit) = AssistChip(
-    onClick = onClick,
-    label = { Text(stringResource(label)) },
-    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) }
-)
+private fun RowScope.Tool(icon: ImageVector, @StringRes label: Int, onClick: () -> Unit) = Column(
+    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally
+) {
+    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+    // All of them have to fit in a narrow screen
+    Text(
+        stringResource(label), style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
+    )
+}
 
 @Composable
 private fun Notice(text: String, onClose: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {

@@ -66,6 +66,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -104,6 +105,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.jehutyx.apps.xpidermetal.R
@@ -117,7 +119,7 @@ import com.jehutyx.apps.xpidermetal.core.util.LyricsCue
 import com.jehutyx.apps.xpidermetal.core.util.LyricsCues
 import com.jehutyx.apps.xpidermetal.ui.components.FormatBadge
 import com.jehutyx.apps.xpidermetal.ui.components.JellyfinBadge
-import com.jehutyx.apps.xpidermetal.ui.components.rememberBandcampOpener
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
 import com.jehutyx.apps.xpidermetal.ui.components.LyricsStatusBadge
 import com.jehutyx.apps.xpidermetal.ui.components.SleepTimerSheet
 import com.jehutyx.apps.xpidermetal.ui.components.SongTitle
@@ -177,7 +179,7 @@ fun NowPlayingScreen(
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val bandcamp = rememberBandcampOpener()
+    val openPage = LocalWebPages.current
     var lyricsToDelete by remember { mutableStateOf<Track?>(null) }
     var songToComment by remember { mutableStateOf<Track?>(null) }
 
@@ -206,9 +208,12 @@ fun NowPlayingScreen(
     // New lyrics are loaded once the times are saved, and that closes it
     var showTiming by remember(track?.id, activeLyrics?.rawText) { mutableStateOf(false) }
 
-    // Only when it opens: a player that is closed from the notification stays closed
-    LaunchedEffect(Unit) {
-        if (track == null) viewModel.playerController.showLast()
+    // Each time that it comes to the screen, also when the player was closed from its notification while it was not seen.
+    // One that is closed in front of the user stays closed. In the floating window it is only paused, so its start would not do
+    val isReady by viewModel.playerController.isReady.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        if (viewModel.playerController.state.value.currentTrack == null) viewModel.playerController.showLast()
+        onPauseOrDispose {}
     }
 
     BackHandler(enabled = showLyricsPane) { if (isLyricsMaximized) isLyricsMaximized = false else showLyricsPane = false }
@@ -294,7 +299,9 @@ fun NowPlayingScreen(
             ) {
                 if (track == null) {
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.nothing_playing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Until the player answers it is not known
+                        if (isReady) Text(stringResource(R.string.nothing_playing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else CircularProgressIndicator()
                     }
                     return@Scaffold
                 }
@@ -334,7 +341,7 @@ fun NowPlayingScreen(
                                 onDownloadSong(track)
                             }
                         }
-                        PlayerMenuItem(Icons.Outlined.SportsEsports, R.string.game_play_on) {
+                        PlayerMenuItem(Icons.Outlined.SportsEsports, R.string.trve_hero_play) {
                             close()
                             onOpenGame(track)
                         }
@@ -535,7 +542,7 @@ fun NowPlayingScreen(
                         OtherLyricsBadge(track.id) { onOpenLyricsSearch(track.id) }
                         JellyfinBadge(track)
                         bandcampPage?.let { page ->
-                            IconButton(onClick = { bandcamp.open(page, track.artist, album = track.album) }, modifier = Modifier.size(32.dp)) {
+                            IconButton(onClick = { openPage(page) }, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_bandcamp),
                                     contentDescription = stringResource(R.string.band_open_bandcamp),

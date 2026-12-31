@@ -115,13 +115,6 @@ class BandcampBandSource @Inject constructor(
         return withContext(Dispatchers.Default) { runCatching { parseAlbum(html) }.getOrNull() }?.let { BandLookup.Found(it) } ?: BandLookup.Failed
     }
 
-    /** See [parseAppLink]. */
-    suspend fun appLinkOf(page: String, isAlbum: Boolean, album: String): String? {
-        val url = if (isAlbum) page else "${page.trimEnd('/')}/music"
-        val html = client.getString(url, mapOf("User-Agent" to HttpHeaders.APP_USER_AGENT)) ?: return null
-        return withContext(Dispatchers.Default) { runCatching { parseAppLink(html, album) }.getOrNull() }
-    }
-
     private suspend fun load(ref: BandcampRef): BandcampBand? =
         client.getString("${ref.pageUrl}/music", mapOf("User-Agent" to HttpHeaders.APP_USER_AGENT))?.let { parsePage(it, ref) }
 
@@ -183,22 +176,6 @@ class BandcampBandSource @Inject constructor(
                     if (title.isEmpty()) null else BandcampRelease(title, cover, url)
                 }
             )
-        }
-
-        /** The address that the app has for a record: the one called [album], or the first one of the page. */
-        internal fun parseAppLink(html: String, album: String): String? {
-            val doc = Jsoup.parse(html)
-            val records = doc.select("li.music-grid-item[data-item-id]")
-            val chosen = records.find { album.isNotBlank() && MetalQueryNormalizer.isSameAlbum(it.selectFirst("p.title")?.ownText().orEmpty(), album) } ?: records.firstOrNull()
-            val (type, id) = if (chosen != null) {
-                chosen.attr("data-item-id").let { it.substringBefore('-').take(1) to it.substringAfter('-') }
-            } else {
-                // A band with a single record shows it instead of the list
-                val page = lenientJson.parseToJsonElement(doc.selectFirst("meta[name=bc-page-properties]")?.attr("content") ?: return null).jsonObject
-                page.textOrNull("item_type").orEmpty() to page.textOrNull("item_id").orEmpty()
-            }
-            if (type != "a" && type != "t" || id.isEmpty() || !id.all(Char::isDigit)) return null
-            return "x-bandcamp://show_tralbum?tralbum_type=$type&tralbum_id=$id"
         }
 
         /** From the data that the page has for the search engines. */

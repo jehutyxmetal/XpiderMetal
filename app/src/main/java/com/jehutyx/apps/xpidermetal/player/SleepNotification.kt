@@ -88,8 +88,14 @@ class SleepNotification @Inject constructor(
 
     private fun build(notice: SleepNotice): Notification {
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, strings.get(R.string.sleep_timer), NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, strings.get(R.string.sleep_timer), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
         )
+        // The importance of a channel can't be raised: with the old one it was hidden among the silent ones
+        manager.deleteNotificationChannel(OLD_CHANNEL)
         val state = notice.state
         val end = notice.endsAtMs
         val left = when {
@@ -136,6 +142,7 @@ class SleepNotification @Inject constructor(
             .addAction(0, strings.get(R.string.sleep_notice_stop), send(ACTION_STOP))
             .addAction(0, strings.get(R.string.sleep_reset), send(ACTION_RESTART))
             .build()
+            .apply { flags = flags or Notification.FLAG_NO_CLEAR }
     }
 
     private fun send(action: String): PendingIntent = PendingIntent.getBroadcast(
@@ -148,7 +155,8 @@ class SleepNotification @Inject constructor(
         internal const val ACTION_STOP = "com.jehutyx.apps.xpidermetal.STOP_SLEEP"
         internal const val ACTION_RESTART = "com.jehutyx.apps.xpidermetal.RESTART_SLEEP"
         internal const val ACTION_REMOVED = "com.jehutyx.apps.xpidermetal.SLEEP_NOTICE_REMOVED"
-        private const val CHANNEL = "sleep"
+        private const val CHANNEL = "sleep_mode"
+        private const val OLD_CHANNEL = "sleep"
         private const val ID = 53
         private const val REQUEST = 12
         private const val ORPHAN_MS = 5_000L

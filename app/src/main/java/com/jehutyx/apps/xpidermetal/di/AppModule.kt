@@ -4,7 +4,6 @@ import com.jehutyx.apps.xpidermetal.data.db.RadioDao
 import com.jehutyx.apps.xpidermetal.data.db.PodcastDao
 import com.jehutyx.apps.xpidermetal.data.db.BroadcastHistoryDao
 import com.jehutyx.apps.xpidermetal.data.db.YouTubeDownloadDao
-import com.jehutyx.apps.xpidermetal.data.db.GameRecordDao
 import com.jehutyx.apps.xpidermetal.data.db.SongSkipDao
 import android.content.Context
 import androidx.room.Room
@@ -77,8 +76,6 @@ object AppModule {
     @Provides
     fun provideSongSkipDao(db: XpiderDatabase): SongSkipDao = db.songSkipDao()
 
-    @Provides
-    fun provideGameRecordDao(db: XpiderDatabase): GameRecordDao = db.gameRecordDao()
 
     @Provides
     fun provideRadioDao(db: XpiderDatabase): RadioDao = db.radioDao()

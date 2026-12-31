@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jehutyx.apps.xpidermetal.core.model.Track
-import com.jehutyx.apps.xpidermetal.core.util.VisPlay
 import com.jehutyx.apps.xpidermetal.core.util.VisProfile
 import com.jehutyx.apps.xpidermetal.data.repository.LibraryRepository
 import com.jehutyx.apps.xpidermetal.data.repository.VisRepository
@@ -30,8 +29,7 @@ data class VisUiState(
     val songs: List<Track> = emptyList(),
     val profile: VisProfile? = null,
     /** By the id of the song. */
-    val comments: Map<Long, String> = emptyMap(),
-    val play: VisPlay? = null
+    val comments: Map<Long, String> = emptyMap()
 )
 
 @HiltViewModel
@@ -43,7 +41,7 @@ class VisViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** Null until it is read. */
-    val state: StateFlow<VisUiState?> = combine(visRepository.songs, visRepository.profile, visRepository.comments, visRepository.play, ::VisUiState)
+    val state: StateFlow<VisUiState?> = combine(visRepository.songs, visRepository.profile, visRepository.comments, ::VisUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val choices: StateFlow<SongChoices> = SongSet.choices(libraryRepository)

@@ -11,7 +11,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.jehutyx.apps.xpidermetal.core.game.SavedPuzzle
 import com.jehutyx.apps.xpidermetal.core.model.RadioFilter
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncEngine
 import com.jehutyx.apps.xpidermetal.core.model.AiSyncSettings
@@ -49,10 +48,6 @@ import com.jehutyx.apps.xpidermetal.core.model.ProgressEffect
 import com.jehutyx.apps.xpidermetal.core.model.ReplayGainMode
 import com.jehutyx.apps.xpidermetal.core.model.ScraperSiteConfig
 import com.jehutyx.apps.xpidermetal.core.model.ShuffleMethod
-import com.jehutyx.apps.xpidermetal.core.game.GameOptions
-import com.jehutyx.apps.xpidermetal.core.game.TapArea
-import com.jehutyx.apps.xpidermetal.core.game.TapShape
-import com.jehutyx.apps.xpidermetal.core.game.TapSize
 import com.jehutyx.apps.xpidermetal.core.model.SleepSettings
 import com.jehutyx.apps.xpidermetal.core.model.StreamQuality
 import com.jehutyx.apps.xpidermetal.core.model.ThemeConfig
@@ -63,6 +58,8 @@ import com.jehutyx.apps.xpidermetal.core.model.VisualizerStyle
 import com.jehutyx.apps.xpidermetal.core.model.moodSource
 import com.jehutyx.apps.xpidermetal.core.util.CoverEffect
 import com.jehutyx.apps.xpidermetal.core.util.FileNamePattern
+import com.jehutyx.apps.xpidermetal.core.util.FileNameTags
+import com.jehutyx.apps.xpidermetal.core.util.NewMusicNaming
 import com.jehutyx.apps.xpidermetal.core.util.Mood
 import com.jehutyx.apps.xpidermetal.core.util.MoveLayout
 import com.jehutyx.apps.xpidermetal.core.util.SongSkip
@@ -130,18 +127,10 @@ class AppSettingsRepository @Inject constructor(
         val OWN_BUILDS = stringPreferencesKey(OWN_BUILDS_KEY)
         val NEW_MUSIC_PLACE = stringPreferencesKey("new_music_place")
         val NEW_MUSIC_DESTINATION = stringPreferencesKey("new_music_destination")
-        val NEW_MUSIC_GRID = booleanPreferencesKey("new_music_grid")
+        val NEW_MUSIC_FOLDER_PATTERN = stringPreferencesKey("new_music_folder_pattern")
+        val NEW_MUSIC_READ_PATTERN = stringPreferencesKey("new_music_read_pattern")
+        val NEW_MUSIC_REPLACES_TAGS = booleanPreferencesKey("new_music_replaces_tags")
         val NEW_MUSIC_LAYOUT = stringPreferencesKey("new_music_layout")
-        val PUZZLE_SAVED = stringPreferencesKey("puzzle_saved")
-        val PUZZLE_AUTO_SOLVES = intPreferencesKey("puzzle_auto_solves")
-        val PUZZLE_NUMBERS = booleanPreferencesKey("puzzle_numbers")
-        val GAME_DELAY = intPreferencesKey("game_delay_ms")
-        val GAME_DELAY_BLUETOOTH = intPreferencesKey("game_delay_bluetooth_ms")
-        val GAME_TAP_SHAPE = stringPreferencesKey("game_tap_shape")
-        val GAME_TAP_SIZE = stringPreferencesKey("game_tap_size")
-        val GAME_TAP_AREA = stringPreferencesKey("game_tap_area")
-        val GAME_BREAKS_NOTES = booleanPreferencesKey("game_breaks_notes")
-        val GAME_RECENT = stringPreferencesKey("game_recent_songs")
         val TAG_SUGGESTIONS = booleanPreferencesKey("tag_suggestions")
         val TAG_ADVANCED = booleanPreferencesKey("tag_editor_advanced")
 
@@ -486,10 +475,26 @@ class AppSettingsRepository @Inject constructor(
     val newMusicDestination: Flow<FolderPlace?> =
         context.settingsDataStore.data.map { FolderPlace.decode(it[Keys.NEW_MUSIC_DESTINATION]) }.distinctUntilChanged()
 
-    val newMusicGrid: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.NEW_MUSIC_GRID] ?: true }.distinctUntilChanged()
+    val newMusicNaming: Flow<NewMusicNaming> = context.settingsDataStore.data.map { it.newMusicNaming() }.distinctUntilChanged()
 
-    suspend fun setNewMusicGrid(isGrid: Boolean) {
-        context.settingsDataStore.edit { it[Keys.NEW_MUSIC_GRID] = isGrid }
+    suspend fun updateNewMusicNaming(change: (NewMusicNaming) -> NewMusicNaming) {
+        context.settingsDataStore.edit {
+            val naming = change(it.newMusicNaming())
+            it[Keys.FILE_NAME_PATTERN] = naming.filePattern
+            it[Keys.NEW_MUSIC_FOLDER_PATTERN] = naming.folderPattern
+            if (naming.readPattern == null) it -= Keys.NEW_MUSIC_READ_PATTERN else it[Keys.NEW_MUSIC_READ_PATTERN] = naming.readPattern
+            it[Keys.NEW_MUSIC_REPLACES_TAGS] = naming.replacesTags
+        }
+    }
+
+    private fun Preferences.newMusicNaming(): NewMusicNaming {
+        val usual = NewMusicNaming()
+        return NewMusicNaming(
+            filePattern = this[Keys.FILE_NAME_PATTERN] ?: usual.filePattern,
+            folderPattern = this[Keys.NEW_MUSIC_FOLDER_PATTERN] ?: usual.folderPattern,
+            readPattern = this[Keys.NEW_MUSIC_READ_PATTERN]?.takeIf { it in FileNameTags.PATTERNS },
+            replacesTags = this[Keys.NEW_MUSIC_REPLACES_TAGS] ?: usual.replacesTags
+        )
     }
 
     val newMusicLayout: Flow<MoveLayout> =
@@ -504,66 +509,6 @@ class AppSettingsRepository @Inject constructor(
             it[Keys.NEW_MUSIC_DESTINATION] = destination.encode()
             it[Keys.NEW_MUSIC_LAYOUT] = layout.name
         }
-    }
-
-    /** How much later than the player says the song is heard in the game. Bluetooth has its own. */
-    fun gameDelayMs(isBluetooth: Boolean): Flow<Int> = context.settingsDataStore.data
-        .map { prefs -> prefs[if (isBluetooth) Keys.GAME_DELAY_BLUETOOTH else Keys.GAME_DELAY] ?: 0 }
-        .distinctUntilChanged()
-
-    suspend fun setGameDelayMs(isBluetooth: Boolean, delayMs: Int) {
-        context.settingsDataStore.edit { it[if (isBluetooth) Keys.GAME_DELAY_BLUETOOTH else Keys.GAME_DELAY] = delayMs }
-    }
-
-    val gameOptions: Flow<GameOptions> = context.settingsDataStore.data.map { prefs ->
-        val usual = GameOptions()
-        GameOptions(
-            shape = TapShape.entries.find { it.name == prefs[Keys.GAME_TAP_SHAPE] } ?: usual.shape,
-            size = TapSize.entries.find { it.name == prefs[Keys.GAME_TAP_SIZE] } ?: usual.size,
-            area = TapArea.entries.find { it.name == prefs[Keys.GAME_TAP_AREA] } ?: usual.area,
-            breaksNotes = prefs[Keys.GAME_BREAKS_NOTES] ?: usual.breaksNotes
-        )
-    }.distinctUntilChanged()
-
-    /** The ids of the last songs that were played in the game, the last one first. Also those that were left before their end. */
-    val gameRecent: Flow<List<Long>> = context.settingsDataStore.data.map { it.gameRecent() }.distinctUntilChanged()
-
-    suspend fun addGameRecent(trackId: Long) {
-        context.settingsDataStore.edit { it[Keys.GAME_RECENT] = (listOf(trackId) + it.gameRecent()).distinct().take(MAX_GAME_RECENT).joinToString(",") }
-    }
-
-    private fun Preferences.gameRecent(): List<Long> = this[Keys.GAME_RECENT]?.split(',')?.mapNotNull(String::toLongOrNull).orEmpty()
-
-    suspend fun setGameOptions(options: GameOptions) {
-        context.settingsDataStore.edit {
-            it[Keys.GAME_TAP_SHAPE] = options.shape.name
-            it[Keys.GAME_TAP_SIZE] = options.size.name
-            it[Keys.GAME_TAP_AREA] = options.area.name
-            it[Keys.GAME_BREAKS_NOTES] = options.breaksNotes
-        }
-    }
-
-    /** The puzzle that was left before its end. */
-    val savedPuzzle: Flow<SavedPuzzle?> = context.settingsDataStore.data
-        .map { prefs -> prefs[Keys.PUZZLE_SAVED]?.let(SavedPuzzle::decode) }
-        .distinctUntilChanged()
-
-    suspend fun setSavedPuzzle(saved: SavedPuzzle?) {
-        context.settingsDataStore.edit { if (saved == null) it -= Keys.PUZZLE_SAVED else it[Keys.PUZZLE_SAVED] = saved.encode() }
-    }
-
-    /** How many puzzles the app was asked to solve. */
-    val puzzleAutoSolves: Flow<Int> = context.settingsDataStore.data.map { it[Keys.PUZZLE_AUTO_SOLVES] ?: 0 }.distinctUntilChanged()
-
-    suspend fun countPuzzleAutoSolve() {
-        context.settingsDataStore.edit { it[Keys.PUZZLE_AUTO_SOLVES] = (it[Keys.PUZZLE_AUTO_SOLVES] ?: 0) + 1 }
-    }
-
-    /** Whether the pieces of the puzzle have their number. */
-    val puzzleNumbers: Flow<Boolean> = context.settingsDataStore.data.map { it[Keys.PUZZLE_NUMBERS] ?: false }.distinctUntilChanged()
-
-    suspend fun setPuzzleNumbers(isOn: Boolean) {
-        context.settingsDataStore.edit { it[Keys.PUZZLE_NUMBERS] = isOn }
     }
 
     val headsetSettings: Flow<HeadsetSettings> = context.settingsDataStore.data
@@ -1133,4 +1078,3 @@ class AppSettingsRepository @Inject constructor(
 }
 
 /** More than are shown, since some may not be in the phone any more. */
-private const val MAX_GAME_RECENT = 60

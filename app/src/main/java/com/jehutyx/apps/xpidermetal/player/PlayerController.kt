@@ -2,6 +2,7 @@ package com.jehutyx.apps.xpidermetal.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -38,9 +39,12 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -104,6 +108,27 @@ class PlayerController @Inject constructor(
     /** Exact position, not limited to the ticker's resolution. */
     fun currentPositionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
 
+    /** False until the player says what it has. Before that, an empty [state] means nothing. */
+    private val _isReady = MutableStateFlow(false)
+    val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+    private var retryJob: Job? = null
+    private var failures = 0
+
+    // Before the init, which already uses it
+    private val connectionListener = object : MediaController.Listener {
+        /** Android ended the service, or it failed. What was on screen stays there until the new one answers. */
+        override fun onDisconnected(controller: MediaController) {
+            if (this@PlayerController.controller !== controller) return
+            this@PlayerController.controller = null
+            positionTickerJob?.cancel()
+            queueJob?.cancel()
+            loadedQueue = null
+            _isReady.value = false
+            _state.update { it.copy(isPlaying = false) }
+            retryLater()
+        }
+    }
+
     init {
         connect()
         scope.launch {
@@ -118,20 +143,45 @@ class PlayerController @Inject constructor(
 
     private fun connect() {
         val token = SessionToken(context, ComponentName(context, XpiderPlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = MediaController.Builder(context, token).setListener(connectionListener).buildAsync()
         controllerFuture = future
         future.addListener(
             {
-                runCatching {
+                try {
                     val mc = future.get()
                     controller = mc
+                    failures = 0
                     mc.addListener(playerListener)
                     syncStateFromController()
                     startPositionTicker()
+                } catch (e: ExecutionException) {
+                    Log.w("PlayerController", "The player did not answer", e)
+                    retryLater()
+                } catch (_: CancellationException) {
+                    retryLater()
                 }
             },
             MoreExecutors.directExecutor()
         )
+    }
+
+    /** Each time later, and not forever: [ensureConnected] tries again when the user comes back. */
+    private fun retryLater() {
+        if (failures >= MAX_RETRIES) return
+        failures++
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(RETRY_MS * failures)
+            connect()
+        }
+    }
+
+    /** Without this, an app that lost the player would show that there is no song until it was opened anew. */
+    fun ensureConnected() {
+        if (controller?.isConnected == true || controllerFuture?.isDone == false) return
+        failures = 0
+        retryJob?.cancel()
+        connect()
     }
 
     private val playerListener = object : Player.Listener {
@@ -211,6 +261,7 @@ class PlayerController @Inject constructor(
             hasNext = mc.mediaItemCount > 1 && mc.hasNextMediaItem(),
             hasPrevious = mc.mediaItemCount > 1 && mc.hasPreviousMediaItem()
         )
+        _isReady.value = true
     }
 
     /** Where the song at [index] of the queue on screen is in the player. */
@@ -363,7 +414,10 @@ class PlayerController @Inject constructor(
     }
 
     /** Puts back what was playing the last time, without starting it. */
-    fun showLast() = lastQueueStore.requestLast()
+    fun showLast() {
+        ensureConnected()
+        lastQueueStore.requestLast()
+    }
 
     /** From the radio or a podcast to the music that was playing before. */
     fun goBackToMusic() {
@@ -462,5 +516,7 @@ class PlayerController @Inject constructor(
     private companion object {
         /** For the service to read the last queue. */
         const val RESTORE_MS = 3_000L
+        const val RETRY_MS = 1_000L
+        const val MAX_RETRIES = 5
     }
 }

@@ -35,13 +35,14 @@
     <!-- To hand a new version of this app to the installer of Android, which asks the user -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Google Drive keeps the backups, LLM Hub makes the images of the songs, and Bandcamp opens the pages of the bands -->
+    <!-- Google Drive keeps the backups and LLM Hub makes the images of the songs -->
     <queries>
         <package android:name="com.google.android.apps.docs" />
         <package android:name="app.llmhub" />
         <package android:name="com.llmhub.llmhub" />
-        <package android:name="com.bandcamp.android" />
         <!-- Xpider Metal Trve Hero, see TrveHero -->
+        <package android:name="com.jehutyx.apps.trvehero" />
+        <package android:name="com.jehutyx.apps.trvehero.debug" />
         <intent>
             <action android:name="com.jehutyx.apps.trvehero.action.PLAY_SONG" />
             <data android:scheme="content" android:mimeType="audio/*" />
@@ -89,6 +90,11 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- The new music that is being put in order, which has its own player -->
+        <service
+            android:name=".player.NewMusicService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <!-- Only the system can send it -->
         <receiver
             android:name=".player.BluetoothConnectReceiver"

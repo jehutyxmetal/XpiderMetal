@@ -1,11 +1,8 @@
 package com.jehutyx.apps.xpidermetal.ui.web
 
 import android.annotation.SuppressLint
-import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Bundle
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -42,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.jehutyx.apps.xpidermetal.R
 import com.jehutyx.apps.xpidermetal.ui.skin.Button
 import com.jehutyx.apps.xpidermetal.ui.skin.TopAppBar
@@ -57,16 +55,25 @@ private enum class Problem(@StringRes val text: Int) {
     NOT_LOADED(R.string.web_not_loaded)
 }
 
-/** The page inside the app. Google may not let sign in here, and then it can be opened in the browser. */
+/** A page inside the app, which can also be opened in the browser: Google, for example, may not let sign in here. */
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun GeminiWebScreen(page: GeminiPage, onBack: () -> Unit) {
+fun WebScreen(url: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
-    var host by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    // The one on screen, which may be another one by now
+    var address by remember { mutableStateOf(url) }
+    val host = Uri.parse(address).host.orEmpty()
     var problem by remember { mutableStateOf<Problem?>(null) }
+
+    // What sounds or moves in it stops while nobody sees it
+    LifecycleResumeEffect(webView) {
+        webView?.onResume()
+        onPauseOrDispose { webView?.onPause() }
+    }
 
     BackHandler {
         val shown = webView
@@ -77,7 +84,7 @@ fun GeminiWebScreen(page: GeminiPage, onBack: () -> Unit) {
         TopAppBar(
             title = {
                 Column {
-                    Text(stringResource(page.title), style = MaterialTheme.typography.titleMedium)
+                    Text(title.ifBlank { host }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Whose page it is, before writing a password in it
                     Text(
                         text = host,
@@ -95,7 +102,7 @@ fun GeminiWebScreen(page: GeminiPage, onBack: () -> Unit) {
                 IconButton(onClick = { webView?.reload() }) {
                     Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.browser_reload))
                 }
-                IconButton(onClick = { openInBrowser(context, page.url) }) {
+                IconButton(onClick = { openInBrowser(context, address) }) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.web_open_browser))
                 }
             }
@@ -104,7 +111,7 @@ fun GeminiWebScreen(page: GeminiPage, onBack: () -> Unit) {
         problem?.let { current ->
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(current.text), style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = { openInBrowser(context, page.url) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { openInBrowser(context, address) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.web_open_browser))
                 }
             }
@@ -118,17 +125,17 @@ fun GeminiWebScreen(page: GeminiPage, onBack: () -> Unit) {
                     settings.displayZoomControls = false
                     webViewClient = object : WebViewClient() {
                         /** Other apps are never opened from here. */
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                            request.url.scheme != "https"
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !isWebPage(request.url)
 
                         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                             problem = null
-                            host = Uri.parse(url).host.orEmpty()
+                            title = ""
+                            address = url
                         }
 
                         /** Also when the page changes its address without loading another one. */
                         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                            host = Uri.parse(url).host.orEmpty()
+                            address = url
                             if (isRejectedSignIn(url)) problem = Problem.SIGN_IN_REJECTED
                         }
 
@@ -140,8 +147,15 @@ fun GeminiWebScreen(page: GeminiPage, onBack: () -> Unit) {
                         override fun onProgressChanged(view: WebView, newProgress: Int) {
                             progress = newProgress
                         }
+
+                        override fun onReceivedTitle(view: WebView, newTitle: String?) {
+                            // Until it has one, it is the address
+                            title = newTitle.orEmpty().takeIf { !it.startsWith("http") }.orEmpty()
+                        }
                     }
-                    loadUrl(page.url)
+                    // Such as the installer of an app: the browser knows what to do with a file
+                    setDownloadListener { file, _, _, _, _ -> if (isWebPage(Uri.parse(file))) openInBrowser(ctx, file) }
+                    loadUrl(url)
                     webView = this
                 }
             },
@@ -158,16 +172,11 @@ fun GeminiWebScreen(page: GeminiPage, onBack: () -> Unit) {
     }
 }
 
+private fun isWebPage(address: Uri) = address.scheme == "https" || address.scheme == "http"
+
 /** Google refuses some accounts inside other apps, to protect their passwords. */
 private fun isRejectedSignIn(url: String): Boolean {
     val uri = Uri.parse(url)
     return uri.host == "accounts.google.com" &&
         (uri.path.orEmpty().contains("/signin/rejected") || url.contains("disallowed_useragent"))
-}
-
-/** As a tab over the app if the browser can, with the session that the user already has there. */
-private fun openInBrowser(context: Context, url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
-    runCatching { context.startActivity(intent) }
 }

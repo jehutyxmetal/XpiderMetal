@@ -16,7 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -92,15 +92,10 @@ private fun labelOf(section: HomeSection): String = stringResource(
 @Composable
 internal fun ShareContent() {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openPage = LocalWebPages.current
     val clipboard = LocalClipboardManager.current
     val message = stringResource(R.string.share_message, REPOSITORY, LATEST_RELEASE)
     val noApp = stringResource(R.string.share_no_app)
-    // Throws when no app can open web pages
-    val open = { url: String ->
-        runCatching { uriHandler.openUri(url) }.onFailure { Toast.makeText(context, noApp, Toast.LENGTH_SHORT).show() }
-        Unit
-    }
     Text(stringResource(R.string.share_desc), style = MaterialTheme.typography.bodyLarge)
     Button(
         onClick = {
@@ -113,8 +108,8 @@ internal fun ShareContent() {
         },
         modifier = Modifier.fillMaxWidth()
     ) { Text(stringResource(R.string.share_action)) }
-    OptionRow(Icons.Outlined.Code, stringResource(R.string.share_repository), { open(REPOSITORY) }, REPOSITORY.removePrefix("https://"), contentPadding = PaddingValues(0.dp))
-    OptionRow(Icons.Outlined.Download, stringResource(R.string.share_release), { open(LATEST_RELEASE) }, LATEST_RELEASE.removePrefix("https://"), contentPadding = PaddingValues(0.dp))
+    OptionRow(Icons.Outlined.Code, stringResource(R.string.share_repository), { openPage(REPOSITORY) }, REPOSITORY.removePrefix("https://"), contentPadding = PaddingValues(0.dp))
+    OptionRow(Icons.Outlined.Download, stringResource(R.string.share_release), { openPage(LATEST_RELEASE) }, LATEST_RELEASE.removePrefix("https://"), contentPadding = PaddingValues(0.dp))
     GroupLabel(stringResource(R.string.share_obtainium))
     Text(stringResource(R.string.share_obtainium_desc), style = MaterialTheme.typography.bodyMedium)
     SelectionContainer { Text(REPOSITORY, style = MaterialTheme.typography.bodyLarge) }

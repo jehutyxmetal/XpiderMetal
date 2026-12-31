@@ -1,4 +1,4 @@
-package com.jehutyx.apps.xpidermetal.ui.game
+package com.jehutyx.apps.xpidermetal.ui.components
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -12,8 +12,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Xpider Metal Trve Hero, the game that was born from Metal Hero and is an app of its own. */
+/** Xpider Metal Trve Hero, the game that plays the songs of this app and is an app of its own. */
 object TrveHero {
+    /** Where it is downloaded from. */
+    const val PAGE = "https://github.com/jehutyxmetal/XpiderMetalTrveHero"
+
     /** The game knows it too: it can't change. */
     private const val PLAY_SONG = "com.jehutyx.apps.trvehero.action.PLAY_SONG"
     private const val APP = "com.jehutyx.apps.trvehero"
@@ -29,6 +32,9 @@ object TrveHero {
             // In its own place among the recent apps, and over what it had open
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
+
+    /** To open it without a song. Null if it is not installed. */
+    fun intentFor(context: Context): Intent? = APPS.firstNotNullOfOrNull(context.packageManager::getLaunchIntentForPackage)
 
     /** Stops the music first: with it, the floating window of the player would stay over the buttons of the game. */
     suspend fun open(context: Context, intent: Intent, player: PlayerController) {

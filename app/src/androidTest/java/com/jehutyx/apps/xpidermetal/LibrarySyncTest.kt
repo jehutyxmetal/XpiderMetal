@@ -227,8 +227,6 @@ class LibrarySyncTest {
             )
             assertEquals(listOf(MonthlyPlaysEntity.monthOf(10)), stats.observeMonths().first())
             assertTrue(migrated.youTubeDownloadDao().observeAll().first().isEmpty())
-            assertTrue(migrated.gameRecordDao().observeGames().first().isEmpty())
-            assertTrue(migrated.gameRecordDao().observePuzzles().first().isEmpty())
             assertTrue(migrated.radioDao().getAll().isEmpty())
             assertTrue(migrated.podcastDao().getSubscribed().isEmpty())
             assertTrue(migrated.broadcastHistoryDao().getAll().isEmpty())

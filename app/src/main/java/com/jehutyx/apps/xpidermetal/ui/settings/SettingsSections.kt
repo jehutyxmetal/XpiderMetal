@@ -56,7 +56,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.BuildConfig
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.outlined.SportsEsports
 import com.jehutyx.apps.xpidermetal.R
+import com.jehutyx.apps.xpidermetal.ui.components.OptionRow
+import com.jehutyx.apps.xpidermetal.ui.components.TrveHero
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
 import com.jehutyx.apps.xpidermetal.core.model.LyricsSaveTarget
 import com.jehutyx.apps.xpidermetal.core.model.AppLanguage
 import com.jehutyx.apps.xpidermetal.core.model.CustomThemePalette
@@ -617,6 +622,12 @@ internal fun AboutContent() {
         )
         Spacer(Modifier.height(16.dp))
         UpdateSection()
+        Spacer(Modifier.height(24.dp))
+        val openPage = LocalWebPages.current
+        OptionRow(
+            Icons.Outlined.SportsEsports, stringResource(R.string.trve_hero_download), { openPage(TrveHero.PAGE) },
+            stringResource(R.string.trve_hero_about), contentPadding = PaddingValues(0.dp)
+        )
         Spacer(Modifier.height(24.dp))
         ComponentList()
     }

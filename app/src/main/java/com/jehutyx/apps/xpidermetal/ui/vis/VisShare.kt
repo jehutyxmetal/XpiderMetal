@@ -48,13 +48,10 @@ internal object VisShare {
     }
 
     private fun titleOf(context: Context, state: VisUiState) =
-        context.getString(R.string.vis_share_subject, context.getString(state.profile?.mood?.visName ?: R.string.vis_play))
+        context.getString(R.string.vis_share_subject, context.getString(state.profile?.mood?.visName ?: R.string.vis_title))
 
     private fun traitsOf(context: Context, state: VisUiState): List<Pair<String, Float>> =
         state.profile?.traits.orEmpty().map { (trait, value) -> context.getString(trait.label) to value }
-
-    private fun playOf(context: Context, state: VisUiState): List<Pair<String, Float>> =
-        state.play?.traits.orEmpty().map { (trait, value) -> context.getString(trait.label) to value }
 
     private fun factsOf(context: Context, profile: VisProfile): String = listOfNotNull(
         profile.topArtist, profile.topGenre, profile.decade?.let { context.getString(R.string.vis_widget_decade, it) },
@@ -70,8 +67,6 @@ internal object VisShare {
             add(factsOf(context, it))
             add(traitsOf(context, state).joinToString(" · ") { (name, value) -> "$name ${percent(value)}" })
         }
-        val play = playOf(context, state)
-        if (play.isNotEmpty()) add("${context.getString(R.string.vis_play)}: " + play.joinToString(" · ") { (name, value) -> "$name ${percent(value)}" })
         add(context.getString(R.string.vis_share_note))
         add("${context.getString(R.string.vis_share_get)}: $REPOSITORY")
     }.joinToString("\n\n")
@@ -97,13 +92,6 @@ internal object VisShare {
                 paragraph(factsOf(context, profile), 32f, VisGold.toArgb())
                 space(44)
                 bars(traitsOf(context, state))
-            }
-            val play = playOf(context, state)
-            if (play.isNotEmpty()) {
-                space(36)
-                line(context.getString(R.string.vis_play).uppercase(), R.font.space_mono_bold, 30f, VisGold.toArgb(), spacing = 0.12f)
-                space(24)
-                bars(play)
             }
             space(28)
             paragraph(context.getString(R.string.vis_share_note), 28f, QUIET)

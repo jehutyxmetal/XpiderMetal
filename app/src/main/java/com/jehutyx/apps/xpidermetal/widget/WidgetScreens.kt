@@ -12,12 +12,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The screen of the app that somebody asked for in a widget, or in a shortcut of the home screen. */
+/** The screen of the app that somebody asked for in a widget or in a notification. */
 data class WidgetScreen(val kind: Kind, val trackId: Long = 0L) {
-    enum class Kind { NOW_PLAYING, VIS, LYRICS_SEARCH, LYRICS_EDITOR, METAL_HERO, PUZZLE }
+    enum class Kind { NOW_PLAYING, VIS, LYRICS_SEARCH, LYRICS_EDITOR, NEW_MUSIC }
 
-    fun intent(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 25, request(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    /** @param requestCode another one for those that must not take the place of the ones of the widgets */
+    fun intent(context: Context, requestCode: Int = 25): PendingIntent = PendingIntent.getActivity(
+        context, requestCode, request(context), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
     fun request(context: Context): Intent = Intent(context, MainActivity::class.java).setAction(PREFIX + kind.name).putExtra(TRACK, trackId)

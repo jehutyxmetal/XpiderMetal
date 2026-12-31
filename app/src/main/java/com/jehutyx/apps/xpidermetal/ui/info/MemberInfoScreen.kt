@@ -21,7 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,7 +39,7 @@ fun MemberInfoScreen(
     onOpenArtist: (String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
+    val openPage = LocalWebPages.current
     InfoScaffold(title = viewModel.name, onBack = onBack, onOpenNowPlaying = onOpenNowPlaying) {
         SourceSection("Encyclopaedia Metallum", viewModel.name, state.page, viewModel::load) { (photoUrl, bands) ->
             if (photoUrl != null) {
@@ -63,8 +63,7 @@ fun MemberInfoScreen(
                             isInLibrary = libraryName != null,
                             onClick = when {
                                 libraryName != null -> ({ onOpenArtist(libraryName) })
-                                // Throws when no app can open web pages
-                                band.pageUrl != null -> ({ runCatching { uriHandler.openUri(band.pageUrl) } })
+                                band.pageUrl != null -> ({ openPage(band.pageUrl) })
                                 else -> null
                             }
                         )

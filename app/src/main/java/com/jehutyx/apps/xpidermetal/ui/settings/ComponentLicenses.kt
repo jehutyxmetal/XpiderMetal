@@ -24,7 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.R
@@ -77,7 +77,7 @@ private fun AppComponent.label(): String = name ?: stringResource(R.string.compo
 @Composable
 private fun LicenseSheet(component: AppComponent, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
+    val openPage = LocalWebPages.current
     val license = component.license
     val paragraphs by produceState(emptyList<String>(), license) {
         value = license.asset?.let { asset ->
@@ -118,7 +118,7 @@ private fun LicenseSheet(component: AppComponent, onDismiss: () -> Unit) {
                         )
                     }
                     OutlinedButton(
-                        onClick = { runCatching { uriHandler.openUri(component.url) } },
+                        onClick = { openPage(component.url) },
                         modifier = Modifier.padding(top = 8.dp)
                     ) {
                         Text(stringResource(R.string.component_website))
@@ -129,7 +129,7 @@ private fun LicenseSheet(component: AppComponent, onDismiss: () -> Unit) {
                 item {
                     Text(stringResource(R.string.component_terms_online), style = MaterialTheme.typography.bodyMedium)
                     OutlinedButton(
-                        onClick = { runCatching { uriHandler.openUri(license.url) } },
+                        onClick = { openPage(license.url) },
                         modifier = Modifier.padding(top = 8.dp)
                     ) {
                         Text(stringResource(R.string.component_terms))

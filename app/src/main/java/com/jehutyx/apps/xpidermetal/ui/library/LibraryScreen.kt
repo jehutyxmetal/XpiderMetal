@@ -30,7 +30,6 @@ import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -56,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jehutyx.apps.xpidermetal.R
@@ -488,7 +486,7 @@ fun LibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    if (playlist.isOfGames) Icons.Outlined.SportsEsports else Icons.AutoMirrored.Outlined.PlaylistPlay,
+                                    Icons.AutoMirrored.Outlined.PlaylistPlay,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -497,10 +495,8 @@ fun LibraryScreen(
                                     Text(playlist.name, style = MaterialTheme.typography.titleMedium)
                                     Text(pluralStringResource(R.plurals.songs, playlist.trackCount, playlist.trackCount), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                if (!playlist.isOfGames) {
-                                    IconButton(onClick = { viewModel.deletePlaylist(playlist.id) }) {
-                                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete_playlist))
-                                    }
+                                IconButton(onClick = { viewModel.deletePlaylist(playlist.id) }) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete_playlist))
                                 }
                             }
                         }

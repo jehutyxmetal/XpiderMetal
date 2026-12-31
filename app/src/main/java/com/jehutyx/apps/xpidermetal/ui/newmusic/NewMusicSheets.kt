@@ -57,7 +57,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -504,8 +506,10 @@ private fun FolderImage(file: NewFile, isChosen: Boolean, viewModel: NewMusicVie
 
 @Composable
 internal fun FromNamesSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, onDismiss: () -> Unit) {
-    var pattern by remember { mutableStateOf<String?>(null) }
-    var replaces by remember { mutableStateOf(false) }
+    val naming by viewModel.naming.collectAsStateWithLifecycle()
+    val saved = naming ?: return
+    val pattern = saved.readPattern
+    val replaces = saved.replacesTags
     val changes = remember(pattern, replaces, state.infos) { viewModel.tagsFromNames(pattern, replaces) }
     val count = changes.count { it.value.isNotEmpty() }
     TallSheet(
@@ -528,12 +532,12 @@ internal fun FromNamesSheet(viewModel: NewMusicViewModel, state: NewMusicUiState
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Quiet(stringResource(R.string.new_music_from_name_note))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectableChip(pattern == null, stringResource(R.string.new_music_automatic)) { pattern = null }
-                        FileNameTags.PATTERNS.forEach { SelectableChip(pattern == it, it) { pattern = it } }
+                        SelectableChip(pattern == null, stringResource(R.string.new_music_automatic)) { viewModel.saveNaming { it.copy(readPattern = null) } }
+                        FileNameTags.PATTERNS.forEach { example -> SelectableChip(pattern == example, example) { viewModel.saveNaming { it.copy(readPattern = example) } } }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.new_music_replace_tags), modifier = Modifier.weight(1f))
-                        Switch(checked = replaces, onCheckedChange = { replaces = it })
+                        Switch(checked = replaces, onCheckedChange = { isOn -> viewModel.saveNaming { it.copy(replacesTags = isOn) } })
                     }
                 }
             }
@@ -550,7 +554,13 @@ internal fun FromNamesSheet(viewModel: NewMusicViewModel, state: NewMusicUiState
 internal fun FolderNameSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, folder: NewFolder, onDismiss: () -> Unit) {
     // Without songs there is nothing to make it from
     val hasSongs = remember { state.content.songs.any { NewMusic.isIn(it.folder, folder.path) } }
-    var pattern by remember { mutableStateOf(if (hasSongs) FolderPattern.EXAMPLES.first() else folder.name) }
+    val naming by viewModel.naming.collectAsStateWithLifecycle()
+    val saved = naming ?: return
+    var pattern by remember { mutableStateOf(if (hasSongs) saved.folderPattern else folder.name) }
+    KeepPattern(pattern) { chosen ->
+        // A name as it is only suits this folder
+        if (FolderPattern.isValid(chosen) && FolderPattern.tokensIn(chosen).isNotEmpty()) viewModel.saveNaming { it.copy(folderPattern = chosen) }
+    }
     val values = remember(state.infos) { state.commonIn(folder) }
     val usesTokens = FolderPattern.tokensIn(pattern).isNotEmpty()
     val target = remember(pattern, values) {
@@ -610,6 +620,15 @@ internal fun FolderNameSheet(viewModel: NewMusicViewModel, state: NewMusicUiStat
     }
 }
 
+/** Not with each letter that is written, but also when its sheet is closed. */
+@Composable
+private fun KeepPattern(pattern: String, onKeep: (String) -> Unit) {
+    val current by rememberUpdatedState(pattern)
+    val keep by rememberUpdatedState(onKeep)
+    val first = remember { pattern }
+    DisposableEffect(Unit) { onDispose { if (current != first) keep(current) } }
+}
+
 @Composable
 private fun Preview(before: String, after: String, isQuiet: Boolean = false) = Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
     Quiet(before)
@@ -618,9 +637,10 @@ private fun Preview(before: String, after: String, isQuiet: Boolean = false) = C
 
 @Composable
 internal fun RenameSheet(viewModel: NewMusicViewModel, state: NewMusicUiState, onDismiss: () -> Unit) {
-    val saved by viewModel.pattern.collectAsStateWithLifecycle()
-    val first = saved ?: return
-    var pattern by remember { mutableStateOf(first) }
+    val naming by viewModel.naming.collectAsStateWithLifecycle()
+    val saved = naming ?: return
+    var pattern by remember { mutableStateOf(saved.filePattern) }
+    KeepPattern(pattern) { chosen -> if (FileNamePattern.isValid(chosen)) viewModel.saveNaming { it.copy(filePattern = chosen) } }
     val names = remember(pattern, state.infos) { viewModel.namesFor(pattern) }
     val count = names.count { it.problem == null }
     TallSheet(

@@ -1,11 +1,8 @@
 package com.jehutyx.apps.xpidermetal.ui.skin
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -21,8 +18,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.jehutyx.apps.xpidermetal.ui.theme.Beads
 import com.jehutyx.apps.xpidermetal.ui.theme.LocalXpiderTokens
-import com.jehutyx.apps.xpidermetal.ui.theme.XpiderTokens
-import com.jehutyx.apps.xpidermetal.ui.theme.XpiderTypography
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -36,21 +31,6 @@ private const val SPOKES = 16
 fun SkinBackdrop(content: @Composable () -> Unit) {
     val picture = if (LocalXpiderTokens.current.isHuichol) Modifier.sacredWeb() else Modifier
     Box(Modifier.fillMaxSize().then(picture), propagateMinConstraints = true) { content() }
-}
-
-/** For the game, which has its own look: it keeps its letters, and nothing is seen behind it. */
-@Composable
-fun WithoutSkin(content: @Composable () -> Unit) {
-    val tokens = LocalXpiderTokens.current
-    val isHuichol = tokens.isHuichol
-    val background = MaterialTheme.colorScheme.background
-    MaterialTheme(typography = if (isHuichol) XpiderTypography else MaterialTheme.typography) {
-        CompositionLocalProvider(
-            LocalXpiderTokens provides if (isHuichol) XpiderTokens(screen = background) else tokens
-        ) {
-            Box(Modifier.fillMaxSize().then(if (isHuichol) Modifier.background(background) else Modifier), propagateMinConstraints = true) { content() }
-        }
-    }
 }
 
 /** The web, the eyes of God and the loose beads. They don't move, so they are painted once and kept as a picture. */

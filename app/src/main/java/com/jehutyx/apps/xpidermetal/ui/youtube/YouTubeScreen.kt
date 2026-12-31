@@ -68,7 +68,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalUriHandler
+import com.jehutyx.apps.xpidermetal.ui.web.LocalWebPages
+import com.jehutyx.apps.xpidermetal.ui.web.openInItsApp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -218,9 +219,9 @@ private fun VideoPage(
     viewModel: YouTubeViewModel,
     onBack: () -> Unit
 ) {
-    val uriHandler = LocalUriHandler.current
-    // Throws when no app can open web pages
-    val openOutside: () -> Unit = { runCatching { uriHandler.openUri(video.watchUrl) } }
+    val openPage = LocalWebPages.current
+    val context = LocalContext.current
+    val openOutside = { if (!openInItsApp(context, video.watchUrl)) openPage(video.watchUrl) }
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text("YouTube") },
